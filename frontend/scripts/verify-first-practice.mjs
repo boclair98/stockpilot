@@ -173,12 +173,19 @@ async function run(width, failedFirstRead = false) {
     const line = page.locator(".practice-app .replay-chart polyline");
     const visiblePricesBefore = (await line.getAttribute("points")).trim().split(/\s+/).length;
     const next = page.getByRole("button", { name: /다음 거래일/ });
+    const journal = page.locator(".replay-review li");
+    assert.equal(await journal.count(), 0);
+    await page.getByLabel(/판단 메모/).fill("가격을 더 살펴보고 기다리기로 했다.");
     await next.click();
     await page.waitForFunction((date) => {
       const current = document.querySelector(".practice-app .replay-head time")?.getAttribute("datetime");
       return Boolean(current && current !== date);
     }, initial.date);
     const advanced = await readReplay(page);
+    const entry = await journal.first().innerText();
+    for (const expected of [initial.date, advanced.date, "거래 없이 관망", "가격을 더 살펴보고 기다리기로 했다."]) {
+      assert(entry.includes(expected), "The revealed review must reflect this guest session");
+    }
     assert.equal(advanced.date, history[index + 1].date, "Reveal the immediate next historical date");
     assert.equal(advanced.amount, Math.round(history[index + 1].close), "The next close must match the newly revealed date");
     assert.equal((await line.getAttribute("points")).trim().split(/\s+/).length, visiblePricesBefore + 1, "Reveal only one more historical close");

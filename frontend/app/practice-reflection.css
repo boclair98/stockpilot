@@ -1,0 +1,48 @@
+/* A session has two distinct ledgers: the instrument's closes and the exercise account. */
+.practice-app .practice-topbar { height: auto; min-height: 62px; flex-wrap: wrap; gap: 4px; padding-block: 6px; }
+.practice-app .practice-topbar .workspace-controls { display: flex; gap: 2px; border: 0; background: transparent; padding: 0; }
+.practice-app .practice-topbar .workspace-controls button { width: 44px; min-height: 44px; padding: 0; }
+.practice-app .practice-topbar .practice-market-link { margin-inline-start: auto; }
+.practice-app .replay-chart > span { background: var(--ws-surface); border: 1px solid var(--ws-line); color: var(--ws-ink); font-size: 13px; }
+.practice-app .practice-hero { display: block; padding-block: clamp(16px, 2vw, 26px); }
+.practice-app .practice-hero > div > span { max-width: 72ch; }
+.practice-app .practice-hero h1 { margin: 4px 0 8px; font-size: clamp(24px, 3vw, 36px); }
+.practice-app .replay-review { padding: clamp(16px, 2.4vw, 28px); min-width: 0; background: var(--ws-surface); color: var(--ws-ink); border: 1px solid var(--ws-line); border-radius: 16px; }
+.replay-review header > p { color: var(--ws-brand); font-size: 13px; margin: 0 0 6px; font-weight: 700; }
+.replay-review h2, .replay-panel-title { margin: 0; font-size: 21px; line-height: 1.4; letter-spacing: -.025em; }
+.replay-panel-title { margin-bottom: 12px; font-size: 17px; }
+.replay-jumps { display: none; }
+#replay-review-title, #practice-account-title { scroll-margin-top: 5rem; }
+.practice-app .replay-result strong.flat { color: var(--ws-ink); }
+.practice-app .replay-result > :is(small, span) { color: var(--ws-muted); font-size: 14px; }
+.practice-app .replay-actions button:disabled { background: var(--ws-soft); color: var(--ws-muted); cursor: not-allowed; }
+.replay-review > p, .practice-app .replay-model-note { font-size: 14px; line-height: 1.55; color: var(--ws-muted); }
+.practice-app .practice-advance label { display: flex; gap: 8px; align-items: baseline; font-size: 15px; font-weight: 700; }
+.practice-advance label small, .replay-review h3 span { font-size: 13px; color: var(--ws-muted); font-weight: 500; }
+.practice-advance textarea { display: block; width: 100%; box-sizing: border-box; margin: 8px 0; padding: 12px; resize: vertical; min-height: 70px; border: 1px solid var(--ws-line); background: var(--ws-soft); color: var(--ws-ink); border-radius: 10px; font: inherit; font-size: 16px; line-height: 1.45; }
+.practice-advance textarea::placeholder { color: var(--ws-muted); }
+.practice-app .replay-review .next-day, .broker-welcome .welcome-entry-actions a:first-child { background: var(--ws-ink); color: var(--ws-surface); font-size: 15px; font-weight: 700; }
+.replay-review h3 { margin: 20px 0 8px; border-top: 1px solid var(--ws-line); padding-top: 16px; font-size: 17px; }
+.replay-review ol { margin: 0; padding: 0; list-style: none; }
+.replay-review li + li { border-top: 1px solid var(--ws-line); }
+.replay-review summary { min-height: 44px; padding-block: 10px; cursor: pointer; line-height: 1.6; color: var(--ws-brand); }
+.replay-review summary span { font-size: 14px; font-variant-numeric: tabular-nums; }
+.replay-review summary b { margin-inline-start: 8px; color: var(--ws-ink); }
+.replay-review .replay-memo { margin: 2px 0 14px; padding-inline-start: 12px; border-inline-start: 3px solid var(--ws-brand); overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.55; }
+.replay-review dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(135px,100%),1fr)); gap: 12px; padding: 14px; margin: 0 0 12px; background: var(--ws-soft); border-radius: 10px; }
+.replay-review dt { color: var(--ws-muted); font-size: 13px; }
+.replay-review dd { margin: 5px 0 0; color: var(--ws-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.replay-review dd.price-rise { color: var(--ws-up, var(--ws-ink)); }
+.replay-review dd.price-fall { color: var(--ws-down, var(--ws-ink)); }
+.practice-app .replay-review .reset-replay { min-height: 44px; font-size: 14px; color: var(--ws-muted); }
+.practice-app :is(button, summary, input, textarea):focus-visible { outline: 3px solid var(--ws-brand); outline-offset: 2px; }
+@media (min-width: 900px) {
+  .practice-app .practice-grid { grid-template-columns: minmax(0,1fr) minmax(285px,34%); }
+  .practice-app .replay-account { grid-column: 2; grid-row: 1 / span 2; }
+  .practice-app .replay-review { grid-column: 1; }
+}
+@media (max-width: 899px) {
+  .practice-app .practice-grid { grid-template-columns: minmax(0, 1fr); }
+  .replay-jumps { display: flex; gap: 16px; margin-top: 8px; flex-wrap: wrap; }
+  .replay-jumps a { display: inline-flex; min-height: 44px; align-items: center; font-size: 14px; font-weight: 650; color: var(--ws-brand); text-underline-offset: 4px; }
+}

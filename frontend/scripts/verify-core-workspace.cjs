@@ -95,6 +95,6 @@ test('secondary services stay accessible to guests behind one native disclosure;
   assert.deepEqual(links(block).map(n => n.props.href).sort(), [...extras].sort());
   const welcome = surface => nodes(surface).find(n => n.type === 'aside' && n.props.className?.includes('broker-welcome'));
   assert(links(welcome(tree)).some(n => n.props.href === '/guide'));
-  assert(has(welcome(tree), n => n.type === 'button' && typeof n.props.onClick === 'function'));
+  assert.deepEqual(links(welcome(tree)).map(n => n.props.href), ['/practice', '/guide']);
   assert(!welcome(render('MARKET', false, true)) && !welcome(render('MARKET', false, false, 'loading')));
 });

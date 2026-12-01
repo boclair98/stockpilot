@@ -153,7 +153,7 @@ const history = ({symbol, market, exchange, currency} = KR) => ({ symbol, market
 test("practice handles offline reads, exposes retry, and does not trade prior-symbol data", async t => {
   const h = harness("components/PracticeLab.tsx"); t.after(h.unmount); h.render(); h.tick(); await h.flush();
   h.requests[0].reject(new Error("offline")); await h.flush(); assert(h.text().includes("서버에 연결하지 못했어요")); assert(!h.text().includes("준비하고 있어요"));
-  h.click("다시 불러오기"); await h.flush(); h.tick(); await h.flush(); h.respond(1, history()); await h.flush(); assert(h.text().includes("2026.10.23"));
+  h.click("다시 불러오기"); await h.flush(); h.tick(); await h.flush(); h.respond(1, history()); await h.flush(); assert(h.text().includes("2026.10.22")); assert(!h.text().includes("2026.10.23"), "Two valid rows must leave one observation unrevealed");
   h.nodes().find(node => node.type === "input").props.onChange({ target: { value: "-1" } }); await h.flush(); h.click("연습 매수"); await h.flush(); assert(h.text().includes("정수로 입력"));
   h.nodes().find(node => node.type === "button" && text(node).includes("Apple")).props.onClick(); await h.flush();
   assert(!h.button("연습 매수"), "old KR history must disappear before the US request starts");

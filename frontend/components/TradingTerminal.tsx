@@ -2883,8 +2883,8 @@ export default function TradingTerminal() {
         {workspaceView === "MARKET" ? <BrokerServiceAccess /> : null}
         {workspaceView === "MARKET" && accountState === "ready" && !portfolio.authenticated ? <aside className="welcome-entry broker-welcome" aria-label="처음 시작하는 투자 연습">
           <span className="welcome-entry-icon"><Compass size={24} aria-hidden="true"/></span>
-          <div><strong>투자, 내 돈 없이 먼저 연습해요.</strong><p>실제 시세를 살펴보고 연습 자금으로 모의주문해 보세요.</p></div>
-          <div className="welcome-entry-actions"><button type="button" onClick={focusSearch}>종목 찾아보기<ArrowUpRight size={16} aria-hidden="true"/></button><Link href="/guide">어떻게 이용하나요?<ChevronRight size={16} aria-hidden="true"/></Link></div>
+          <div><strong>첫 연습은 과거 시세로</strong><p>오늘의 종가만 보고 판단해 보세요. 다음 가격을 열면 내 메모와 비교할 수 있어요.</p></div>
+          <div className="welcome-entry-actions"><Link href="/practice">로그인 없이 연습하기<ArrowUpRight size={16} aria-hidden="true"/></Link><Link href="/guide">이용 가이드<ChevronRight size={16} aria-hidden="true"/></Link></div>
         </aside> : null}
         <details onToggle={event => setEnvironmentOpen(event.currentTarget.open)}>
           <summary>투자 환경·비교 지표</summary>

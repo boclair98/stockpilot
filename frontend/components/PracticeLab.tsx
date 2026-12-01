@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
+import WorkspaceControls from "@/components/WorkspaceControls";
 import { useEffect, useMemo, useState } from "react";
 import { requestJson } from "@/lib/reliable-request";
 import { parseStockHistory, type StockHistoryPoint } from "@/lib/stock-chart";
@@ -29,6 +30,14 @@ type Trade = {
   price: number;
   quantity: number;
 };
+
+type Reflection = {
+  date: string; nextDate: string; close: number; nextClose: number;
+  bought: number; sold: number; note: string;
+};
+
+// Keep some context, but always leave an unrevealed observation when possible.
+const startingIndex = (length: number) => Math.max(0, Math.min(9, length - 2));
 
 const presets: Preset[] = [
   { symbol: "005930", name: "삼성전자", market: "KR", currency: "KRW", exchange: "KRX" },
@@ -58,6 +67,8 @@ export default function PracticeLab() {
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [loadedPreset, setLoadedPreset] = useState("");
+  const [note, setNote] = useState("");
+  const [reflections, setReflections] = useState<Reflection[]>([]);
   const presetId = `${preset.market}:${preset.exchange}:${preset.symbol}`;
 
   useEffect(() => {
@@ -78,11 +89,14 @@ export default function PracticeLab() {
         const history = parseStockHistory(body, preset);
         if (controller.signal.aborted) return;
         setItems(history.points);
-        setIndex(Math.min(9, Math.max(history.points.length - 1, 0)));
+        setIndex(startingIndex(history.points.length));
         setCash(preset.currency === "KRW" ? 10_000_000 : 10_000);
         setPosition(0);
         setAveragePrice(0);
         setTrades([]);
+        setReflections([]);
+        setNote("");
+        setQuantity("1");
         setNotice("");
       } catch (reason) {
         if (!controller.signal.aborted) {
@@ -120,10 +134,11 @@ export default function PracticeLab() {
   const initialCash = preset.currency === "KRW" ? 10_000_000 : 10_000;
   const equity = cash + position * (current?.close || 0);
   const returnRate = (equity / initialCash - 1) * 100;
+  const displayedReturn = Number(returnRate.toFixed(2));
   const finished = Boolean(items.length && index >= items.length - 1);
 
   function trade(side: "BUY" | "SELL") {
-    if (!current || pending) return;
+    if (!current || pending || finished) return;
     const count = practiceQuantity(quantity);
     if (count === null) {
       setNotice("수량은 1주부터 10,000주까지 정수로 입력해 주세요.");
@@ -158,18 +173,30 @@ export default function PracticeLab() {
   }
 
   function nextDay() {
-    if (!finished) {
-      setIndex((value) => Math.min(value + 1, items.length - 1));
-      setNotice("");
-    }
+    const next = items[index + 1];
+    if (!current || !next || finished) return;
+    const today = trades.filter(t => t.date === current.date);
+    const snapshot: Reflection = {
+      date: current.date, nextDate: next.date, close: current.close, nextClose: next.close,
+      bought: today.reduce((n,t) => n + (t.side === "BUY" ? t.quantity : 0), 0),
+      sold: today.reduce((n,t) => n + (t.side === "SELL" ? t.quantity : 0), 0),
+      note: note.trim(),
+    };
+    setReflections(previous => previous[0]?.date === snapshot.date ? previous : [snapshot, ...previous]);
+    setIndex(index + 1);
+    setNote("");
+    setNotice("");
   }
 
   function reset() {
-    setIndex(Math.min(9, Math.max(items.length - 1, 0)));
+    setIndex(startingIndex(items.length));
     setCash(initialCash);
     setPosition(0);
     setAveragePrice(0);
     setTrades([]);
+    setNote("");
+    setQuantity("1");
+    setReflections([]);
     setNotice("");
   }
 
@@ -178,14 +205,15 @@ export default function PracticeLab() {
       <header className="practice-topbar">
         <Link className="practice-brand" href="/"><span><ChartNoAxesColumnIncreasing size={18} aria-hidden="true" /></span>StockPilot</Link>
         <Link className="practice-market-link" href="/"><ArrowLeft size={16} aria-hidden="true" /> 시장으로</Link>
+        <WorkspaceControls />
       </header>
 
       <section className="practice-hero">
         <div>
           <p>과거 시세 연습</p>
-          <h1>하루씩 열어보고<br />내 판단을 확인해요</h1>
-          <span>그날의 종가를 보고 매수하거나 기다려 보세요. 다음 거래일 가격은 선택한 뒤 확인할 수 있어요.</span>
-          <span className="practice-session-note">로그인 없이 이용해요. 이 화면을 나가면 연습 기록이 저장되지 않아요.</span>
+          <h1>과거 시세로 판단 연습</h1>
+          <span>매수·매도하거나 기다려 보세요. 다음 가격을 열면 그날의 판단과 종가를 나란히 볼 수 있어요.</span>
+          <span className="practice-session-note">로그인 없이 이용해요. 종목을 바꾸거나 다시 시작하거나 화면을 나가면 기록은 저장되지 않아요.</span>
         </div>
       </section>
 
@@ -220,12 +248,14 @@ export default function PracticeLab() {
               <span>저가 <b>{current.low === null ? "—" : money(current.low, preset.currency)}</b></span>
               <span>거래량 <b>{current.volume === null ? "—" : new Intl.NumberFormat("ko-KR", { notation: "compact" }).format(current.volume)}</b></span>
             </div>
+            <nav className="replay-jumps" aria-label="이번 연습 바로가기"><a href="#replay-review-title">판단 노트로</a><a href="#practice-account-title">연습 주문으로</a></nav>
           </div>
 
           <aside className="replay-account">
+            <h2 className="replay-panel-title" id="practice-account-title" tabIndex={-1}>연습 계좌</h2>
             <div className="replay-result">
               <small>이번 연습의 수익률</small>
-              <strong className={returnRate >= 0 ? "positive" : "negative"}>{returnRate >= 0 ? "+" : ""}{returnRate.toFixed(2)}%</strong>
+              <strong className={displayedReturn > 0 ? "positive" : displayedReturn < 0 ? "negative" : "flat"}>{displayedReturn > 0 ? "+" : ""}{displayedReturn.toFixed(2)}%</strong>
               <span>총자산 {money(equity, preset.currency)}</span>
             </div>
             <div className="replay-balance">
@@ -233,20 +263,39 @@ export default function PracticeLab() {
               <span><small>보유 수량</small><b>{position}주</b></span>
               <span><small>평균 단가</small><b>{position ? money(averagePrice, preset.currency) : "—"}</b></span>
             </div>
-            <label>연습 주문 수량<input type="number" min="1" max="10000" step="1" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
-            <div className="replay-actions"><button type="button" onClick={() => trade("BUY")}>연습 매수</button><button type="button" onClick={() => trade("SELL")}>연습 매도</button></div>
+            <p className="replay-model-note">공개된 종가에 즉시 체결하는 연습이에요. 호가와 체결 대기는 반영하지 않아요.</p>
+            <label>연습 주문 수량<input type="number" min="1" max="10000" step="1" inputMode="numeric" disabled={finished} value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
+            <div className="replay-actions"><button type="button" disabled={finished} onClick={() => trade("BUY")}>연습 매수</button><button type="button" disabled={finished} onClick={() => trade("SELL")}>연습 매도</button></div>
+            {finished && <p className="replay-model-note">다음 가격이 없어 주문 연습을 마쳤어요.</p>}
             {notice && <p className="replay-notice" role="status">{notice}</p>}
-            <div className="practice-advance">
-              {finished ? <p role="status">여기까지가 불러온 과거 시세예요.</p> : <p>거래하지 않고 다음 날을 볼 수도 있어요.</p>}
-              <button type="button" className="next-day" disabled={finished} onClick={nextDay}>{finished ? "마지막 거래일" : "다음 거래일 공개"} <ArrowRight size={15} aria-hidden="true" /></button>
-            </div>
-            <button type="button" className="reset-replay" onClick={reset}><RotateCcw size={13} aria-hidden="true" /> 처음부터 다시</button>
             <div className="replay-trades">
               <b>연습 거래 기록</b>
               {trades.slice(0, 6).map((item, tradeIndex) => <span key={`${item.date}:${tradeIndex}`}><em>{item.side === "BUY" ? "매수" : "매도"}</em>{item.quantity}주<small>{money(item.price, preset.currency)}</small></span>)}
               {!trades.length && <p>아직 거래 기록이 없어요.</p>}
             </div>
           </aside>
+          <section className="replay-review" aria-labelledby="replay-review-title">
+            <header><p>연습 노트</p><h2 id="replay-review-title" tabIndex={-1}>{finished ? "이번 연습 복기" : "다음 가격을 열기 전에"}</h2></header>
+            {!finished && <div className="practice-advance">
+              <label htmlFor="practice-note">판단 메모 <small>선택</small></label>
+              <textarea id="practice-note" maxLength={200} rows={2} value={note} onChange={event => setNote(event.target.value)} placeholder="오늘 사거나 팔거나, 기다리기로 한 이유는?" />
+              <p>메모를 비워도, 거래하지 않아도 괜찮아요.</p>
+              <button type="button" className="next-day" onClick={nextDay}>다음 거래일 공개 <ArrowRight size={16} aria-hidden="true" /></button>
+            </div>}
+            {finished && <p role="status">{items.length === 1 ? "종가가 하루치뿐이라 다음 가격과 비교할 수 없어요. 다른 종목을 선택해 주세요." : "마지막 거래일이에요. 남긴 판단을 돌아보세요."}</p>}
+            <h3>판단 복기 <span>{reflections.length}건</span></h3>
+            {!reflections.length ? (!finished && <p>다음 가격을 열면 이곳에 첫 기록이 생겨요.</p>) : <ol>{reflections.map((r, i) => <li key={r.date}>
+              <details open={i === 0 ? true : undefined}>
+                <summary><span>{r.date.replaceAll("-", ".")} <b>{[r.bought && `매수 ${r.bought}주`, r.sold && `매도 ${r.sold}주`].filter(Boolean).join(" · ") || "거래 없이 관망"}</b></span></summary>
+                <p className="replay-memo">{r.note || "남긴 메모가 없어요."}</p>
+                <dl><div><dt>판단한 날 · {r.date}</dt><dd>{money(r.close, preset.currency)}</dd></div>
+                  <div><dt>다음 자료 · {r.nextDate}</dt><dd>{money(r.nextClose, preset.currency)}</dd></div>
+                  <div><dt>종가 등락률</dt><dd className={r.nextClose > r.close ? "price-rise" : r.nextClose < r.close ? "price-fall" : ""}>{r.nextClose > r.close ? "+" : ""}{((r.nextClose - r.close) / r.close * 100).toFixed(2)}%</dd></div></dl>
+              </details>
+            </li>)}</ol>}
+            {reflections.length > 0 && <p>두 날짜의 종가 차이예요. 내 계좌 수익률과는 달라요.</p>}
+            <button type="button" className="reset-replay" onClick={reset}><RotateCcw size={15} aria-hidden="true" /> 처음부터 다시</button>
+          </section>
         </section>
       )}
 
