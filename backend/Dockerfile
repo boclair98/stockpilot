@@ -1,17 +1,21 @@
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
-ENV UV_NO_CACHE=1 PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
+ENV UV_NO_CACHE=1 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app PATH="/app/.venv/bin:$PATH"
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 
-COPY . .
+COPY app/ /app/app/
+COPY scripts/ /app/scripts/
+COPY alembic/ /app/alembic/
+COPY alembic.ini entrypoint.sh /app/
 
-RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh && \
+RUN test -s /app/app/main.py && chmod a+rx /app && chmod -R a+rX app scripts alembic && \
+    chmod a+r alembic.ini && sed -i 's/\r$//' entrypoint.sh && chmod 755 entrypoint.sh && \
     useradd --system --no-create-home --uid 1001 appuser
 
 USER appuser
-RUN python -c "import uvicorn; from app.main import app; assert app"
+RUN test -r /app/app/main.py && python -c "import uvicorn; from app.main import app; assert app"
 
 ENTRYPOINT ["./entrypoint.sh"]
