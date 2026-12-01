@@ -8,6 +8,7 @@ The temporary BOOTSTRAP_SCHEMA_REVISION opt-in is removed after deployment.
 import asyncio
 import os
 import subprocess
+import sys
 
 import asyncpg
 
@@ -51,7 +52,7 @@ async def main() -> int:
             return 0
         # Pinned target, not 'head'. Only the approved additive migration runs.
         result = subprocess.run(
-            ["uv", "run", "alembic", "upgrade", TARGET], check=False, timeout=90
+            [sys.executable, "-m", "alembic", "upgrade", TARGET], check=False, timeout=90
         )
         return result.returncode
     finally:

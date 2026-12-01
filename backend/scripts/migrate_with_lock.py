@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
+import sys
 
 import asyncpg
 
@@ -24,7 +25,7 @@ async def main() -> int:
         # A session-scoped advisory lock makes concurrent container starts
         # serialize migrations without relying on a filesystem lock.
         await connection.execute(f"SELECT pg_advisory_lock({ADVISORY_LOCK_KEY})")
-        result = subprocess.run(["uv", "run", "alembic", "upgrade", "head"], check=False)
+        result = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=False)
         return result.returncode
     finally:
         await connection.close()

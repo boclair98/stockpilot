@@ -2,6 +2,7 @@
 import asyncio
 import os
 import subprocess
+import sys
 
 import asyncpg
 
@@ -33,7 +34,7 @@ async def main():
         if migration_action(revisions) == "skip":
             print("Personal tools schema ready; skipped")
             return 0
-        result = subprocess.run(["uv", "run", "alembic", "upgrade", TARGET], timeout=90, check=False)
+        result = subprocess.run([sys.executable, "-m", "alembic", "upgrade", TARGET], timeout=90, check=False)
         return result.returncode
     finally:
         await connection.close()

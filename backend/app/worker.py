@@ -97,7 +97,7 @@ async def readiness() -> JSONResponse:
             await session.execute(text("SELECT 1"))
     except Exception:
         database_ready = False
-    redis_ready = traffic_store.available if settings.redis_url else True
+    redis_ready = await traffic_store.check_available() if settings.redis_url else True
     ready = database_ready and redis_ready
     return JSONResponse(
         status_code=200 if ready else 503,

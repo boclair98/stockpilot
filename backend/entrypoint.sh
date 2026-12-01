@@ -1,22 +1,26 @@
 #!/bin/sh
 set -e
 
-# Coders can start Postgres and the API in parallel. This TCP probe is
-# best-effort; migrations and startup still proceed after its deadline.
-if [ -n "${DATABASE_URL:-}" ]; then
-  python scripts/wait_for_database.py
+# Normal replica boots do not mutate the DB. Let /health/ready test its
+# availability; a sleeping DB should not hold up /health/live.
+if [ "${RUN_MIGRATIONS_ON_BOOT:-false}" = "true" ] || \
+   [ "${BOOTSTRAP_SCHEMA_REVISION:-}" = "0017_toss_practice_rewards" ] || \
+   [ "${BOOTSTRAP_SCHEMA_REVISION:-}" = "0018_personal_tools" ]; then
+  echo "stockpilot-api: checking database before schema step" >&2
+  python -m scripts.wait_for_database
 fi
 
 if [ "${RUN_MIGRATIONS_ON_BOOT:-false}" = "true" ]; then
-  uv run python scripts/migrate_with_lock.py
+  python -m scripts.migrate_with_lock
 fi
 
 if [ "${BOOTSTRAP_SCHEMA_REVISION:-}" = "0017_toss_practice_rewards" ]; then
-  uv run python scripts/migrate_practice_once.py
+  python -m scripts.migrate_practice_once
 fi
 
 if [ "${BOOTSTRAP_SCHEMA_REVISION:-}" = "0018_personal_tools" ]; then
-  uv run python scripts/migrate_personal_once.py
+  python -m scripts.migrate_personal_once
 fi
 
-exec uv run uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}"
+echo "stockpilot-api: starting HTTP process" >&2
+exec python -m uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}"

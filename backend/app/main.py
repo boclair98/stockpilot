@@ -312,7 +312,7 @@ async def readiness() -> JSONResponse:
     except Exception:
         database_ready = False
     redis_required = bool(settings.redis_url)
-    redis_ready = traffic_store.available
+    redis_ready = await traffic_store.check_available() if redis_required else False
     ready = database_ready and (redis_ready or not redis_required)
     return JSONResponse(
         status_code=200 if ready else 503,

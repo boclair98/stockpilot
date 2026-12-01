@@ -45,11 +45,23 @@ class TrafficStore:
                 socket_timeout=1.5,
                 health_check_interval=30,
             )
-            await self._redis.ping()
-            self.available = True
         except Exception:
-            logger.exception("Redis unavailable; falling back to local memory")
-            await self.close()
+            logger.warning("Shared cache client could not be initialized")
+            return
+        if not await self.check_available():
+            logger.warning("Shared cache not ready at startup; connection will be retried")
+
+    async def check_available(self) -> bool:
+        """Keep the pool after a transient outage: redis-py reconnects on use."""
+        if self._redis is None:
+            self.available = False
+            return False
+        try:
+            async with asyncio.timeout(2):
+                self.available = bool(await self._redis.ping())
+        except Exception:
+            self.available = False
+        return self.available
 
     async def close(self) -> None:
         if self._redis:
