@@ -45,7 +45,7 @@ async function navigationTests() {
     selected: a.id, searchQuery: '', searchResults: [], searchMarket: 'ALL', searching: false, searchFailed: false,
     location: new URL('https://example.test/'),
     history: {pushState: (...args) => pushes.push(args)},
-    window: {innerWidth: 390, addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name), scrollTo: () => {}},
+    window: {innerWidth: 390, matchMedia: () => ({matches:true}), addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name), scrollTo: () => {}},
     requestAnimationFrame: fn => fn(), rememberStock: () => {}, notify: message => notices.push(message),
     loadQuote: item => { const pending = deferred(); reads.push({item, ...pending}); return pending.promise; },
     quotes: [],
@@ -58,6 +58,7 @@ async function navigationTests() {
     ctx[`set${name}`] = next => { ctx[state] = typeof next === 'function' ? next(ctx[state]) : next; };
   }
   ctx.activateInstrument = execute(declaration('activateInstrument').initializer, ctx);
+  ctx.readTerminalRoute = execute(declaration('readTerminalRoute'), ctx);
   ctx.chooseSearchResult = execute(declaration('chooseSearchResult'), ctx);
   ctx.activateInstrument(a.id, 100);
   const cleanup = execute(effectContaining('restoreInstrument'), ctx)();
@@ -131,6 +132,15 @@ async function navigationTests() {
   reads[6].resolve({...instrument('ABR/D','US'),exchange:'NYS',id:'US:NYS:ABR/D',price:20});await flush();
   assert.equal(ctx.quotes.some(q=>q.id==='US:NYS:ABR/D'),true);
   assert.equal(ctx.quoteReadError,null,'A successful retry leaves the quote header recovered');
+  const usDetail = '?view=detail&symbol=AAPL&market=US&exchange=NAS';
+  assert.equal(ctx.readTerminalRoute(usDetail,'#instrument-workspace').instrument.id,'US:NAS:AAPL');
+  for (const [hash,view] of [['#holdings','ASSETS'],['#decision-review','RECORDS'],['#favorite-board-title','WATCH'],['#market-rankings','MARKET'],['#search-card','MARKET']]) {
+    ctx.location = new URL('https://example.test/'+usDetail+hash);
+    assert.equal(ctx.readTerminalRoute(ctx.location.search,hash).view,view);
+    listeners.get('popstate')();
+  }
+  assert.equal(reads.length,7,'Returning to another workspace with stale detail parameters must not fetch an instrument');
+  assert.equal(ctx.readTerminalRoute('?view=detail&symbol=NOT!','#order-ticket').view,'MARKET','Do not substitute a default company for a malformed order URL');
   cleanup();
   assert.equal(listeners.size, 0);
   assert.equal(notices.length, 0, 'A detail read failure is handled inline without a duplicate toast');
@@ -240,7 +250,69 @@ async function boundedReadTest() {
   await assert.rejects(read, /응답이 늦어/);
 }
 
+async function browserRouteTests() {
+  // Opt-in: use the loopback preview-functional fixture, never a real account.
+  const url=new URL(process.env.STOCKPILOT_VERIFY_URL);
+  assert.equal(url.protocol,'http:'); assert.equal(url.hostname,'127.0.0.1');
+  const {chromium}=require(process.env.STOCKPILOT_PLAYWRIGHT || 'playwright');
+  const browser=await chromium.launch();
+  const detail='/?view=detail&symbol=AAPL&market=US&exchange=NAS';
+  try { for (const width of [390,1440]) {
+    const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce',serviceWorkers:'block'});
+    try {
+      const requests=[],writes=[],errors=[];
+      const delayedQuote=deferred();
+      if(width===390) await ctx.addInitScript(()=>{delete window.IntersectionObserver;});
+      await ctx.routeWebSocket('**/*',ws=>ws.close());
+      await ctx.route('**/*',async route=>{
+        const req=route.request(), u=new URL(req.url());
+        if (!['GET','HEAD'].includes(req.method())) { writes.push(req.method());return route.abort(); }
+        if (u.origin!==url.origin) return route.abort();
+        if (u.pathname.startsWith('/api/company/')) requests.push(['company',u.pathname.split('/').at(-1)]);
+        if (u.pathname==='/api/features/history') requests.push(['history',u.searchParams.get('symbol')]);
+        if (u.pathname==='/api/trading/quote' && u.searchParams.get('symbol')==='AAPL') await delayedQuote.promise;
+        return route.continue();
+      });
+      const page=await ctx.newPage();
+      page.setDefaultTimeout(20000); page.on('pageerror',e=>errors.push(e.message));
+      const observedDetail=async()=>{
+        await page.locator('.view-detail .instrument-heading .workspace-eyebrow').filter({hasText:'AAPL'}).waitFor();
+        await page.locator('#news-panel').scrollIntoViewIfNeeded();
+        await page.locator('#news-panel .company-insight').waitFor();
+      };
+      const filings=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/company/us/AAPL');
+      try {
+        await page.goto(url.origin+detail,{waitUntil:'domcontentloaded'});
+        await observedDetail(); await filings;
+      } finally {delayedQuote.resolve();}
+      assert(requests.some(([kind])=>kind==='history'),'Expected an AAPL chart read');
+      assert(requests.every(([,symbol])=>symbol==='AAPL'),'Unselected company on initial deep link: '+JSON.stringify(requests));
+      await page.locator('.back-to-market').click();
+      await page.locator('.view-market').waitFor(); assert.equal(await page.locator('#news-panel').count(),0);
+      await page.goBack(); await observedDetail();
+      await page.goForward(); await page.locator('.view-market').waitFor();
+      assert.equal(await page.locator('#news-panel').count(),0);
+      const before=requests.length;
+      await page.goto(url.origin+'/'); await page.locator('.view-market').waitFor();
+      await page.evaluate(()=>location.hash='holdings'); await page.locator('.view-assets').waitFor();
+      await page.evaluate(()=>location.hash='decision-review'); await page.locator('.view-records').waitFor();
+      await page.evaluate(()=>location.hash='favorite-board-title'); await page.locator('.view-watch').waitFor();
+      assert.equal(requests.length,before,'Market and personal tabs must not request a hidden company or history');
+      await page.goto(url.origin+detail+'#order-ticket');
+      const order=page.locator('#order-ticket'); await order.getByText(/AAPL ·/).waitFor({state:'visible'});
+      if (width===390) {
+        assert.equal(await order.getAttribute('aria-modal'),'true'); await order.locator('.ticket-title button').click();
+        await page.locator('.view-detail:not(.mobile-order-open)').waitFor();
+      } else assert.equal(await order.getAttribute('aria-modal'),null);
+      assert(requests.every(([,symbol])=>symbol==='AAPL'),JSON.stringify(requests));
+      assert.deepEqual(writes,[]); assert.deepEqual(errors,[]);
+      console.log('PASS '+width+'px: AAPL-only chart/filings, market → Back → Forward, personal tabs, selected order ticket; zero writes');
+    } finally { await ctx.close(); }
+  }} finally { await browser.close(); }
+}
+
 (async () => {
   await navigationTests(); await searchTests(); await catalogTests(); await boundedReadTest();
+  if(process.argv.includes('--browser')) await browserRouteTests();
   console.log('PASS: stale search/IME, Back/forward draft isolation, delayed quote typing, catalog cursor retry/cancellation, duplicate-page recovery and bounded reads');
 })().catch(error => { console.error(error); process.exitCode = 1; });

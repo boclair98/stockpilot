@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowUpRight,
   BadgeCheck,
   Building2,
   CalendarDays,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { requestJson } from "@/lib/reliable-request";
+import FilingReader, { type Filing } from "./FilingReader";
 
 type Metric = {
   key: string;
@@ -44,13 +44,8 @@ type CompanyData = {
     scope: string;
     metrics: Metric[];
   } | null;
-  disclosures?: Array<{
-    receiptNo: string;
-    title: string;
-    date: string;
-    submitter: string;
-    url: string;
-  }>;
+  disclosures?: Filing[];
+  sectionStatus?: { profile: "ready" | "empty" | "unavailable"; disclosures: "ready" | "empty" | "unavailable"; financials: "ready" | "empty" | "unavailable" };
   source?: string;
   asOf?: string;
 };
@@ -76,39 +71,6 @@ function dateText(value: string | null | undefined) {
   return `${value.slice(0, 4)}.${value.slice(4, 6)}.${value.slice(6, 8)}`;
 }
 
-function disclosureKind(title: string, market: "KR" | "US") {
-  if (market === "US") return "SEC 제출";
-  if (/사업보고서|반기보고서|분기보고서/.test(title)) return "정기공시";
-  if (/임원|주요주주|소유상황|지분/.test(title)) return "지분공시";
-  if (/결정|계약|취득|처분|합병/.test(title)) return "경영공시";
-  return "수시공시";
-}
-
-function readableFilingTitle(title: string, market: "KR" | "US") {
-  if (market !== "US") return title;
-  const parts = title.split(" · ");
-  const form = parts[0];
-  const names: Record<string, string> = {
-    "8-K": "주요 사항 보고서",
-    "10-Q": "분기보고서",
-    "10-K": "연차보고서",
-    "20-F": "해외 기업 연차보고서",
-    "40-F": "캐나다 기업 연차보고서",
-    "6-K": "해외 기업 주요 사항 보고서",
-  };
-  const label = names[form.replace(/\/A$/, "")];
-  return label && parts.length === 2 && parts[1] === form
-    ? `${form} · ${label}${form.endsWith("/A") ? " 정정" : ""}`
-    : title;
-}
-
-function disclosureDate(value: string) {
-  if (value.length !== 8) return { year: "", day: value };
-  return {
-    year: value.slice(0, 4),
-    day: `${value.slice(4, 6)}.${value.slice(6, 8)}`,
-  };
-}
 
 export default function CompanyInsight({
   symbol,
@@ -117,23 +79,29 @@ export default function CompanyInsight({
   symbol: string;
   market: "KR" | "US";
 }) {
-  const [data, setData] = useState<CompanyData | null>(null);
+  const [snapshot, setSnapshot] = useState<{ identity: string; data: CompanyData } | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [settledKey, setSettledKey] = useState("");
+  const identity = market + ":" + symbol;
+  const requestKey = identity + ":" + refreshKey;
+  const data = snapshot?.identity === identity ? snapshot.data : null;
+  const refreshing = loading || settledKey !== requestKey;
+  const validSymbol = market === "KR" ? /^[0-9A-Z]{6}$/.test(symbol) : /^[A-Z0-9][A-Z0-9./-]{0,11}$/.test(symbol);
+  const portal = market === "KR"
+    ? "https://dart.fss.or.kr/dsab001/main.do?" + new URLSearchParams({ autoSearch: "Y", textCrpNm: symbol })
+    : "https://www.sec.gov/edgar/search/#/" + new URLSearchParams({ q: symbol, dateRange: "all" });
+  const sourceName = market === "KR" ? "DART" : "SEC EDGAR";
+  const retry = () => setRefreshKey((key) => key + 1);
 
   useEffect(() => {
-    const validSymbol =
-      market === "KR"
-        ? /^[0-9A-Z]{6}$/.test(symbol)
-        : /^[A-Z0-9][A-Z0-9.\/\-]{0,11}$/.test(symbol);
     if (!validSymbol) {
       return;
     }
     const controller = new AbortController();
     queueMicrotask(() => {
       if (controller.signal.aborted) return;
-      setData(null);
       setLoading(true);
       setFailed(false);
       const endpoint =
@@ -157,7 +125,7 @@ export default function CompanyInsight({
                   (metric) =>
                     metric &&
                     Number.isFinite(metric.value) &&
-                    ["KRW", "USD"].includes(metric.currency) &&
+                    typeof metric.currency === "string" && /^[A-Z]{3}$/.test(metric.currency) &&
                     typeof metric.label === "string",
                 ))) ||
             (body.disclosures &&
@@ -168,56 +136,47 @@ export default function CompanyInsight({
                     [item.title, item.date, item.receiptNo, item.url].every(
                       (field) => typeof field === "string",
                     ) &&
-                    /^https?:\/\//i.test(item.url),
+                    (item.submitter == null || typeof item.submitter === "string"),
                 )))
           )
             throw new Error("company");
-          if (!controller.signal.aborted) setData(body);
+          if (!controller.signal.aborted) setSnapshot({ identity, data: body });
         })
         .catch(() => {
           if (!controller.signal.aborted) setFailed(true);
         })
         .finally(() => {
-          if (!controller.signal.aborted) setLoading(false);
+          if (!controller.signal.aborted) { setSettledKey(requestKey); setLoading(false); }
         });
     });
     return () => controller.abort();
-  }, [market, refreshKey, symbol]);
+  }, [identity, market, requestKey, symbol, validSymbol]);
 
   return (
     <section className="company-insight company-insight--readable">
       <div className="section-head">
         <div>
-          <span className="section-kicker">COMPANY INSIGHT</span>
           <h2>{market === "US" ? "미국 기업공시" : "기업정보와 공시"}</h2>
-          <p>
-            {market === "US"
-              ? "SEC 공식 제출 이력을 투자 전에 읽기 쉽게 정리했어요"
-              : "복잡한 공식 정보를 투자 전에 읽기 쉽게 정리했어요"}
-          </p>
         </div>
-        <span className="dart-source">
-          <BadgeCheck size={14} />{" "}
-          {market === "US" ? "SEC EDGAR 공식 데이터" : "OpenDART 공식 데이터"}
-        </span>
       </div>
 
-      {loading ? (
-        <div className="company-loading">
+      {!validSymbol ? <p className="company-state">종목을 선택하면 기업정보를 볼 수 있어요.</p> : !data?.available && refreshing ? (
+        <div className="company-loading" role="status">
           <RefreshCw className="spin" size={18} /> 기업정보를 불러오고 있어요
         </div>
-      ) : failed ? (
+      ) : failed && !data?.available ? (
         <div className="company-state">
           <span className="company-state-icon">
             <Landmark size={22} />
           </span>
           <span>
-            <b>기업정보를 불러오지 못했어요</b>
-            <small>연결 상태를 확인한 뒤 다시 시도해 주세요.</small>
+            <b role="alert">기업정보를 불러오지 못했어요</b>
+            <small>잠시 후 다시 조회하거나 공식 공시 사이트에서 확인하세요.</small>
           </span>
-          <button type="button" onClick={() => setRefreshKey((key) => key + 1)}>
+          <button type="button" onClick={retry}>
             다시 불러오기
           </button>
+          <a className="filing-search-link" href={portal} target="_blank" rel="noopener noreferrer">{sourceName}에서 직접 찾기 <ExternalLink size={14} aria-hidden="true" /></a>
         </div>
       ) : !data?.available ? (
         <div className="company-state">
@@ -226,19 +185,24 @@ export default function CompanyInsight({
           </span>
           <span>
             <b>
-              {market === "US"
+              {data?.configured === false ? "공시 조회가 아직 연결되지 않았어요" : market === "US"
                 ? "SEC 기업공시가 아직 없어요"
                 : "DART 기업정보가 아직 없어요"}
             </b>
             <small>
               {market === "US"
-                ? "티커가 SEC 제출기업으로 확인되지 않거나 설정이 필요할 수 있어요."
-                : "상장 구분이나 공시 등록 상태에 따라 제공되지 않을 수 있어요."}
+                ? "SEC EDGAR의 티커 검색 결과에서 확인할 수 있어요."
+                : "DART에서 이 종목 코드로 검색할 수 있어요."}
             </small>
           </span>
+          <a className="filing-search-link" href={portal} target="_blank" rel="noopener noreferrer">{sourceName}에서 직접 찾기 <ExternalLink size={14} aria-hidden="true" /></a>
         </div>
       ) : (
         <>
+          {(refreshing || failed) && <p className="filing-reader__refresh" role="status">
+            <RefreshCw size={15} aria-hidden="true" />
+            {refreshing ? "다시 조회 중 · 이전 조회 결과를 표시하고 있어요." : "새 자료를 받지 못했어요. 이전 조회 결과를 표시하고 있어요."}
+          </p>}
           <div className="company-profile">
             <span className="company-building">
               <Building2 size={23} />
@@ -247,17 +211,21 @@ export default function CompanyInsight({
               <div className="company-name-row">
                 <h3>{data.profile?.name || symbol}</h3>
                 <span className="market-chip">
-                  {marketName[data.profile?.market || ""] || "상장기업"}
+                  {marketName[data.profile?.market || ""] || (market === "KR" ? "국내 종목" : "미국 종목")}
                 </span>
               </div>
-              <p>{data.profile?.englishName || symbol}</p>
+              <p>{[symbol, data.profile?.englishName !== data.profile?.name && data.profile?.englishName !== symbol && data.profile?.englishName].filter(Boolean).join(" · ")}</p>
             </div>
-            <span className="company-verified">
-              <BadgeCheck size={14} /> 공식 확인
-            </span>
           </div>
 
-          {market === "KR" && (
+          {data.sectionStatus?.disclosures === "unavailable" || !Array.isArray(data.disclosures) ? <section className="filing-reader" aria-label="최근 공시">
+            <h3>최근 공시</h3><div className="filing-reader__empty"><strong role="alert">공시 목록을 확인하지 못했어요</strong>
+              <span>공시가 없다는 뜻은 아니에요. 다시 조회하거나 원문 사이트에서 확인하세요.</span>
+              <div className="filing-reader__actions"><button type="button" disabled={refreshing} onClick={retry}>공시 다시 조회</button>
+                <a className="filing-search-link" href={portal} target="_blank" rel="noopener noreferrer">{sourceName}에서 직접 찾기 <ExternalLink size={14} aria-hidden="true" /></a></div></div></section>
+            : <FilingReader key={market + ":" + symbol} market={market} filings={data.disclosures ?? []} />}
+
+          {market === "KR" && data.sectionStatus?.profile !== "unavailable" && data.sectionStatus?.profile !== "empty" && (
             <div className="company-facts">
               <article>
                 <span>
@@ -344,69 +312,8 @@ export default function CompanyInsight({
               </div>
             )}
 
-          <div className="disclosure-block">
-            <div className="financial-title">
-              <div>
-                <span className="insight-section-icon disclosure">
-                  <Landmark size={16} />
-                </span>
-                <span>
-                  <b>최근 공시</b>
-                  <small>중요한 공식 발표를 시간순으로 확인해요</small>
-                </span>
-              </div>
-              <span className="data-period">
-                {market === "US" ? "최근 제출" : "최근 1년"} ·{" "}
-                {Math.min(
-                  data.disclosures?.length || 0,
-                  market === "US" ? 8 : 5,
-                )}
-                건
-              </span>
-            </div>
-            {data.disclosures?.length ? (
-              <div className="disclosure-list">
-                {data.disclosures
-                  .slice(0, market === "US" ? 8 : 5)
-                  .map((item) => {
-                    const date = disclosureDate(item.date);
-                    return (
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        key={item.receiptNo}
-                      >
-                        <span className="disclosure-date">
-                          <b>{date.day}</b>
-                          <small>{date.year}</small>
-                        </span>
-                        <span className="disclosure-copy">
-                          <em>{disclosureKind(item.title, market)}</em>
-                          <b title={item.title}>
-                            {readableFilingTitle(item.title, market)}
-                          </b>
-                          <small>
-                            {market === "US"
-                              ? "SEC EDGAR 원문"
-                              : `${item.submitter} · DART 원문`}
-                          </small>
-                        </span>
-                        <span className="disclosure-open">
-                          열기 <ArrowUpRight size={14} />
-                        </span>
-                      </a>
-                    );
-                  })}
-              </div>
-            ) : (
-              <p className="no-disclosure">
-                {market === "US"
-                  ? "표시할 최근 제출 이력이 없어요."
-                  : "최근 1년간 조회된 공시가 없어요."}
-              </p>
-            )}
-          </div>
+          {data.sectionStatus && (data.sectionStatus.profile === "unavailable" || data.sectionStatus.financials === "unavailable") &&
+            <div className="filing-reader__empty"><span>{[data.sectionStatus.profile === "unavailable" && "기업개황", data.sectionStatus.financials === "unavailable" && "재무정보"].filter(Boolean).join("·")}를 확인하지 못했어요.</span><button type="button" disabled={refreshing} onClick={retry}>기업정보 다시 조회</button></div>}
           <p className="dart-note">
             <BadgeCheck size={12} />{" "}
             {market === "US"

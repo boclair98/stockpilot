@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import io
+import logging
+import math
 import re
+import time
 import zipfile
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
+from weakref import WeakValueDictionary
 from xml.etree import ElementTree
 
 import httpx
@@ -16,7 +20,20 @@ import httpx
 from app.core.config import settings
 
 DART_API = "https://opendart.fss.or.kr/api"
+logger = logging.getLogger(__name__)
+
+
+class _OmitDartCredentialUrls(logging.Filter):
+    """HTTPX's INFO request line otherwise includes DART's required query key."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "crtfc_key=" not in record.getMessage().lower()
+
+
+# Keep all other HTTPX request diagnostics unchanged.
+logging.getLogger("httpx").addFilter(_OmitDartCredentialUrls())
 CORP_CODE_TTL = timedelta(hours=24)
+DIRECTORY_RETRY_SECONDS = 60
 COMPANY_TTL = timedelta(minutes=15)
 REPORT_NAMES = {
     "11013": "1분기보고서",
@@ -43,11 +60,19 @@ ACCOUNT_LABELS = {
 
 
 class DartAPIError(RuntimeError):
-    pass
+    def __init__(self, stage: str, reason: str = "invalid") -> None:
+        self.stage = stage
+        self.reason = reason
+        super().__init__(f"{stage}: {reason}")
+
+
+def provider_code(value: object) -> str:
+    """Log only the provider's known three-digit status shape; never its URL/key."""
+    return value if isinstance(value, str) and re.fullmatch(r"[0-9]{3}", value) else "invalid"
 
 
 def parse_amount(value: str | None) -> Decimal | None:
-    if not value:
+    if not isinstance(value, str) or not value:
         return None
     normalized = re.sub(r"[,\s]", "", value)
     if normalized in {"", "-"}:
@@ -61,7 +86,7 @@ def parse_amount(value: str | None) -> Decimal | None:
 
 
 def safe_http_url(value: str | None) -> str | None:
-    normalized = (value or "").strip()
+    normalized = value.strip() if isinstance(value, str) else ""
     if not normalized:
         return None
     parsed = urlparse(normalized)
@@ -75,21 +100,52 @@ def safe_http_url(value: str | None) -> str | None:
     return normalized
 
 
+def valid_disclosure(row: dict) -> bool:
+    receipt, title, published = (row.get(k) for k in ("rcept_no", "report_nm", "rcept_dt"))
+    if not (
+        isinstance(receipt, str) and re.fullmatch(r"[0-9]{14}", receipt)
+        and isinstance(title, str) and title.strip()
+        and isinstance(published, str) and re.fullmatch(r"[0-9]{8}", published)
+        and (row.get("flr_nm") is None or isinstance(row["flr_nm"], str))
+    ):
+        return False
+    try:
+        date.fromisoformat(published)
+    except ValueError:
+        return False
+    return True
+
+
 def parse_corp_codes(content: bytes) -> dict[str, str]:
-    with zipfile.ZipFile(io.BytesIO(content)) as archive:
-        xml = archive.read(archive.namelist()[0])
-    root = ElementTree.fromstring(xml)
+    # DART may return an XML error document instead of the directory ZIP.
+    stream = io.BytesIO(content)
+    if not zipfile.is_zipfile(stream):
+        code = "invalid"
+        if len(content) <= 8192:
+            try:
+                code = provider_code(ElementTree.fromstring(content).findtext("status"))
+            except ElementTree.ParseError:
+                pass
+        raise DartAPIError("corpCode.xml", code)
     codes: dict[str, str] = {}
-    for item in root.findall("list"):
-        stock_code = (item.findtext("stock_code") or "").strip()
-        corp_code = (item.findtext("corp_code") or "").strip()
-        if (
-            len(stock_code) == 6
-            and stock_code.isascii()
-            and stock_code.isalnum()
-            and len(corp_code) == 8
-        ):
-            codes[stock_code] = corp_code
+    with zipfile.ZipFile(stream) as archive:
+        member = next((m for m in archive.infolist() if m.filename.lower() == "corpcode.xml"), None)
+        if not member or member.file_size > 128 * 1024 * 1024:
+            raise DartAPIError("corpCode.xml", "invalid_directory")
+        with archive.open(member) as xml:
+            # Do not retain the full national company XML tree on small replicas.
+            events = ElementTree.iterparse(xml, events=("start", "end"))
+            _, root = next(events)
+            for event, item in events:
+                if event != "end" or item.tag != "list":
+                    continue
+                stock_code = (item.findtext("stock_code") or "").strip()
+                corp_code = (item.findtext("corp_code") or "").strip()
+                if re.fullmatch(r"[0-9A-Z]{6}", stock_code) and re.fullmatch(r"[0-9]{8}", corp_code):
+                    codes[stock_code] = corp_code
+                root.clear()
+    if not codes:
+        raise DartAPIError("corpCode.xml", "empty_directory")
     return codes
 
 
@@ -111,7 +167,7 @@ def financial_highlights(rows: list[dict], year: int, report_code: str) -> dict:
             else "thstrm_amount"
         )
         amount = parse_amount(row.get(amount_field))
-        if amount is None:
+        if amount is None or not amount.is_finite() or not math.isfinite(float(amount)):
             continue
         metrics.append(
             {
@@ -143,12 +199,14 @@ def report_candidates(today: date) -> list[tuple[int, str]]:
 
 
 class DartCompanyService:
-    def __init__(self) -> None:
+    def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self._transport = transport
         self._corp_codes: dict[str, str] = {}
         self._corp_codes_at: datetime | None = None
+        self._directory_retry: tuple[float, str] | None = None
         self._company_cache: dict[str, tuple[datetime, dict]] = {}
         self._codes_lock = asyncio.Lock()
-        self._company_locks: dict[str, asyncio.Lock] = {}
+        self._company_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     @property
     def configured(self) -> bool:
@@ -157,15 +215,30 @@ class DartCompanyService:
     async def _json(
         self, client: httpx.AsyncClient, endpoint: str, params: dict
     ) -> dict:
-        response = await client.get(
-            f"{DART_API}/{endpoint}",
-            params={"crtfc_key": settings.dart_api_key, **params},
-        )
-        response.raise_for_status()
-        payload = response.json()
-        status = payload.get("status")
-        if status not in {"000", "013"}:
-            raise DartAPIError(payload.get("message") or "OpenDART 요청 실패")
+        try:
+            response = await client.get(
+                f"{DART_API}/{endpoint}",
+                params={"crtfc_key": settings.dart_api_key, **params},
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except httpx.HTTPStatusError as exc:
+            raise DartAPIError(endpoint, f"http_{exc.response.status_code}") from None
+        except (httpx.HTTPError, ValueError) as exc:
+            raise DartAPIError(endpoint, type(exc).__name__) from None
+        status = provider_code(payload.get("status") if isinstance(payload, dict) else None)
+        if status == "013":
+            return {"status": "013"}
+        if status != "000":
+            raise DartAPIError(endpoint, status)
+        if endpoint == "company.json" and not isinstance(payload.get("corp_name"), str):
+            raise DartAPIError(endpoint, "invalid_profile")
+        if endpoint != "company.json":
+            rows = payload.get("list")
+            if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+                raise DartAPIError(endpoint, "invalid_list")
+            if endpoint == "list.json" and not all(valid_disclosure(row) for row in rows):
+                raise DartAPIError(endpoint, "invalid_receipt")
         return payload
 
     async def _ensure_corp_codes(self, client: httpx.AsyncClient) -> None:
@@ -183,15 +256,43 @@ class DartCompanyService:
                 and now - self._corp_codes_at < CORP_CODE_TTL
             ):
                 return
+            if self._directory_retry and time.monotonic() < self._directory_retry[0]:
+                raise DartAPIError("corpCode.xml", self._directory_retry[1])
+            try:
+                self._corp_codes = await self._download_codes(client)
+            except DartAPIError as exc:
+                # All symbols need the same directory; do not repeat a failed
+                # upstream request for every queued symbol. Never cache an empty map.
+                self._directory_retry = (time.monotonic() + DIRECTORY_RETRY_SECONDS, exc.reason)
+                raise
+            self._directory_retry = None
+            self._corp_codes_at = now
+
+    async def _download_codes(self, client: httpx.AsyncClient) -> dict[str, str]:
+        try:
             response = await client.get(
                 f"{DART_API}/corpCode.xml",
                 params={"crtfc_key": settings.dart_api_key},
             )
             response.raise_for_status()
-            self._corp_codes = parse_corp_codes(response.content)
-            self._corp_codes_at = now
+            return await asyncio.to_thread(parse_corp_codes, response.content)
+        except httpx.HTTPStatusError as exc:
+            raise DartAPIError("corpCode.xml", f"http_{exc.response.status_code}") from None
+        except (httpx.HTTPError, zipfile.BadZipFile, ElementTree.ParseError, EOFError) as exc:
+            raise DartAPIError("corpCode.xml", type(exc).__name__) from None
 
     async def _latest_financials(
+        self, client: httpx.AsyncClient, corp_code: str
+    ) -> dict | None:
+        # Multiple historical periods share one budget. Slow supplementary
+        # figures must not delay already available filings by four HTTP timeouts.
+        try:
+            async with asyncio.timeout(12):
+                return await self._find_financials(client, corp_code)
+        except TimeoutError:
+            raise DartAPIError("fnlttSinglAcnt.json", "deadline") from None
+
+    async def _find_financials(
         self, client: httpx.AsyncClient, corp_code: str
     ) -> dict | None:
         for year, report_code in report_candidates(datetime.now(UTC).date()):
@@ -230,7 +331,7 @@ class DartCompanyService:
                 return cached[1]
 
             timeout = httpx.Timeout(20, connect=8)
-            async with httpx.AsyncClient(timeout=timeout) as client:
+            async with httpx.AsyncClient(timeout=timeout, transport=self._transport) as client:
                 await self._ensure_corp_codes(client)
                 corp_code = self._corp_codes.get(symbol)
                 if not corp_code:
@@ -260,12 +361,34 @@ class DartCompanyService:
                     profile_task,
                     disclosures_task,
                     self._latest_financials(client, corp_code),
+                    return_exceptions=True,
                 )
+
+            outcomes = {"profile": profile, "disclosures": disclosures, "financials": financials}
+            section_status = {}
+            for section, value in outcomes.items():
+                if isinstance(value, DartAPIError):
+                    logger.warning("OpenDART %s unavailable: %s", section, value)
+                    section_status[section] = "unavailable"
+                elif isinstance(value, BaseException):
+                    raise value
+            if len(section_status) == len(outcomes):
+                raise DartAPIError("company", "all_sections_unavailable")
+            if "profile" in section_status:
+                profile = {}
+            if "disclosures" in section_status:
+                disclosures = {}
+            if "financials" in section_status:
+                financials = None
+            section_status.setdefault("profile", "ready" if profile.get("corp_name") else "empty")
+            section_status.setdefault("disclosures", "ready" if disclosures.get("list") else "empty")
+            section_status.setdefault("financials", "ready" if financials else "empty")
 
             result = {
                 "configured": True,
                 "available": True,
                 "symbol": symbol,
+                "sectionStatus": section_status,
                 "profile": {
                     "name": profile.get("corp_name"),
                     "englishName": profile.get("corp_name_eng"),
@@ -293,7 +416,8 @@ class DartCompanyService:
                 "source": "금융감독원 OpenDART",
                 "asOf": now.isoformat(),
             }
-            self._company_cache[symbol] = (now, result)
+            if "unavailable" not in section_status.values():
+                self._company_cache[symbol] = (now, result)
             return result
 
 

@@ -1,4 +1,50 @@
 /* StockPilot-native filing rows. No broker assets, prices or calculations. */
+.filing-reader {
+  --filing-columns: 6.75rem minmax(0, 1fr) 8rem;
+  container-type: inline-size;
+  margin-block: 24px 32px;
+  color: var(--ws-ink);
+}
+.filing-reader__head { display:flex; justify-content:space-between; align-items:end; flex-wrap:wrap; gap:16px; }
+.filing-reader__head h3 { margin:6px 0; font-size:clamp(20px, 2vw, 24px); line-height:1.35; }
+.filing-reader__source, .filing-reader__intro, .filing-reader__count { margin:0; line-height:1.6; }
+.filing-reader__source { display:flex; gap:6px; align-items:center; color:var(--ws-brand); font-size:13px; font-weight:650; }
+.filing-reader__intro, .filing-reader__count, .filing-reader__meta, .filing-reader__unknown, .filing-reader__date { color:var(--ws-muted); font-size:14px; }
+.filing-reader__filters { display:flex; padding:3px; border:1px solid var(--ws-line); border-radius:14px; }
+.filing-reader__filters button, .filing-reader__empty button { min-height:44px; padding:6px 16px; border:0; border-radius:10px; color:var(--ws-ink); background:transparent; font:inherit; cursor:pointer; }
+.filing-reader__filters button[aria-pressed=true] { background:var(--ws-ink); color:var(--ws-surface); font-weight:700; }
+.filing-reader__count { margin-top:16px; padding-bottom:8px; font-size:13px; font-variant-numeric:tabular-nums; }
+.filing-reader__list { list-style:none; padding:0; margin:0; border-block-start:1px solid var(--ws-line); }
+.filing-reader__list li { display:grid; grid-template-columns:var(--filing-columns); align-items:center; gap:16px; padding:16px 0; border-bottom:1px solid var(--ws-line); }
+.filing-reader__date { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.filing-reader__columns { display:grid; grid-template-columns:var(--filing-columns); gap:16px; align-items:center; padding:8px 0; color:var(--ws-muted); border-top:1px solid var(--ws-line); }
+.filing-reader__columns > :last-child, .filing-reader__list li > :last-child { justify-self:end; }
+.filing-reader__columns span { font-size:13px; font-weight:600; }
+.filing-reader__date-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.filing-reader__refresh { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--ws-muted); }
+.filing-reader__refresh svg { flex:none; }
+.filing-reader__empty button:disabled { cursor:wait; }
+.filing-reader__copy { min-width:0; }
+.filing-reader__copy strong { display:block; color:var(--ws-ink); font-size:16px; line-height:1.55; word-break:keep-all; overflow-wrap:anywhere; }
+.filing-reader__meta { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; line-height:1.5; }
+.filing-reader__meta:not(:empty) { margin-top:4px; }
+.filing-reader__amend { border:1px solid var(--ws-line); border-radius:5px; padding:1px 6px; font-size:13px; color:var(--ws-ink); }
+.filing-reader__list a, .filing-reader__empty button { display:inline-flex; gap:4px; min-height:44px; align-items:center; color:var(--ws-brand); font-size:14px; font-weight:650; text-decoration:none; }
+.filing-reader__list a:hover, .filing-reader__empty button:hover { text-decoration:underline; }
+.filing-reader :is(button,a):focus-visible { outline:2px solid var(--ws-brand); outline-offset:2px; }
+.filing-reader__empty { border-block:1px solid var(--ws-line); padding:20px 0; display:grid; justify-items:start; gap:8px; font-size:15px; }
+.company-insight .filing-search-link { display:inline-flex; align-items:center; gap:6px; min-height:44px; color:var(--ws-brand); font-size:14px; font-weight:650; }
+.company-insight .filing-reader__actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+.company-insight.company-insight--readable .company-state { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+.company-insight .company-state > span:not(.company-state-icon) { min-width:0; flex:1 1 14rem; }
+@container (max-width: 37rem) {
+  .filing-reader__columns { display:none; }
+  .filing-reader__date-label { position:static; width:auto; height:auto; clip-path:none; }
+  .filing-reader__list li { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; padding:14px 0; }
+  .filing-reader__copy { grid-column:1/-1; grid-row:1; }
+  .filing-reader__date { grid-column:1; }
+  .filing-reader__head { align-items:start; }
+}
 .consumer-app .company-insight.company-insight--readable {
   padding: 24px 0;
   border: 0;
@@ -139,3 +185,4 @@
     display: none;
   }
 }
+.company-insight--readable .company-state button { min-height: 44px; }

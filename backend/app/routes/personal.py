@@ -721,6 +721,9 @@ async def disclosures(
                 if item.market == "KR"
                 else sec_company.company(item.symbol)
             )
+            if not data.get("configured") or data.get("sectionStatus", {}).get("disclosures") == "unavailable":
+                failed.append(item.name)
+                continue
             rows.append(
                 {
                     "instrument": item.public(),

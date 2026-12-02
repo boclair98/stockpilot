@@ -373,6 +373,32 @@ const money = (value: number, currency: Currency) =>
 const percentText = (value: number) =>
   `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 
+type WorkspaceView = "MARKET" | "DETAIL" | "WATCH" | "ASSETS" | "RECORDS";
+
+function readTerminalRoute(search: string, hash: string): {view: WorkspaceView; instrument?: SearchItem} {
+  if (hash === "#holdings") return {view: "ASSETS"};
+  if (hash === "#decision-review") return {view: "RECORDS"};
+  if (hash === "#favorite-board-title") return {view: "WATCH"};
+  if (["#market-rankings", "#search-card", "#kr-top", "#us-top"].includes(hash)) return {view: "MARKET"};
+  const params = new URLSearchParams(search);
+  const detailAnchor = ["#investor-tools", "#news-panel", "#order-ticket"].includes(hash);
+  if (!detailAnchor && params.get("view") !== "detail") return {view: "MARKET"};
+  // Bare legacy anchors operate on the current selection. An explicit,
+  // malformed instrument must not silently open a different company's order.
+  if (!params.has("symbol")) return {view: detailAnchor ? "DETAIL" : "MARKET"};
+  const symbol = (params.get("symbol") ?? "").toUpperCase();
+  const market = params.get("market") || "KR";
+  const exchange = params.get("exchange") || (market === "US" ? "NAS" : "KRX");
+  if ((market !== "KR" && market !== "US") || !/^[A-Z]{3,8}$/.test(exchange) ||
+      !(market === "KR" ? /^[A-Z0-9]{6}$/ : /^[A-Z0-9][A-Z0-9./-]{0,11}$/).test(symbol)) {
+    return {view: "MARKET"};
+  }
+  return {view: "DETAIL", instrument: {
+    id: `${market}:${exchange}:${symbol}`, symbol, name: symbol, englishName: "",
+    market, exchange, currency: market === "US" ? "USD" : "KRW",
+  }};
+}
+
 export default function TradingTerminal() {
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [quoteReadError, setQuoteReadError] = useState<{id:string;message:string}|null>(null);
@@ -395,7 +421,17 @@ export default function TradingTerminal() {
     }
   }, []);
   const [bootstrapQuoteTimes, setBootstrapQuoteTimes] = useState<MarketQuoteTimes>(EMPTY_MARKET_QUOTE_TIMES);
-  const [selected, setSelected] = useState("KR:KRX:005930");
+  // Route and instrument are one render snapshot: URL restoration can have a
+  // different React priority from an earlier quote read for the same identity.
+  const [{selected, view:workspaceView}, setWorkspace] = useState<{selected:string;view:WorkspaceView}>({
+    selected:"KR:KRX:005930", view:"MARKET",
+  });
+  const setSelected = useCallback((id:string) => setWorkspace(previous =>
+    previous.selected === id ? previous : {...previous, selected:id}), []);
+  const setWorkspaceView = useCallback((view:WorkspaceView, instrumentId?:string) => setWorkspace(previous => {
+    const id=instrumentId ?? previous.selected;
+    return previous.view === view && previous.selected === id ? previous : {view, selected:id};
+  }), []);
   const selectedIdentity = useRef("KR:KRX:005930");
   const selectionRequest = useRef(0);
   const [side, setSide] = useState<"BUY" | "SELL">("BUY");
@@ -453,9 +489,6 @@ export default function TradingTerminal() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [environmentOpen, setEnvironmentOpen] = useState(false);
   const [mobileOrderOpen, setMobileOrderOpen] = useState(false);
-  const [workspaceView, setWorkspaceView] = useState<
-    "MARKET" | "DETAIL" | "WATCH" | "ASSETS" | "RECORDS"
-  >("MARKET");
   const [detailFromWatch, setDetailFromWatch] = useState(false);
   useWorkspaceStart(workspaceView);
   const showMarket = useCallback(() => {
@@ -469,7 +502,7 @@ export default function TradingTerminal() {
       marketReturnHref(location.search),
     );
     window.dispatchEvent(new Event(MARKET_BROWSE_EVENT));
-  }, []);
+  }, [setWorkspaceView]);
   const [detailTab, setDetailTab] = useState("RESEARCH");
   const [searchFailed, setSearchFailed] = useState(false);
   const activateInstrument = useCallback((id: string, price?: number) => {
@@ -486,7 +519,7 @@ export default function TradingTerminal() {
     setConfirmingOrder(false);
     setMobileOrderOpen(false);
     setOrderSafetyChecks({simulation:false,quote:false,amount:false,inventory:false});
-  }, []);
+  }, [setSelected]);
   const closeMobileOrder = useCallback(() => setMobileOrderOpen(false), []);
   const closeConfirmation = useCallback(() => {
     if (!busy) setConfirmingOrder(false);
@@ -495,29 +528,12 @@ export default function TradingTerminal() {
   useDialogFocus(confirmingOrder, ".order-confirm", closeConfirmation);
   useEffect(() => {
     const sync = () => {
-      const params = new URLSearchParams(location.search);
       const hash = location.hash;
+      const {view, instrument} = readTerminalRoute(location.search, hash);
       setDetailFromWatch(history.state?.stockpilotReturn === "WATCH");
-      setWorkspaceView(
-        hash === "#holdings"
-          ? "ASSETS"
-          : hash === "#decision-review"
-            ? "RECORDS"
-            : hash === "#favorite-board-title"
-              ? "WATCH"
-              : ["#investor-tools", "#news-panel", "#order-ticket"].includes(
-                    hash,
-                  )
-                ? "DETAIL"
-                : ![
-                      "#market-rankings",
-                      "#search-card",
-                      "#kr-top",
-                      "#us-top",
-                    ].includes(hash) && params.get("view") === "detail"
-                  ? "DETAIL"
-                  : "MARKET",
-      );
+      if (instrument && selectedIdentity.current !== instrument.id) activateInstrument(instrument.id);
+      setWorkspaceView(view, instrument?.id);
+      if (view !== "DETAIL") setMobileOrderOpen(false);
       if (hash === "#decision-review") setDetailTab("REVIEW");
       if (hash === "#investor-tools") {
         setDetailTab("TOOLS");
@@ -525,7 +541,7 @@ export default function TradingTerminal() {
       }
       if (hash === "#news-panel") setDetailTab("RESEARCH");
       if (
-        hash === "#order-ticket" &&
+        view === "DETAIL" && hash === "#order-ticket" &&
         window.matchMedia("(max-width:1023px)").matches
       )
         setMobileOrderOpen(true);
@@ -540,7 +556,7 @@ export default function TradingTerminal() {
       window.removeEventListener("hashchange", sync);
       window.removeEventListener(MARKET_BROWSE_EVENT, sync);
     };
-  }, []);
+  }, [activateInstrument,setWorkspaceView]);
   const toastTimer = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const quoteRequestCache = useRef(
@@ -748,7 +764,7 @@ export default function TradingTerminal() {
         ?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
       searchInputRef.current?.focus({ preventScroll: true });
     }, 180);
-  }, []);
+  }, [setWorkspaceView]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -1166,20 +1182,13 @@ export default function TradingTerminal() {
       const request = ++selectionRequest.current;
       setSearching(false);
       setConfirmingOrder(false);
-      const params = new URLSearchParams(location.search);
-      const symbol = params.get("symbol")?.toUpperCase();
-      if (params.get("view") !== "detail" || !symbol || !/^[A-Z0-9][A-Z0-9.\/\-]{0,11}$/.test(symbol)) return;
-      const market: Market = params.get("market") === "US" ? "US" : "KR";
-      const exchange = params.get("exchange") || (market === "US" ? "NAS" : "KRX");
-      if (!/^[A-Z]{3,8}$/.test(exchange)) return;
-      const id = `${market}:${exchange}:${symbol}`;
+      const {instrument} = readTerminalRoute(location.search, location.hash);
+      if (!instrument) return;
+      const {id} = instrument;
       setQuoteReadError(null);
       if (selectedIdentity.current !== id) activateInstrument(id);
-      if (location.hash === "#order-ticket" && window.innerWidth < 980) setMobileOrderOpen(true);
-      void loadQuote({
-        id, symbol, name: symbol, englishName: "", market, exchange,
-        currency: market === "US" ? "USD" : "KRW",
-      })
+      if (location.hash === "#order-ticket" && window.matchMedia("(max-width:1023px)").matches) setMobileOrderOpen(true);
+      void loadQuote(instrument)
         .then((data) => {
           if (!active || request !== selectionRequest.current) return;
           setQuotes(current => mergeQuoteSnapshots(current, [data]));
@@ -1260,7 +1269,7 @@ export default function TradingTerminal() {
     try {
       const data = await loadQuote(item);
       if (request !== selectionRequest.current) return;
-      setWorkspaceView("DETAIL");
+      setWorkspaceView("DETAIL", data.id);
       const url = terminalDetailUrl(location.href, data);
       const fromWatch = location.hash === "#favorite-board-title";
       setDetailFromWatch(fromWatch);
@@ -2228,6 +2237,7 @@ export default function TradingTerminal() {
           </aside>
         ) : null}
         <div className="analysis-column" id="instrument-workspace">
+          {workspaceView === "DETAIL" && <>
           <header className="instrument-heading">
             <div className="instrument-identity">
               <StockLogo
@@ -2385,6 +2395,7 @@ export default function TradingTerminal() {
               />
             </DeferredMount>
           ) : null}
+          </>}
           <div id="decision-review">
             {workspaceView === "RECORDS" ? (
               <TerminalHistory profile={accountState === "error" && accountUpdatedAt === null && !accountRefreshing

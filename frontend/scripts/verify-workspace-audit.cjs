@@ -35,7 +35,7 @@ function harness(file, initialProps = {}, named = "default") {
     clearInterval(id) { timers.delete(id); },
   };
   const events = [], notices = [], scrolls = [];
-  const context = vm.createContext({ ...clock, AbortController, URLSearchParams, Intl, queueMicrotask,
+  const context = vm.createContext({ ...clock, AbortController, URL, URLSearchParams, Intl, queueMicrotask,
     requestAnimationFrame: fn => clock.setTimeout(fn, 16), cancelAnimationFrame: id => clock.clearTimeout(id),
     localStorage: { getItem() { throw new Error("storage blocked"); } },
     location: { href: "https://example.test/", assign() {} },
@@ -104,13 +104,20 @@ test("worker malformed values are not healthy, and expired authorization clears 
   assert(h.text().includes("운영자에게만")); assert(!h.text().includes("가격 알림 점검"));
 });
 
-test("US filings show eight real response rows, clarify duplicated form names and retain identity", async t => {
+test("US filings keep the class ticker, exact titles, amendments and only matching official links", async t => {
   const h=harness("components/CompanyInsight.tsx",{symbol:"BRK/B",market:"US"}); t.after(h.unmount); h.render(); await h.flush();
   assert(h.requests[0].url.includes("symbol=BRK%2FB"));
-  h.respond(0,{configured:true,available:true,symbol:"BRK/B",profile:{name:"격리 검증"},
-    disclosures:Array.from({length:8},(_,i)=>({receiptNo:`test-${i}`,title:"8-K/A · 8-K/A",date:"20261028",submitter:"격리 검증",url:`https://example.test/${i}`}))});
-  await h.flush(); assert(h.text().includes("8-K/A · 주요 사항 보고서 정정"));
-  assert.equal(h.nodes().filter(n=>n.type==="a"&&n.props.href?.startsWith("https://example.test/")).length,8);
+  const filings=Array.from({length:8},(_,i)=>{const receiptNo="0000000001-26-00000"+i;return {receiptNo,title:i===0?"8-K/A · Example amendment":"10-Q · Example quarterly report",date:"20261028",submitter:"SEC EDGAR",url:i===7?"https://example.test/file":"https://www.sec.gov/Archives/edgar/data/1/"+receiptNo.replaceAll("-","")+"/sample.htm"}});
+  h.respond(0,{configured:true,available:true,symbol:"BRK/B",profile:{name:"격리 검증"},disclosures:filings});
+  await h.flush();
+  const readerProps = h.nodes().find(n=>n.props?.filings)?.props;
+  assert.equal(readerProps?.filings.length,8);
+  const reader=harness("components/FilingReader.tsx",readerProps);t.after(reader.unmount);reader.render();
+  assert.match(reader.text(),/8-K\/A · Example amendment/); assert.match(reader.text(),/주요 사항 보고서/);
+  assert.equal(reader.nodes().filter(n=>n.type==="a"&&n.props.href?.startsWith("https://www.sec.gov/")).length,7);
+  assert(reader.text().includes("원문 주소 미확인"));
+  reader.click("정정");await reader.flush();assert(!reader.text().includes("Example quarterly report"));
+  assert.equal(reader.nodes().filter(n=>n.type==="a").length,1);
 });
 
 test("watchlist separates status/actions from fields and preserves filters/sort/reset", async t => {

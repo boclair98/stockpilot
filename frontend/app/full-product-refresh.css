@@ -1127,6 +1127,14 @@ textarea {
   }
 }
 
+/* Keep the wordmark and all account actions usable at narrow reading widths.
+   The adjacent chart glyph is decorative; no control or label is removed. */
+@media (max-width: 350px) {
+  .consumer-app.stitch-workspace .topbar > .brand > span:first-child {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .full-product-refresh,
   .learn-page *,
