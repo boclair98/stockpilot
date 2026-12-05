@@ -93,9 +93,13 @@ async function verify({ width, height, theme, failure }) {
     const trigger = details.locator(".mobile-ticket-trigger");
     const notice = page.getByRole("region", { name: "잔고 조회 상태" });
     if (failure === "account") {
-      const accountRetry = page.getByRole("button", { name: "계정 다시 확인", exact: true });
+      const accountMenu = page.locator(".workspace-account-menu");
+      await accountMenu.locator("summary").first().press("Enter");
+      const accountRetry = accountMenu.getByRole("button", { name: "계정 다시 확인", exact: true });
       await accountRetry.waitFor();
-      assert(await accountRetry.locator("svg").isVisible(), "The mobile retry control must have a visible icon");
+      assert.match(await accountRetry.locator("span:visible").innerText(), /계정 다시 확인/, "The account retry is a visible, named action inside account controls");
+      await page.keyboard.press("Escape");
+      assert.equal(await accountMenu.getAttribute("open"), null, "Escape closes the account disclosure");
     }
     await shot();
     if (width < 1024) {

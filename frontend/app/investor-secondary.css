@@ -1,0 +1,480 @@
+/* Quotes and account ledgers share the market's ink and spacing, not its filters. */
+.product-edition.stitch-workspace:is(.view-watch, .view-assets, .view-records) .workspace-intro {
+  width: min(1080px, calc(100% - clamp(32px, 5.4vw, 76px)));
+  margin-inline: auto;
+  min-height: 0;
+  padding-block: 18px 14px;
+  padding-inline: 0;
+  gap: 8px 20px;
+}
+
+.product-edition.stitch-workspace:is(.view-watch, .view-assets, .view-records) .workspace-intro h1 {
+  margin-block: 3px 0;
+  font-size: clamp(25px, 2.5vw, 32px);
+  line-height: 1.2;
+  letter-spacing: -.03em;
+}
+
+/* A continuous quote and chart; the order form remains a separate surface. */
+.product-edition.stitch-workspace.view-detail .analysis-column {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.product-edition.stitch-workspace.view-detail .instrument-heading {
+  margin: 0;
+  padding: 16px 0 14px;
+  row-gap: 6px;
+  border: 0;
+  border-bottom: 1px solid var(--ws-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.product-edition.stitch-workspace.view-detail .instrument-identity {
+  min-width: 0;
+  column-gap: 10px;
+}
+
+.product-edition.stitch-workspace.view-detail .instrument-identity h1 {
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: clamp(21px, 2.25vw, 29px);
+  font-weight: 740;
+  line-height: 1.2;
+  letter-spacing: -.034em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.product-edition.stitch-workspace.view-detail .instrument-quote {
+  column-gap: 12px;
+  row-gap: 3px;
+}
+
+.product-edition.stitch-workspace.view-detail .instrument-quote strong {
+  color: var(--ws-ink);
+  font-size: clamp(31px, 4vw, 43px);
+  font-weight: 740;
+  line-height: 1.15;
+  letter-spacing: -.044em;
+  font-variant-numeric: tabular-nums;
+}
+
+.product-edition.stitch-workspace.view-detail .instrument-quote > span {
+  align-self: baseline;
+  font-size: .8125rem;
+  line-height: 1.4;
+}
+
+.product-edition.stitch-workspace.view-detail .instrument-meta {
+  flex-wrap: wrap;
+  line-height: 1.5;
+}
+
+.product-edition.stitch-workspace.view-detail .instrument-actions {
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.product-edition.stitch-workspace.view-detail .instrument-actions button {
+  min-height: 44px;
+  border-color: var(--ws-line);
+  background: transparent;
+  color: var(--ws-ink);
+  box-shadow: none;
+}
+
+.product-edition.stitch-workspace.view-detail .instrument-actions button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--ws-brand) 35%, var(--ws-line));
+  background: var(--ws-soft);
+  color: var(--ws-brand);
+}
+
+.product-edition.stitch-workspace.view-detail .instrument-actions button:hover:not(:disabled) {
+  border-color: var(--ws-brand);
+}
+
+.product-edition.stitch-workspace.view-detail .stock-trend-panel.broker-chart {
+  margin: 0;
+  padding: clamp(14px, 2vw, 24px) 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.product-edition.stitch-workspace.view-detail .analysis-column .deferred-placeholder {
+  margin-block: 12px;
+  border: 1px solid var(--ws-line);
+  border-radius: 10px;
+  background: var(--ws-soft);
+  box-shadow: none;
+}
+
+.product-edition.stitch-workspace.view-detail .broker-chart-canvas {
+  margin-top: 8px;
+  padding: 6px 0 4px;
+  border: 0;
+  border-block: 1px solid var(--ws-line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.product-edition.stitch-workspace.view-detail .workspace-detail-tabs {
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--ws-line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.product-edition.stitch-workspace.view-detail .workspace-detail-tabs button {
+  min-height: 44px;
+  padding-inline: 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ws-muted);
+}
+
+.product-edition.stitch-workspace.view-detail .workspace-detail-tabs button[aria-pressed="true"] {
+  border-bottom-color: currentColor;
+  color: var(--ws-ink);
+  font-weight: 750;
+}
+
+.product-edition.stitch-workspace.view-detail .order-card {
+  background: var(--ws-surface);
+  border-color: var(--ws-line);
+  box-shadow: none;
+}
+
+.product-edition.stitch-workspace.view-detail :is(.order-card .estimate, .order-stock strong) {
+  font-variant-numeric: tabular-nums;
+}
+
+.product-edition.stitch-workspace.view-detail .order-card .submit {
+  box-shadow: none;
+}
+
+.product-edition.stitch-workspace.view-detail .mobile-ticket-trigger {
+  border-color: var(--ws-line);
+  box-shadow: none;
+}
+
+/* Assets: totals, currency amounts, and positions have different emphasis. */
+.product-edition.stitch-workspace.view-assets .workspace-summary .balance-card {
+  padding: clamp(16px, 2.5vw, 28px);
+  border-color: var(--ws-line);
+  border-radius: 12px;
+  background: var(--ws-surface);
+}
+
+.product-edition.stitch-workspace.view-assets .balance-card .card-title {
+  align-items: baseline;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+
+.product-edition.stitch-workspace.view-assets .balance-card .card-title > span {
+  color: var(--ws-ink);
+  font-size: .9375rem;
+  font-weight: 680;
+}
+
+.product-edition.stitch-workspace.view-assets .balance-card > strong {
+  margin-block: 6px 14px;
+  font-size: clamp(32px, 4vw, 44px);
+  font-weight: 740;
+  letter-spacing: -.048em;
+  line-height: 1.12;
+}
+
+.product-edition.stitch-workspace.view-assets .balance-card .balance-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px clamp(12px, 2vw, 24px);
+  padding-top: 12px;
+}
+
+.product-edition.stitch-workspace.view-assets .balance-detail > span {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.product-edition.stitch-workspace.view-assets .balance-detail b {
+  max-width: 100%;
+  font-size: .9375rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.product-edition.stitch-workspace.view-assets .holdings-panel,
+.product-edition.stitch-workspace.view-records #decision-review {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.product-edition.stitch-workspace.view-assets .holdings-panel > h2 {
+  margin-block: 0 12px;
+  color: var(--ws-ink);
+  font-size: 1.25rem;
+  line-height: 1.3;
+  letter-spacing: -.024em;
+}
+
+.product-edition.stitch-workspace.view-assets .holdings-list > li {
+  border-color: var(--ws-line);
+}
+
+.product-edition.stitch-workspace.view-assets :is(.holding-identity, .holding-value) {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Saved instruments and receipts are lists, not stacks of cards. */
+.product-edition.stitch-workspace.view-watch .consumer-personal .watchlist-board {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.product-edition.stitch-workspace.view-watch .watchlist-board :is(.favorite-board-head, .watchlist-toolbar) {
+  padding-inline: 0;
+}
+
+.product-edition.stitch-workspace.view-watch .watchlist-board .watchlist-source {
+  border: 0;
+  background: transparent;
+  color: var(--ws-muted);
+}
+
+.product-edition.stitch-workspace.view-watch .watchlist-board .watchlist-rows {
+  border-color: var(--ws-line);
+}
+
+.product-edition.stitch-workspace.view-watch .watchlist-rows .consumer-stock-row {
+  border-color: var(--ws-line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.product-edition.stitch-workspace.view-watch .watchlist-rows .consumer-stock-row.selected {
+  background: var(--ws-soft);
+}
+
+.product-edition.stitch-workspace.view-watch .watchlist-rows .stock-row-save {
+  min-width: 44px;
+  min-height: 44px;
+  background: transparent;
+}
+
+.product-edition.stitch-workspace.view-records .history-heading h2 {
+  font-size: 1.25rem;
+  line-height: 1.3;
+  letter-spacing: -.025em;
+}
+
+.product-edition.stitch-workspace.view-records .history-heading {
+  margin-bottom: 12px;
+}
+
+.product-edition.stitch-workspace.view-records .history-view-switch {
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--ws-line);
+}
+
+.product-edition.stitch-workspace.view-records .history-view-switch button {
+  min-height: 44px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ws-muted);
+}
+
+.product-edition.stitch-workspace.view-records .history-view-switch button[aria-pressed="true"] {
+  border-bottom-color: currentColor;
+  color: var(--ws-ink);
+  font-weight: 750;
+}
+
+.product-edition.stitch-workspace.view-records .history-filters {
+  border-color: var(--ws-line);
+  border-radius: 10px;
+  background: var(--ws-surface);
+  box-shadow: none;
+}
+
+.product-edition.stitch-workspace.view-records .history-actions button {
+  min-height: 44px;
+  padding-inline: 10px;
+}
+
+.product-edition.stitch-workspace.view-records .history-list > li {
+  min-width: 0;
+  border-color: var(--ws-line);
+}
+
+.product-edition.stitch-workspace.view-records .history-day {
+  color: var(--ws-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.product-edition.stitch-workspace.view-records
+  .history-row :is(.history-identity, .history-result) {
+  min-width: 0;
+}
+
+.product-edition.stitch-workspace.view-records .history-result strong {
+  color: var(--ws-ink);
+  font-size: 1rem;
+  font-weight: 710;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.product-edition.stitch-workspace.view-records .history-details > summary {
+  align-content: center;
+  min-height: 44px;
+}
+
+@media (max-width: 767px) {
+  .product-edition.stitch-workspace:is(.view-watch, .view-assets, .view-records) .workspace-intro {
+    width: calc(100% - 32px);
+    padding-block: 12px;
+  }
+
+  .product-edition.stitch-workspace.view-detail .instrument-heading {
+    padding-block: 4px 10px;
+  }
+
+  .product-edition.stitch-workspace.view-detail .instrument-actions {
+    margin-block-start: 1px;
+  }
+
+  .product-edition.stitch-workspace.view-detail .workspace-detail-tabs {
+    gap: 3px 5px;
+  }
+
+  .product-edition.stitch-workspace.view-detail .workspace-detail-tabs button {
+    font-size: .8125rem;
+  }
+
+  .product-edition.stitch-workspace.view-records .history-filters {
+    gap: 8px 10px;
+    padding: 11px 12px;
+  }
+
+  .product-edition.stitch-workspace.view-records .history-heading {
+    gap: 8px 18px;
+  }
+
+  .product-edition.stitch-workspace.view-records .history-heading p {
+    margin-top: 3px;
+  }
+
+  .product-edition.stitch-workspace.view-records .history-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 6px;
+  }
+
+  .product-edition.stitch-workspace.view-records .history-actions button {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: .8125rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (min-width: 360px) and (max-width: 767px) {
+  .product-edition.stitch-workspace.view-assets .holding-open {
+    grid-template-columns: 32px minmax(0, 1fr) minmax(min(6rem, 31%), .8fr) 16px;
+    align-items: start;
+    padding-inline: 2px;
+  }
+
+  .product-edition.stitch-workspace.view-assets .holding-open .holding-value {
+    grid-column: 3;
+    grid-row: 1;
+    justify-items: end;
+    text-align: right;
+  }
+
+  .product-edition.stitch-workspace.view-assets .holding-open > svg:last-child {
+    grid-column: 4;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .product-edition.stitch-workspace.view-watch .watchlist-rows .stock-row-open {
+    grid-template-columns: 34px minmax(0, 1fr) minmax(min(5.5rem, 34%), .8fr);
+    min-height: 65px;
+    align-items: center;
+    gap: 6px 9px;
+  }
+
+  .product-edition.stitch-workspace.view-watch .watchlist-rows .stock-row-open > .symbol-logo {
+    grid-area: 1 / 1;
+  }
+
+  .product-edition.stitch-workspace.view-watch .watchlist-rows .rank-identity {
+    grid-area: 1 / 2;
+  }
+
+  .product-edition.stitch-workspace.view-watch .watchlist-rows .rank-price {
+    grid-area: 1 / 3;
+    display: grid;
+    justify-items: end;
+    text-align: right;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .product-edition.stitch-workspace.view-records
+    .history-filters:not(:has(.history-advanced[open])) .history-advanced {
+    grid-column: 1;
+  }
+
+  .product-edition.stitch-workspace.view-records
+    .history-filters:not(:has(.history-advanced[open])) .history-filter-actions {
+    grid-column: 2;
+  }
+
+  .product-edition.stitch-workspace.view-records .history-filter-actions button {
+    padding-inline: 6px;
+  }
+
+  .product-edition.stitch-workspace.view-records .history-row {
+    grid-template-columns: auto minmax(0, 1fr) minmax(min(5.5rem, 34%), .82fr);
+    align-items: start;
+  }
+
+  .product-edition.stitch-workspace.view-records .history-result {
+    grid-column: 3;
+    grid-row: 1;
+    justify-items: end;
+    text-align: right;
+  }
+}

@@ -305,13 +305,14 @@
   margin-inline: calc(0px - var(--quote-pad));
   padding: var(--quote-pad);
   border-radius: 13px 13px 0 0;
-  background: var(--ws-tint);
+  background: var(--ws-surface);
+  border-block-end: 1px solid var(--ws-line);
 }
 .stitch-workspace.view-detail .instrument-identity { grid-area: identity; }
 .stitch-workspace.view-detail .instrument-identity h1 {
   margin: 2px 0 0;
   color: var(--ws-ink);
-  font-size: clamp(23px, 2.7vw, 34px);
+  font-size: var(--sp-title-size, clamp(24px, 2.5vw, 30px));
   font-weight: 750;
   line-height: 1.2;
   letter-spacing: -.035em;

@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import { RefreshCw, ChevronDown, X, ArrowUpRight, Search } from "lucide-react";
+import { RefreshCw, ChevronDown, X, ArrowUpRight, Search, SlidersHorizontal } from "lucide-react";
 import StockRow from "./StockRow";
 import MarketLens from "./MarketLens";
 import StockDirectory from "./StockDirectory";
@@ -10,6 +10,8 @@ import { EMPTY_MARKET_LENS, filterRankedStocks, type MarketLensValue } from "@/l
 import { type InstrumentIdentity } from "@/lib/instrument-identity";
 import { ApiRequestError, requestJson } from "@/lib/reliable-request";
 import { normalizeRankingPage, rankingComparisonHref, toggleComparison, type RankedStock, type RankingPage } from "@/lib/ranking-comparison";
+
+const rankTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 type Stock = RankedStock;
 type Page = RankingPage;
 async function load(
@@ -41,11 +43,15 @@ export default function RankedMarketBrowser({
   onSelect,
   savedIds,
   onSave,
+  children,
+  recentInstruments,
 }: {
   selectedId: string;
   onSelect: (item: Stock) => Promise<void>;
   savedIds: Set<string>;
   onSave: (item: Stock) => void;
+  children?: ReactNode;
+  recentInstruments?: ReactNode;
 }) {
   const browseLocation = useSyncExternalStore(subscribeMarketBrowse, readMarketBrowse, serverMarketBrowse);
   const {market, metric, exchange} = parseMarketBrowse(browseLocation);
@@ -55,6 +61,7 @@ export default function RankedMarketBrowser({
     [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [comparison, setComparison] = useState<InstrumentIdentity[]>([]);
+  const [comparisonMode, setComparisonMode] = useState(false);
   const [selectionNotice, setSelectionNotice] = useState("");
   const data = loadedData?.queryKey === queryKey ? loadedData : null;
   const [lensState, setLensState] = useState<{market: "KR" | "US"; value: MarketLensValue}>({market: "KR", value: {...EMPTY_MARKET_LENS}});
@@ -65,6 +72,7 @@ export default function RankedMarketBrowser({
   const marketHeading = useRef<HTMLHeadingElement>(null);
   const comparisonHref = rankingComparisonHref(comparison);
   const metricLabel = BROWSE_METRICS.find(([value]) => value === metric)?.[1] ?? "종목";
+  const exchangeLabel = ({ KOSPI: "코스피", KOSDAQ: "코스닥", NAS: "나스닥", NYS: "뉴욕", AMS: "아멕스" } as Record<string, string>)[exchange];
   const filtered = filterRankedStocks(data?.items ?? [], lens, savedIds, market === "KR" ? "KRW" : "USD");
   function selectForComparison(item: Stock | InstrumentIdentity) {
     const next = toggleComparison(comparison, item);
@@ -75,6 +83,15 @@ export default function RankedMarketBrowser({
     marketHeading.current?.focus();
     setComparison([]);
     setSelectionNotice("비교 선택을 모두 해제했어요.");
+  }
+  function toggleComparisonMode() {
+    if (comparisonMode) {
+      setComparison([]);
+      setSelectionNotice("비교 선택을 끝냈어요.");
+    } else {
+      setSelectionNotice("목록에서 비교할 종목을 2~3개 골라 주세요.");
+    }
+    setComparisonMode(!comparisonMode);
   }
   useEffect(() => {
     if (metric === "ALL" || parseMarketBrowse(readMarketBrowse()).metric === "ALL") return;
@@ -136,11 +153,16 @@ export default function RankedMarketBrowser({
       }
     }
   }
+  const comparisonControl = (
+    <button className="start-comparison" type="button" aria-pressed={comparisonMode} onClick={toggleComparisonMode}>
+      {comparisonMode ? "비교 선택 끝내기" : "목록에서 비교 종목 고르기"}
+    </button>
+  );
   return (
     <section className={`ranked-browser broker-rankings${metric === "ALL" ? " is-directory" : ""}`} aria-label="시장 종목 탐색">
       <header className="market-rankings-header min-w-0">
         <div className="market-rankings-topline min-w-0">
-          <div className="market-discovery-heading"><h2 id="market-discovery-title" ref={marketHeading} tabIndex={-1}>종목 순위·목록</h2></div>
+          <div className="market-discovery-heading"><h2 id="market-discovery-title" ref={marketHeading} tabIndex={-1}>주식</h2></div>
           <div className="ranked-market-switch">
             {(["KR", "US"] as const).map((v) => (
               <button
@@ -156,7 +178,7 @@ export default function RankedMarketBrowser({
                   setLens({ ...EMPTY_MARKET_LENS });
                 }}
               >
-                {v === "KR" ? "한국" : "미국"}
+                {v === "KR" ? "국내" : "미국"}
               </button>
             ))}
           </div>
@@ -180,40 +202,45 @@ export default function RankedMarketBrowser({
               </button>
             ))}
           </div>
-          {metric !== "ALL" ? (
-            <div className="market-rankings-actions">
-              <div className="record-filters ranking-exchange-filter">
-                <label><span>거래소</span><select aria-label="순위 거래소 필터" value={exchange} onChange={e => { setData(null); navigateMarketBrowse(marketBrowseHref(browseLocation, {exchange: e.target.value})); }}>
-                  <option value="ALL">전체</option>
-                  {market === "KR" ? <><option value="KOSPI">코스피</option><option value="KOSDAQ">코스닥</option></> : <><option value="NAS">나스닥</option><option value="NYS">뉴욕</option><option value="AMS">아멕스</option></>}
-                </select></label>
-              </div>
-              <button
-                className="ranked-refresh"
-                type="button"
-                aria-label="순위 새로고침"
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  setError("");
-                  setAttempt((v) => v + 1);
-                }}
-              >
-                <RefreshCw size={16} />
-              </button>
-            </div>
-          ) : null}
         </div>
       </header>
-      {comparison.length ? <section className="ranking-comparison has-selection" aria-labelledby="ranking-comparison-title">
+      {metric === "ALL" ? null : children}
+      {comparisonMode ? <section className="ranking-comparison has-selection" aria-labelledby="ranking-comparison-title">
         <div className="ranking-comparison-heading"><div><h3 id="ranking-comparison-title">함께 비교하기 <span>{comparison.length}/3</span></h3><p>종목 옆 비교 버튼으로 2~3개를 골라보세요.</p></div>
-          {comparison.length ? <button className="ranking-comparison-clear" type="button" onClick={clearComparison}>선택 초기화</button> : null}
+          <div className="comparison-mode-actions">
+            {comparison.length ? <button className="ranking-comparison-clear" type="button" onClick={clearComparison}>선택 초기화</button> : null}
+            <button className="ranking-comparison-clear" type="button" onClick={() => { toggleComparisonMode(); marketHeading.current?.focus(); }}>비교 선택 끝내기</button>
+          </div>
         </div>
         {comparison.length ? <ul className="ranking-comparison-items">{comparison.map(item => <li key={item.id}><span><b>{item.name}</b><small>{item.symbol} · {item.exchange}</small></span><button type="button" aria-label={`${item.name} 비교 선택 해제`} onClick={() => { marketHeading.current?.focus(); selectForComparison(item); }}><X size={16} aria-hidden="true" /></button></li>)}</ul> : null}
         {comparison.length ? <div className="ranking-comparison-action">{comparisonHref ? <Link href={comparisonHref}>선택한 {comparison.length}개 비교 <ArrowUpRight size={16} aria-hidden="true" /></Link> : <button type="button" disabled>2개부터 비교할 수 있어요</button>}<small>계좌·보유 정보는 전달하지 않아요.</small></div> : null}
       </section> : null}
       <p className="ranking-selection-status" role="status">{selectionNotice}</p>
-      {metric === "ALL" ? <StockDirectory embedded comparison={comparison} onCompare={selectForComparison} /> : <>
+      {metric === "ALL" ? (
+        <StockDirectory embedded comparison={comparison} onCompare={comparisonMode ? selectForComparison : undefined}
+          recentInstruments={recentInstruments} extraSettings={comparisonControl} />
+      ) : <>
+      <div className="ranked-list-tools">
+        <p className="ranked-basis">{exchangeLabel ? `${exchangeLabel} · ` : ""}{metricLabel}{data?.asOf ? <> · <time dateTime={data.asOf} title="한국시간 기준">{rankTime.format(new Date(data.asOf))}</time></> : null}</p>
+        <details className="ranked-settings">
+          <summary><SlidersHorizontal size={15} aria-hidden="true" /> 조건 <ChevronDown size={13} aria-hidden="true" /></summary>
+          <div className="ranked-settings-body">
+              <div className="market-rankings-actions">
+                <div className="record-filters ranking-exchange-filter">
+                  <label><span>거래소</span><select aria-label="순위 거래소 필터" value={exchange} onChange={e => { setData(null); navigateMarketBrowse(marketBrowseHref(browseLocation, {exchange: e.target.value})); }}>
+                    <option value="ALL">전체 거래소</option>
+                    {market === "KR" ? <><option value="KOSPI">코스피</option><option value="KOSDAQ">코스닥</option></> : <><option value="NAS">나스닥</option><option value="NYS">뉴욕</option><option value="AMS">아멕스</option></>}
+                  </select></label>
+                </div>
+                <button className="ranked-refresh" type="button" aria-label="순위 새로고침" disabled={busy} onClick={() => { setBusy(true); setError(""); setAttempt(v => v + 1); }}>
+                  <RefreshCw size={16} aria-hidden="true" /> 다시 조회
+                </button>
+              </div>
+              {data ? <MarketLens items={data.items} value={lens} currency={market === "KR" ? "KRW" : "USD"} matched={filtered.items.length} error={filtered.error} onChange={setLens}/> : null}
+              {comparisonControl}
+          </div>
+        </details>
+      </div>
       <label className="ranked-sort">
         정렬 기준
         <select
@@ -232,17 +259,6 @@ export default function RankedMarketBrowser({
           <option value="DOWN">하락률</option>
         </select>
       </label>
-      <p className="ranked-basis">
-        {metric === "CAP"
-          ? "시가총액이 큰 순서"
-          : metric === "VOLUME"
-            ? "거래량이 많은 순서"
-            : metric === "UP"
-              ? "전일 대비 상승률 순서"
-              : "전일 대비 하락률 순서"}{" "}
-        · 제공 자료 기준
-      </p>
-      {data ? <MarketLens items={data.items} value={lens} currency={market === "KR" ? "KRW" : "USD"} matched={filtered.items.length} error={filtered.error} onChange={setLens}/> : null}
       {Boolean(data?.items.length) ? <div
         className={`stock-list-heading${metric === "CAP" || metric === "VOLUME" ? " with-metric" : ""}`}
       >
@@ -284,7 +300,7 @@ export default function RankedMarketBrowser({
               saved={savedIds.has(s.id)}
               metricLabel={metric === "CAP" ? "시가총액" : metric === "VOLUME" ? "거래량" : undefined}
               compared={comparison.some(item => item.id === s.id)}
-              onCompare={() => selectForComparison(s)}
+              onCompare={comparisonMode ? () => selectForComparison(s) : undefined}
               onOpen={() => void onSelect(s)}
               onSave={() => onSave(s)}
             />

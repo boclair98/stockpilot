@@ -56,7 +56,7 @@ function harness() {
   const flush = async () => { for (let round = 0; round < 6; round++) { await new Promise(resolve => setImmediate(resolve)); if (dirty) render(); } };
   return { load, render, flush, requests, opened, saved, text: () => text(tree), nodes: () => nodes(tree),
     pop(href) { history.pushState(null,"",href);window.dispatchEvent(new Event("popstate")); },
-    findButton(label) { return nodes(tree).find(node => node.type === "button" && (node.props["aria-label"] === label || text(node).trim() === label)); },
+    findButton(label) { return nodes(tree).find(node => node.type === "button" && (node.props["aria-label"] ?? text(node).trim()) === label); },
     click(label) { const button = this.findButton(label); assert(button, label); assert(!button.props.disabled, label); button.props.onClick(); },
     respond(index, data, status = 200) { requests[index].resolve({ ok: status >= 200 && status < 300, status, json: async () => data }); },
     expire() { for (const [id, timer] of timers) if (timer.ms === 15000) { timers.delete(id); timer.fn(); } },
@@ -75,7 +75,9 @@ test("whole-universe tab stays in the market, avoids ranking reads and restores 
 
 test("catalog comparison selection persists across countries and ranking tabs without extra quotes",async t=>{
  const h=harness();t.after(h.unmount);h.render();await h.flush();h.respond(0,page([kr()]));await h.flush();
- h.click("전체 종목");await h.flush();let catalog=h.nodes().find(n=>n.type==="catalog");catalog.props.onCompare(kr());await h.flush();
+ h.click("전체 종목");await h.flush();let catalog=h.nodes().find(n=>n.type==="catalog");assert.equal(catalog.props.onCompare,undefined);
+ assert.equal(text(catalog.props.extraSettings), "목록에서 비교 종목 고르기");
+ catalog.props.extraSettings.props.onClick();await h.flush();catalog=h.nodes().find(n=>n.type==="catalog");catalog.props.onCompare(kr());await h.flush();
  h.click("미국");await h.flush();catalog=h.nodes().find(n=>n.type==="catalog");assert.equal(catalog.props.comparison.length,1);catalog.props.onCompare(us());await h.flush();
  assert(h.nodes().some(n=>n.type==="a"&&n.props.href?.includes("items=KR%3AKRX%3A005930%2CUS%3ANAS%3AAAPL")));assert.equal(h.requests.length,1);
  h.click("시가총액");await h.flush();h.respond(1,page([us()]));await h.flush();assert(h.text().includes("2/3"));
@@ -120,6 +122,8 @@ test("ranking read validation preserves unknown metrics, valid zeros and cursor 
 test("actual ranking selection survives more pages and market changes without nesting buttons", async t => {
   const h = harness(); t.after(h.unmount); h.render(); await h.flush();
   h.respond(0, page([kr(), kr("000660", "SK하이닉스")], { hasMore: true, nextOffset: 20 })); await h.flush();
+  assert(!h.findButton("삼성전자 비교 추가") && !h.findButton("SK하이닉스 비교 추가"));
+  h.click("목록에서 비교 종목 고르기"); await h.flush();
   h.click("삼성전자 비교 추가"); await h.flush(); h.click("SK하이닉스 비교 추가"); await h.flush();
   assert(h.nodes().some(node => node.type === "a" && node.props.href.startsWith("/compare?items=")));
   h.click("삼성전자 관심종목 추가"); assert.deepEqual(h.saved, ["KR:KRX:005930"]);
@@ -136,6 +140,8 @@ test("actual ranking selection survives more pages and market changes without ne
   assert(links.length); assert(links.every(node => !decodeURIComponent(node.props.href).includes("000660")));
   h.click("선택 초기화"); await h.flush();
   assert.equal(h.nodes().some(node => node.type === "a" && node.props.href.startsWith("/compare?")), false);
+  h.click("비교 선택 끝내기"); await h.flush();
+  assert(!h.findButton("애플 비교 추가"));
 });
 
 test("timeout, malformed response, first-page retry and stale pagination recover safely", async t => {
@@ -144,14 +150,14 @@ test("timeout, malformed response, first-page retry and stale pagination recover
   h.respond(1, null); await h.flush(); assert(h.text().includes("확인 가능한 목록"));
   h.click("다시 조회"); await h.flush(); h.respond(2, page([kr()], { hasMore: true, nextOffset: 20 })); await h.flush();
   h.click("20개 더 보기 · 1개 조회"); await h.flush(); h.respond(3, page([kr("000660")], { asOf: "2026-10-25T02:00:00Z" })); await h.flush();
-  assert(h.text().includes("순위가 바뀌었어요")); assert(h.findButton("삼성전자 비교 추가"));
+  assert(h.text().includes("순위가 바뀌었어요")); assert(h.findButton("삼성전자 상세 보기"));
   h.click("다시 조회"); await h.flush(); assert.equal(new URL(h.requests[4].url, "https://example.test").searchParams.get("offset"), "0");
   h.respond(4, page([kr()], { hasMore: true, nextOffset: 20 })); await h.flush();
   h.click("순위 새로고침"); await h.flush(); h.respond(5, { detail: "temporarily unavailable" }, 503); await h.flush();
   h.click("다시 조회"); await h.flush(); assert.equal(new URL(h.requests[6].url, "https://example.test").searchParams.get("offset"), "0");
   h.click("미국"); await h.flush(); assert(h.requests[6].init.signal.aborted);
   h.respond(6, page([kr("000660", "old data")])); h.respond(7, page([us()])); await h.flush();
-  assert(!h.text().includes("old data")); assert(h.findButton("애플 비교 추가"));
+  assert(!h.text().includes("old data")); assert(h.findButton("애플 상세 보기"));
   assert(h.requests.every(request => !request.init.method && !request.init.body && request.init.cache === "no-store"));
 });
 

@@ -31,7 +31,7 @@ const viewports = [
   { width: 768, height: 1024 },
   { width: 1440, height: 900 },
 ];
-const searchName = /(?:종목명|회사명).*종목코드.*티커 검색/;
+const searchName = "빠른 종목 검색";
 const stockName = "삼성전자";
 const indexFixture = (refreshed) => ({
   name: "KOSPI",
@@ -92,12 +92,14 @@ async function assertLayout(page, viewport, stage, searchCard, rankings, overvie
     const search = document.getElementById("search-card");
     const rankings = document.querySelector(".market-rankings-panel");
     const overview = document.getElementById("market-overview");
-    if (!stage || !search || !rankings || !overview) return false;
+    const choices = rankings?.querySelector(".market-rankings-header");
+    const list = rankings?.querySelector(".ranked-list");
+    if (!stage || !search || !rankings || !overview || !choices || !list) return false;
     const before = (first, next) => Boolean(first.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING);
-    return stage.contains(search) && stage.contains(rankings) && !rankings.contains(search)
-      && before(search, rankings) && before(rankings, overview) && before(search, overview);
+    return stage.contains(rankings) && rankings.contains(search)
+      && before(choices, search) && before(search, list) && before(rankings, overview);
   });
-  assert(order, "Search, rankings and overview must be in that DOM order, with both primary sections in the discovery stage");
+  assert(order, "Market controls, active search, instrument list and overview must follow the visual reading order");
   const [stageBox, searchBox, rankingsBox, overviewBox] = await Promise.all(
     [stage, searchCard, rankings, overview].map((locator) => locator.boundingBox()),
   );
@@ -174,18 +176,38 @@ async function verify(viewport, theme, recovery = false) {
     await assertInitiallyReachable(page, search, "Search input");
     await assertInitiallyReachable(page, rankedStock, "First ranked fixture stock");
     await assertNoOverflow(page, "Market");
+    assert.equal(await page.locator(".topbar :is(.command-trigger, .top-search):visible").count(), 0, "Market search has one visible entry");
+    assert.equal(await rankings.locator(".stock-row-compare").count(), 0, "Compare is opt-in on ranked rows");
+    if (viewport.width === 390) {
+      const visibleRows = await rankings.locator(".ranked-list > li").evaluateAll((rows) => {
+        const dock = document.querySelector(".investor-mobile-nav")?.getBoundingClientRect().top ?? innerHeight;
+        return rows.filter((row) => row.getBoundingClientRect().bottom <= dock).length;
+      });
+      assert(visibleRows >= 6, `390px: only ${visibleRows} ranked rows initially visible`);
+    }
     if (viewport.width === 1440) {
       await overview.locator(".balance-detail > span").first().waitFor();
       await assertBalanceLabels(overview);
     }
     await shot(page, label);
-    const index = overview.locator(".market-index-card");
+    const index = page.locator(".market-index-lead .market-index-card");
+    const indexValue = index.locator(".index-title strong:visible, .index-handset-quote strong:visible");
     if (verifyIndex) {
-      await index.getByText("5,555.55", { exact: true }).waitFor();
+      await indexValue.filter({hasText:"5,555.55"}).waitFor();
       const reload = index.getByRole("button", { name: "KOSPI 지수 다시 조회", exact: true });
       refreshIndex = true;
       await reload.click();
-      await index.getByText("6,088.42", { exact: true }).waitFor();
+      await indexValue.filter({hasText:"6,088.42"}).waitFor();
+    }
+
+    if (viewport.width === 390 && theme === "light") {
+      const conditions = rankings.locator(".ranked-settings > summary");
+      await conditions.press("Enter");
+      await rankings.getByLabel("순위 거래소 필터").waitFor();
+      await rankings.getByRole("button", {name:"목록에서 비교 종목 고르기"}).click();
+      await rankings.getByRole("button", {name:"삼성전자 비교 추가"}).first().waitFor();
+      await rankings.locator(".ranking-comparison").getByRole("button", {name:"비교 선택 끝내기"}).click();
+      assert.equal(await rankings.locator(".stock-row-compare").count(), 0);
     }
 
     await search.focus();
@@ -239,7 +261,7 @@ async function verify(viewport, theme, recovery = false) {
     await page.goBack({ waitUntil: "domcontentloaded" });
     await page.locator(".view-market").waitFor();
     await assertNoOverflow(page, "Returned market");
-    if (verifyIndex) await index.getByText("6,088.42", { exact: true }).waitFor();
+    if (verifyIndex) await indexValue.filter({hasText:"6,088.42"}).waitFor();
     assert.deepEqual(errors, [], "Unexpected page errors");
     assert.deepEqual(unexpectedWrites, [], "A market/detail/order-entry check may not send writes");
     return { width: viewport.width, height: viewport.height, theme, recovered: recovery, writes: unexpectedWrites.length };

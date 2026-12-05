@@ -34,6 +34,7 @@ function mobile(pathname = '/', hash = '') {
       useCallback: fn => fn, useEffect() {}, useSyncExternalStore: () => hash,
     },
     'next/link': {default: 'a'}, 'next/navigation': {usePathname: () => pathname},
+    './WorkspaceControls': {default: 'WorkspaceControls'},
     '@/lib/dialog-focus': {useDialogFocus() {}}, 'lucide-react': icons,
     '@/lib/market-browse': {ALL_INSTRUMENTS_HREF: directory, followMarketBrowseLink: e => followed.push(e)},
   });
@@ -55,6 +56,9 @@ test('mobile keeps four primary destinations visible and the actual secondary sh
   assert.deepEqual([...hrefs].sort(), [directory,'/compare','/notifications','/account-tools',...extras,'/support','/profile','/guide','/privacy','/terms'].sort());
   assert.equal(hrefs.some(href => core.includes(href)), false);
   assert(nodes(dialog).filter(n => n.type === 'h3').length >= 2);
+  assert(has(dialog, n => n.type === 'WorkspaceControls'), 'Display preferences remain reachable from the mobile sheet');
+  const folded = nodes(dialog).find(n => n.type === 'details' && has(n, item => item.props.href === '/lounge'));
+  assert(folded && !folded.props.open, 'Non-core services are folded by default on mobile');
   optional.find(n => n.props.href === directory).props.onClick('local-click');
   assert.deepEqual(h.followed, ['local-click']);
   assert(!has(h.render(), n => n.props.role === 'dialog'));
@@ -65,12 +69,12 @@ test('operations pages remain outside the mobile consumer menu', () => {
 
 // Render the unchanged enclosing desktop JSX, not a duplicated conditional
 // from the implementation; expensive/private children are sentinels.
-function desktop() {
+function desktop(className = 'workspace-secondary') {
   const file = 'components/TradingTerminal.tsx';
   const parsed = ts.createSourceFile(file, source(file), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const find = (node, predicate) => predicate(node) ? node : ts.forEachChild(node, child => find(child, predicate));
   const box = find(parsed, n => ts.isJsxElement(n) && n.openingElement.attributes.properties.some(a =>
-    ts.isJsxAttribute(a) && a.name.text === 'className' && a.initializer?.text === 'workspace-secondary'));
+    ts.isJsxAttribute(a) && a.name.text === 'className' && a.initializer?.text === className));
   assert(box, 'Secondary tool surface');
   const vars = {Link: 'a', focusSearch() {}, notify() {}, setEnvironmentOpen() {}};
   for (const tag of box.getText(parsed).matchAll(/<([A-Z]\w*)\b/g)) vars[tag[1]] ??= tag[1];
@@ -90,9 +94,10 @@ test('optional financial tools only mount on an explicitly opened visible market
 test('secondary services stay accessible to guests behind one native disclosure; onboarding is guest-only', () => {
   const render = desktop();
   const tree = render('MARKET', false, false);
-  const block = nodes(tree).find(n => n.type === 'details' && has(n, item => item.type === 'a' && item.props.href === '/learn'));
+  const block = desktop('workspace-account-extra')('MARKET', false, false);
   assert(block && !block.props.open && has(block, n => n.type === 'summary'));
   assert.deepEqual(links(block).map(n => n.props.href).sort(), [...extras].sort());
+  assert(!links(tree).some(n => n.props.href === '/lounge'), 'Do not duplicate secondary routes on the market surface');
   const welcome = surface => nodes(surface).find(n => n.type === 'aside' && n.props.className?.includes('broker-welcome'));
   assert(links(welcome(tree)).some(n => n.props.href === '/guide'));
   assert.deepEqual(links(welcome(tree)).map(n => n.props.href), ['/practice', '/guide']);

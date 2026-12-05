@@ -17,8 +17,10 @@ type Instrument = {
 };
 export default function CommandSearch({
   onChoose,
+  showTrigger = true,
 }: {
   onChoose: (item: Instrument) => Promise<void>;
+  showTrigger?: boolean;
 }) {
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
@@ -106,7 +108,7 @@ export default function CommandSearch({
   }
   return (
     <>
-      <button
+      {showTrigger ? <button
         className="command-trigger"
         type="button"
         aria-label="빠른 종목 검색"
@@ -116,7 +118,7 @@ export default function CommandSearch({
         <Search size={17} />
         <span>종목·메뉴 검색</span>
         <kbd>⌘ K</kbd>
-      </button>
+      </button> : null}
       {open ? (
         <div
           className="command-overlay"

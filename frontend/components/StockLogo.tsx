@@ -2,11 +2,10 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 
 type Brand = {
   src: string;
-  background?: string;
 };
 
 const simpleIcon = (slug: string, color?: string) =>
@@ -82,20 +81,26 @@ export default function StockLogo({
   // second attempt; every failed image advances to the next source, then to
   // a local monogram that never depends on a network request.
   const source = sources.find((candidate) => !failedSources.has(candidate)) ?? "";
-
-  const showImage = Boolean(source);
+  const [loadedImage, setLoadedImage] = useState("");
+  const imageKey = source ? `${logoKey}:${source}` : "";
+  const imageReady = Boolean(imageKey) && loadedImage === imageKey;
+  const initial = name.trim().charAt(0) || normalized.charAt(0);
 
   return (
     <span
-      className={`symbol-logo${large ? " large" : ""}${showImage ? " brand-logo" : ""}`}
-      style={{ background: showImage ? brand?.background || "#ffffff" : color }}
+      className={`symbol-logo stock-symbol-mark${large ? " large" : ""}${imageReady ? " brand-logo" : ""}`}
+      style={{ "--symbol-accent": color } as CSSProperties}
       title={`${name} 로고`}
     >
-      {showImage ? (
+      <span className="stock-symbol-initial" aria-hidden="true">{initial}</span>
+      {source ? (
         <img
+          key={imageKey}
           src={source}
           alt={`${name} 로고`}
           loading="lazy"
+          decoding="async"
+          onLoad={() => setLoadedImage(imageKey)}
           onError={() =>
             setFailureState((current) => {
               const nextSources =
@@ -105,9 +110,7 @@ export default function StockLogo({
             })
           }
         />
-      ) : (
-        name.trim().charAt(0) || normalized.charAt(0)
-      )}
+      ) : null}
     </span>
   );
 }

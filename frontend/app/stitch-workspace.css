@@ -1,43 +1,71 @@
-/* Stitch Obsidian — presentation only. The existing workspace owns data and actions. */
+/* The trading workspace shares the web theme, type roles, and logo slots. */
 .consumer-app.product-edition.stitch-workspace {
-  --stitch-radius: 12px;
-  --ws-canvas: #f3f6fb;
-  --ws-surface: #fff;
-  --ws-soft: #eaf0f8;
-  --ws-ink: #121c2d;
-  --ws-muted: #4b5c74;
-  --ws-line: #d8e1ee;
-  --ws-brand: #3d47bd;
-  --ws-brand-solid: #454fcb;
-  --ws-tint: #e9edff;
-  --ws-floating: #fff;
-  --sp-radius-card: var(--stitch-radius);
-  --sp-radius-control: 8px;
+  --stitch-radius: var(--sp-radius-card, 14px);
+  /* Replace legacy component-scoped palettes with the web theme. */
+  --ws-canvas: inherit;
+  --ws-surface: inherit;
+  --ws-soft: inherit;
+  --ws-ink: inherit;
+  --ws-muted: inherit;
+  --ws-line: inherit;
+  --ws-brand: inherit;
+  --ws-brand-solid: inherit;
+  --ws-tint: inherit;
+  --ws-floating: inherit;
   color: var(--ws-ink);
   background-color: var(--ws-canvas);
 }
 
-html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace {
-  --ws-canvas: #0b1019;
-  --ws-surface: #121824;
-  --ws-soft: #1a2433;
-  --ws-ink: #edf2fa;
-  --ws-muted: #a5b2c6;
-  --ws-line: #273344;
-  --ws-brand: #a5adff;
-  --ws-brand-solid: #555ede;
-  --ws-tint: #222a49;
-  --ws-floating: #182131;
+/* A mark stays recognizable during loading or a CDN failure. Its picture
+   and monogram occupy the same slot, so loading never moves the price. */
+.symbol-logo.stock-symbol-mark {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  isolation: isolate;
+  box-shadow: none;
+  font-weight: 750;
+  line-height: 1;
+}
+.symbol-logo.stock-symbol-mark:not(.brand-logo) {
+  color: var(--ws-ink);
+  background: color-mix(in srgb, var(--symbol-accent, var(--ws-brand)) 13%, var(--ws-soft));
+}
+.product-edition .symbol-logo.stock-symbol-mark { padding: 0; }
+.symbol-logo.stock-symbol-mark.brand-logo { background: #fff; box-shadow: none; }
+.stock-symbol-mark > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 72%;
+  height: 72%;
+  margin: auto;
+  object-fit: contain;
+  visibility: hidden;
+}
+.stock-symbol-mark.brand-logo > img { visibility: visible; }
+.stock-symbol-mark.brand-logo > .stock-symbol-initial { visibility: hidden; }
+.stock-symbol-initial {
+  font-size: .875em;
+  color: var(--ws-ink);
 }
 
-.stitch-workspace .topbar {
-  background: var(--ws-canvas);
+.consumer-app.stitch-workspace .topbar {
+  min-height: 60px;
+  background: var(--ws-surface);
   border-color: var(--ws-line);
+}
+.stitch-workspace .topbar .brand { margin-inline-start: clamp(10px, 1.1vw, 16px); }
+.stitch-workspace .topbar .top-actions { margin-inline-end: clamp(10px, 1.1vw, 16px); }
+.consumer-app.stitch-workspace .topbar .top-actions > .login {
+  background: var(--ws-brand-solid);
+  color: var(--ws-on-brand);
 }
 .stitch-workspace .brand > span { border-radius: 9px; }
 .stitch-workspace .workspace-primary a > svg { display: none; }
 .stitch-workspace .workspace-intro { gap: 8px 16px; padding-block: 20px 14px; }
-.stitch-workspace .workspace-intro h1 { font-size: clamp(23px, 2.8vw, 30px); line-height: 1.25; }
+.stitch-workspace .workspace-intro h1 { font-size: var(--sp-title-size, clamp(24px, 2.5vw, 30px)); line-height: 1.22; }
 .stitch-workspace .workspace-intro .workspace-eyebrow { letter-spacing: .06em; }
 .stitch-workspace .workspace-context { flex-wrap: wrap; }
 

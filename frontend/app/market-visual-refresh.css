@@ -10,106 +10,70 @@
   --color-market-negative: #315fce;
 }
 
-/* Tailwind 4 is deliberately loaded without Preflight. The older app keeps
-   its own reset; these tokens and composed utilities are scoped to Market. */
+/* The market has one working surface and a smaller context rail. */
 .consumer-app.product-edition.stitch-workspace.view-market {
-  --ws-canvas: #f6f7fb;
-  --ws-surface: #fff;
-  --ws-soft: #f0f2f8;
-  --ws-ink: #191d2b;
-  --ws-muted: #626d83;
-  --ws-line: #e2e6ef;
-  --ws-brand: #554ed6;
-  --ws-brand-solid: #4b45c8;
-  --ws-tint: #efeeff;
-  --ws-floating: #fff;
-  --color-market-positive: #b5364e;
-  --color-market-negative: #315fce;
-  background:
-    radial-gradient(ellipse at 12% 0%, rgb(105 102 226 / 7%), transparent 34rem),
-    var(--ws-canvas);
-}
-
-html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-market {
-  --ws-canvas: #0d1119;
-  --ws-surface: #151b27;
-  --ws-soft: #1c2432;
-  --ws-ink: #f0f2f8;
-  --ws-muted: #a9b2c4;
-  --ws-line: #2c3546;
-  --ws-brand: #aaa5ff;
-  --ws-brand-solid: #8c84ff;
-  --ws-tint: #282644;
-  --ws-floating: #1a2230;
-  --color-market-positive: #ff7d91;
-  --color-market-negative: #8eb1ff;
-  background:
-    radial-gradient(ellipse at 12% 0%, rgb(111 105 224 / 9%), transparent 34rem),
-    var(--ws-canvas);
+  --color-market-positive: var(--ws-up);
+  --color-market-negative: var(--ws-down);
+  background: var(--ws-canvas);
 }
 
 .stitch-workspace.product-edition.view-market .workspace-intro {
   align-items: center;
-  padding-block: clamp(18px, 2.4vw, 28px) 18px;
-  margin-block-end: 18px;
-  border-block-end: 1px solid var(--ws-line);
-}
-
-.stitch-workspace.product-edition.view-market .workspace-intro .workspace-eyebrow {
-  display: block;
-  margin-block-end: 6px;
-  color: var(--ws-brand);
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: .08em;
+  padding-block: 14px 10px;
+  margin-block-end: 4px;
+  border-block-end: 0;
 }
 
 .stitch-workspace.product-edition.view-market .workspace-intro h1 {
-  font-size: clamp(28px, 2.6vw, 36px);
-  line-height: 1.18;
-  letter-spacing: -.045em;
+  font-size: var(--sp-title-size, clamp(24px, 2.5vw, 30px));
+  line-height: 1.22;
+  letter-spacing: -.035em;
 }
 
 .stitch-workspace.product-edition.view-market .market-overview-context {
-  gap: 7px;
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: var(--sp-meta-size, 13px);
 }
 
 .stitch-workspace.product-edition.view-market .market-paper-label {
-  padding: 5px 10px;
-  border: 1px solid color-mix(in srgb, var(--ws-brand) 16%, transparent);
-  border-radius: 999px;
-  background: var(--ws-tint);
-  color: var(--ws-brand);
+  padding: 3px 7px;
+  border: 1px solid var(--ws-line);
+  border-radius: 6px;
+  background: var(--ws-soft);
+  color: var(--ws-ink);
 }
 
 .stitch-workspace.product-edition.view-market .market-quote-times > div {
-  min-height: 32px;
-  padding: 5px 9px;
-  border-color: var(--ws-line);
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--ws-surface) 88%, var(--ws-tint));
+  min-height: 0;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
 }
 
 .stitch-workspace.product-edition.view-market .market-focus-layout {
   @apply min-w-0 items-start gap-6;
   align-items: start;
-  gap: clamp(16px, 2vw, 26px);
+  gap: clamp(14px, 1.5vw, 22px);
 }
 
 .stitch-workspace.product-edition.view-market .market-discovery-stage {
-  @apply min-w-0 overflow-hidden rounded-market border shadow-market;
+  @apply min-w-0 overflow-hidden border;
+  border-radius: var(--sp-radius-card, 14px);
   border-color: var(--ws-line);
   background: var(--ws-surface);
 }
 
 .stitch-workspace.product-edition.view-market .market-discovery-stage > .search-card {
   @apply min-w-0 border;
-  padding: clamp(14px, 1.7vw, 22px) clamp(14px, 2vw, 24px) 16px;
+  padding: 9px clamp(12px, 1.5vw, 18px);
   border: 0;
   border-block-end: 1px solid var(--ws-line);
   border-radius: 0;
-  background: linear-gradient(112deg, var(--ws-surface), color-mix(in srgb, var(--ws-tint) 38%, var(--ws-surface)));
+  background: var(--ws-surface);
   box-shadow: none;
 }
 
@@ -121,11 +85,11 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
 }
 
 .stitch-workspace.product-edition.view-market .search-card .search-input {
-  min-height: 52px;
+  min-height: 44px;
   border-color: var(--ws-line);
-  border-radius: 13px;
-  background: var(--ws-surface);
-  box-shadow: 0 2px 8px rgb(28 35 56 / 4%);
+  border-radius: var(--sp-radius-control, 10px);
+  background: var(--ws-soft);
+  box-shadow: none;
 }
 
 .stitch-workspace.product-edition.view-market .search-card .search-input:focus-within {
@@ -145,9 +109,9 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
 
 .stitch-workspace.product-edition.view-market .market-rankings-header {
   display: grid;
-  gap: 12px;
+  gap: 7px;
   min-height: 0;
-  padding: 18px clamp(14px, 2vw, 24px) 12px;
+  padding: 8px clamp(12px, 1.5vw, 18px);
   border: 0;
   border-block-end: 1px solid var(--ws-line);
   background: var(--ws-surface);
@@ -166,22 +130,22 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
 }
 
 .stitch-workspace.product-edition.view-market .market-discovery-heading h2 {
-  font-size: clamp(19px, 1.8vw, 22px);
-  font-weight: 760;
-  letter-spacing: -.04em;
+  font-size: var(--sp-section-size, clamp(17px, 1.5vw, 20px));
+  font-weight: 730;
+  letter-spacing: -.025em;
 }
 
 .stitch-workspace.product-edition.view-market .ranked-market-switch {
   flex: 0 0 auto;
-  padding: 3px;
+  padding: 2px;
   border: 1px solid var(--ws-line);
-  border-radius: 11px;
+  border-radius: var(--sp-radius-control, 10px);
   background: var(--ws-soft);
 }
 
 .stitch-workspace.product-edition.view-market .ranked-market-switch button {
   min-width: 64px;
-  min-height: 38px;
+  min-height: 44px;
   border-radius: 8px;
   color: var(--ws-muted);
   font-size: 13px;
@@ -191,7 +155,7 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
 .stitch-workspace.product-edition.view-market .ranked-market-switch button[aria-pressed="true"] {
   background: var(--ws-surface);
   color: var(--ws-brand);
-  box-shadow: 0 2px 8px rgb(28 35 56 / 9%);
+  box-shadow: inset 0 0 0 1px var(--ws-line);
 }
 
 .stitch-workspace.product-edition.view-market .market-rankings-controls {
@@ -213,10 +177,10 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
 .stitch-workspace.product-edition.view-market .ranked-metric-tabs::-webkit-scrollbar { display: none; }
 
 .stitch-workspace.product-edition.view-market .ranked-metric-tabs button {
-  min-height: 42px;
+  min-height: 44px;
   padding-inline: clamp(10px, 1.2vw, 16px);
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: calc(var(--sp-radius-control, 10px) - 2px);
   color: var(--ws-muted);
   font-size: 13px;
   font-weight: 650;
@@ -224,7 +188,7 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
 }
 
 .stitch-workspace.product-edition.view-market .ranked-metric-tabs button[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--ws-brand) 20%, var(--ws-line));
+  border-color: var(--ws-line);
   background: var(--ws-tint);
   color: var(--ws-brand);
   box-shadow: none;
@@ -251,8 +215,8 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
 .stitch-workspace.product-edition.view-market .ranking-exchange-filter select {
   width: 100%;
   min-height: 44px;
-  padding: 8px 32px 8px 12px;
-  border-radius: 11px;
+  padding: 8px 28px 8px 10px;
+  border-radius: var(--sp-radius-control, 10px);
   background-color: var(--ws-soft);
   font-size: 14px;
 }
@@ -262,7 +226,7 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
   min-width: 44px;
   min-height: 44px;
   border: 1px solid var(--ws-line);
-  border-radius: 11px;
+  border-radius: var(--sp-radius-control, 10px);
   background: var(--ws-surface);
   color: var(--ws-brand);
 }
@@ -272,37 +236,60 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
   border-color: color-mix(in srgb, var(--ws-brand) 25%, var(--ws-line));
 }
 
+.stitch-workspace.product-edition.view-market .ranked-list-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  padding-inline: clamp(10px, 1.5vw, 18px);
+}
+
+.stitch-workspace.product-edition.view-market .ranked-list-tools:has(.lens-controls[open]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stitch-workspace.product-edition.view-market .ranked-list-tools .market-lens { padding: 0; }
+.stitch-workspace.product-edition.view-market .ranked-list-tools .lens-controls[open] { padding-block-end: 10px; }
+.stitch-workspace.product-edition.view-market .ranked-list-tools .lens-controls > summary {
+  gap: 5px;
+  padding-inline: 6px;
+  border-radius: 8px;
+}
+.stitch-workspace.product-edition.view-market .ranked-list-tools .lens-controls > summary > svg { flex: none; }
+.stitch-workspace.product-edition.view-market .ranked-list-tools .lens-controls > summary small { white-space: nowrap; }
 .stitch-workspace.product-edition.view-market .ranked-basis {
-  padding: 12px clamp(14px, 2vw, 24px);
+  padding: 8px 0;
+  margin: 0;
   color: var(--ws-muted);
   font-size: 13px;
   line-height: 1.5;
+  word-break: keep-all;
 }
 
 .stitch-workspace.product-edition.view-market .stock-list-heading {
-  padding: 12px clamp(14px, 2vw, 24px);
+  padding: 8px clamp(12px, 1.5vw, 18px);
   border-block: 1px solid var(--ws-line);
-  background: var(--ws-soft);
+  background: color-mix(in srgb, var(--ws-soft) 59%, var(--ws-surface));
   color: var(--ws-muted);
   font-size: 12px;
   font-weight: 700;
 }
 
 .stitch-workspace.product-edition.view-market .broker-rankings .stock-row-open {
-  min-height: 76px;
-  padding-block: 12px;
+  min-height: 64px;
+  padding-block: 8px;
 }
 
 .stitch-workspace.product-edition.view-market .broker-rankings .rank-number {
-  color: color-mix(in srgb, var(--ws-muted) 72%, var(--ws-line));
+  color: var(--ws-muted);
   font-size: 13px;
   font-weight: 650;
 }
 
 .stitch-workspace.product-edition.view-market .broker-rankings .rank-identity b {
   font-size: 15px;
-  font-weight: 740;
-  letter-spacing: -.025em;
+  font-weight: 700;
+  letter-spacing: -.016em;
 }
 
 .stitch-workspace.product-edition.view-market .broker-rankings .rank-identity small {
@@ -312,7 +299,7 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
 
 .stitch-workspace.product-edition.view-market .broker-rankings .rank-price b {
   font-size: 15px;
-  font-weight: 740;
+  font-weight: 720;
 }
 
 .stitch-workspace.product-edition.view-market .broker-rankings .rank-price small,
@@ -333,12 +320,12 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
 .stitch-workspace.product-edition.view-market .broker-rankings .stock-row-compare {
   min-width: 44px;
   min-height: 44px;
-  border-radius: 12px;
+  border-radius: var(--sp-radius-control, 10px);
 }
 
 .stitch-workspace.product-edition.view-market .broker-rankings .consumer-stock-row.selected {
-  background: color-mix(in srgb, var(--ws-tint) 72%, var(--ws-surface));
-  box-shadow: inset 3px 0 var(--ws-brand);
+  background: color-mix(in srgb, var(--ws-tint) 46%, var(--ws-surface));
+  box-shadow: inset 2px 0 var(--ws-brand);
 }
 
 .stitch-workspace.product-edition.view-market .broker-rankings .ranked-state {
@@ -374,7 +361,7 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
   margin: 0;
   padding: 18px;
   border-color: var(--ws-line);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--ws-tint) 52%, var(--ws-surface)), var(--ws-surface) 68%);
+  background: var(--ws-surface);
 }
 
 .stitch-workspace.product-edition.view-market .market-auxiliary .index-title h2 { font-size: 14px; }
@@ -391,7 +378,7 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
 
 .stitch-workspace.product-edition.view-market .market-auxiliary .balance-card {
   border-inline-start: 3px solid var(--ws-brand-solid);
-  background: linear-gradient(135deg, var(--ws-surface), color-mix(in srgb, var(--ws-tint) 38%, var(--ws-surface)));
+  background: var(--ws-surface);
 }
 
 .stitch-workspace.product-edition.view-market .market-auxiliary .watchlist-board {
@@ -434,7 +421,7 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
     border: 0;
     border-block-start: 1px solid var(--ws-line);
     border-radius: 0;
-    background: transparent;
+    background: var(--ws-surface);
     box-shadow: none;
   }
 
@@ -461,13 +448,13 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
 
 @media (min-width: 768px) and (max-width: 1099px) {
   .stitch-workspace.product-edition.view-market .workspace-intro {
-    padding-block: 14px 12px;
-    margin-block-end: 12px;
+    padding-block: 12px 8px;
+    margin-block-end: 4px;
   }
 
   .stitch-workspace.product-edition.view-market .market-rankings-header {
-    gap: 10px;
-    padding: 14px 18px 8px;
+    gap: 7px;
+    padding: 8px 16px;
   }
 }
 
@@ -490,26 +477,21 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
   }
 
   .stitch-workspace.product-edition.view-market .ranking-exchange-filter label {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: var(--ws-muted);
+    display: block;
   }
 
   .stitch-workspace.product-edition.view-market .ranking-exchange-filter label > span {
-    white-space: nowrap;
+    display: none;
   }
 }
 
 @media (min-width: 1280px) {
   .stitch-workspace.product-edition.view-market .market-rankings-header {
-    grid-template-columns: max-content max-content minmax(0, 1fr) minmax(132px, 150px) 44px;
+    grid-template-columns: max-content max-content minmax(0, 1fr) minmax(120px, 134px) 44px;
     grid-template-areas: "title market metrics exchange refresh";
     align-items: center;
     gap: 8px;
-    padding: 12px clamp(14px, 1.5vw, 22px);
+    padding: 8px clamp(12px, 1.5vw, 18px);
   }
 
   .stitch-workspace.product-edition.view-market .market-rankings-topline,
@@ -522,15 +504,10 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
   .stitch-workspace.product-edition.view-market .ranking-exchange-filter { grid-area: exchange; width: 100%; max-width: none; }
 
   .stitch-workspace.product-edition.view-market .ranking-exchange-filter label {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: var(--ws-muted);
+    display: block;
   }
 
-  .stitch-workspace.product-edition.view-market .ranking-exchange-filter label > span { white-space: nowrap; }
+  .stitch-workspace.product-edition.view-market .ranking-exchange-filter label > span { display: none; }
   .stitch-workspace.product-edition.view-market .ranked-refresh { grid-area: refresh; }
 
   .stitch-workspace.product-edition.view-market .ranked-metric-tabs button {
@@ -544,26 +521,63 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
   }
 }
 
+@media (min-width: 768px) {
+  /* Headers reserve the same action rail and numeric columns as stock rows.
+     The name column absorbs available width; price and unit stay attached. */
+  .stitch-workspace.product-edition.view-market .broker-rankings {
+    --market-row-action: 44px;
+    --market-row-action-gap: 4px;
+    --market-row-end: 4px;
+    --market-row-gap: 10px;
+    --market-row-price: 7.5rem;
+    --market-row-metric: 7rem;
+    --market-row-logo: 36px;
+  }
+
+  .stitch-workspace.product-edition.view-market .broker-rankings .stock-list-heading {
+    grid-template-columns: minmax(0, 1fr) var(--market-row-price);
+    gap: var(--market-row-gap);
+    padding-inline-end: calc(2 * (var(--market-row-action) + var(--market-row-action-gap)) + var(--market-row-end));
+  }
+  .stitch-workspace.product-edition.view-market .broker-rankings .stock-list-heading.with-metric {
+    grid-template-columns: minmax(0, 1fr) var(--market-row-price) var(--market-row-metric);
+  }
+  .stitch-workspace.product-edition.view-market .broker-rankings .stock-list-heading > span:not(:first-child) { text-align: end; }
+  .stitch-workspace.product-edition.view-market .ranked-list .consumer-stock-row.with-comparison {
+    grid-template-columns: minmax(0, 1fr) repeat(2, var(--market-row-action));
+    column-gap: var(--market-row-action-gap);
+    padding-inline-end: 0;
+  }
+  .stitch-workspace.product-edition.view-market .ranked-list .consumer-stock-row .stock-row-open {
+    grid-template-columns: minmax(2ch, max-content) var(--market-row-logo) minmax(0, 1fr) var(--market-row-price);
+    column-gap: var(--market-row-gap);
+    padding-inline-end: var(--market-row-end);
+  }
+  .stitch-workspace.product-edition.view-market .ranked-list .consumer-stock-row.with-metric .stock-row-open {
+    grid-template-columns: minmax(2ch, max-content) var(--market-row-logo) minmax(0, 1fr) var(--market-row-price) var(--market-row-metric);
+  }
+  .stitch-workspace.product-edition.view-market .ranked-list .stock-row-metric-label { display: none; }
+}
+
 @media (max-width: 767px) {
   .stitch-workspace.product-edition.view-market .workspace-intro {
     align-items: flex-start;
-    padding-block: 8px 8px;
-    margin-block-end: 7px;
-    gap: 7px;
+    padding-block: 8px 6px;
+    margin-block-end: 2px;
+    gap: 4px;
   }
 
-  .stitch-workspace.product-edition.view-market .workspace-intro h1 { font-size: 26px; }
-  .stitch-workspace.product-edition.view-market .workspace-intro .workspace-eyebrow { display: none; }
-  .stitch-workspace.product-edition.view-market .market-overview-context { justify-items: start; font-size: 11px; }
-  .stitch-workspace.product-edition.view-market .market-quote-times { gap: 5px; }
-  .stitch-workspace.product-edition.view-market .market-quote-times > div { padding: 4px 7px; }
+  .stitch-workspace.product-edition.view-market .workspace-intro h1 { font-size: 1.5rem; }
+  .stitch-workspace.product-edition.view-market .market-overview-context { justify-content: flex-start; font-size: .75rem; gap: 2px 8px; }
+  .stitch-workspace.product-edition.view-market .market-quote-times { gap: 4px; }
+  .stitch-workspace.product-edition.view-market .market-quote-times > div { padding: 1px 3px; }
 
   .stitch-workspace.product-edition.view-market .market-discovery-stage {
-    border-radius: 16px;
+    border-radius: var(--sp-radius-card, 14px);
   }
 
   .stitch-workspace.product-edition.view-market .market-discovery-stage > .search-card {
-    padding: 10px 12px 10px;
+    padding: 7px 10px;
   }
 
   .stitch-workspace.product-edition.view-market .search-card .discovery-search-label {
@@ -577,14 +591,14 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
     white-space: nowrap;
   }
 
-  .stitch-workspace.product-edition.view-market .search-card .search-input { min-height: 48px; }
+  .stitch-workspace.product-edition.view-market .search-card .search-input { min-height: 44px; }
 
   .stitch-workspace.product-edition.view-market .market-rankings-header {
     display: grid;
     grid-template-columns: minmax(0, auto) minmax(0, 1fr);
     grid-template-areas: "market actions" "metrics metrics";
-    gap: 6px;
-    padding: 9px 8px 7px;
+    gap: 3px 6px;
+    padding: 5px 8px 4px;
     min-inline-size: 0;
   }
 
@@ -630,6 +644,7 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
   .stitch-workspace.product-edition.view-market .market-rankings-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
     gap: 6px;
     inline-size: 100%;
   }
@@ -661,15 +676,11 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
   }
 
   .stitch-workspace.product-edition.view-market .ranking-exchange-filter label {
-    display: grid;
-    gap: 3px;
-    font-size: 12px;
-    line-height: 1.35;
-    color: var(--ws-muted);
+    display: block;
   }
 
   .stitch-workspace.product-edition.view-market .ranking-exchange-filter label > span {
-    white-space: nowrap;
+    display: none;
   }
 
   .stitch-workspace.product-edition.view-market .ranking-exchange-filter select {
@@ -677,23 +688,51 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
     min-width: 0;
     min-height: 44px;
     padding-inline: 9px 26px;
-    font-size: 14px;
+    font-size: 1rem;
     text-overflow: ellipsis;
   }
 
-  .stitch-workspace.product-edition.view-market .ranked-basis { padding: 8px 11px; font-size: 12px; line-height: 1.45; }
+  .stitch-workspace.product-edition.view-market .ranked-basis { font-size: .75rem; }
+  .stitch-workspace.product-edition.view-market .ranked-list-tools .lens-controls > summary { font-size: .75rem; }
 
-  .stitch-workspace.product-edition.view-market .broker-rankings .stock-list-heading { padding: 10px 13px; }
-  .stitch-workspace.product-edition.view-market .broker-rankings .stock-row-open { min-height: 70px; }
+  .stitch-workspace.product-edition.view-market .broker-rankings .stock-list-heading { padding: 7px 12px; }
+  .stitch-workspace.product-edition.view-market .broker-rankings .stock-row-open { min-height: 64px; }
 
   .stitch-workspace.product-edition.view-market .market-auxiliary { gap: 12px; }
   .stitch-workspace.product-edition.view-market .market-auxiliary .market-index-card { padding: 15px; }
   .stitch-workspace.product-edition.view-market .market-auxiliary .index-title strong { font-size: 25px; }
 }
 
+@media (max-width: 430px) {
+  .stitch-workspace.product-edition.view-market .broker-rankings .consumer-stock-row .stock-row-open {
+    grid-template-columns: minmax(2ch, max-content) 34px minmax(0, 1fr);
+    column-gap: 7px;
+    row-gap: 2px;
+    padding-block: 7px;
+  }
+
+  .stitch-workspace.product-edition.view-market .broker-rankings .stock-row-open .symbol-logo {
+    width: 34px;
+    height: 34px;
+  }
+
+  .stitch-workspace.product-edition.view-market .broker-rankings .rank-price,
+  .stitch-workspace.product-edition.view-market .broker-rankings .stock-row-metric {
+    line-height: 1.35;
+  }
+}
+
 @media (max-width: 359px) {
   .stitch-workspace.product-edition.view-market .market-rankings-header {
     padding-inline: 5px;
+  }
+
+  .stitch-workspace.product-edition.view-market .ranked-list-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stitch-workspace.product-edition.view-market .ranked-list-tools .ranked-basis {
+    padding-block: 6px 0;
   }
 
   .stitch-workspace.product-edition.view-market .ranked-market-switch {
@@ -706,8 +745,7 @@ html[data-theme="dark"] .consumer-app.product-edition.stitch-workspace.view-mark
   }
 
   .stitch-workspace.product-edition.view-market .ranking-exchange-filter select {
-    padding-inline: 4px 12px;
-    font-size: 12px;
+    padding-inline: 7px 23px;
   }
 }
 

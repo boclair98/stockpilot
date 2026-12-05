@@ -16,38 +16,34 @@ import {
   ArrowUpRight,
   BarChart3,
   BookOpen,
-  BadgeCheck,
   Bell,
   BrainCircuit,
   ChevronRight,
   ChevronDown,
   Compass,
   Gauge,
-  GraduationCap,
   History,
   HelpCircle,
   LogIn,
   LogOut,
   PieChart,
-  MessageCircle,
   RefreshCw,
   Search,
   ShieldCheck,
   Star,
   Target,
-  Trophy,
   Wallet,
   X,
 } from "lucide-react";
 
 import DeferredMount from "./DeferredMount";
-import BrokerServiceAccess from "./BrokerServiceAccess";
 import MarketIndexChart, { type IndexData } from "./MarketIndexChart";
 import WorkspaceControls from "./WorkspaceControls";
 import CommandSearch from "./CommandSearch";
 import DecisionNotebook from "./DecisionNotebook";
 import RankedMarketBrowser from "./RankedMarketBrowser";
-import { ALL_INSTRUMENTS_HREF, MARKET_BROWSE_EVENT, followMarketBrowseLink, marketBrowseHref, marketReturnHref } from "@/lib/market-browse";
+import { MARKET_BROWSE_EVENT, marketBrowseHref, marketReturnHref, navigateMarketBrowse, parseMarketBrowse, readMarketBrowse } from "@/lib/market-browse";
+import { embeddedDirectoryCriteria, embeddedDirectoryHref } from "@/lib/stock-directory";
 import { useDialogFocus } from "@/lib/dialog-focus";
 import { isInstrument } from "@/lib/instrument-identity";
 import StockLogo from "./StockLogo";
@@ -494,6 +490,10 @@ export default function TradingTerminal() {
   const showMarket = useCallback(() => {
     selectionRequest.current++;
     setSearching(false);
+    if (history.state?.stockpilotReturn === "DIRECTORY") {
+      history.back();
+      return;
+    }
     setWorkspaceView("MARKET");
     setMobileOrderOpen(false);
     history.pushState(
@@ -558,7 +558,7 @@ export default function TradingTerminal() {
     };
   }, [activateInstrument,setWorkspaceView]);
   const toastTimer = useRef<number | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const marketSearchPending = useRef(false);
   const quoteRequestCache = useRef(
     new Map<string, { expiresAt: number; request: Promise<Quote> }>(),
   );
@@ -756,19 +756,35 @@ export default function TradingTerminal() {
     setGuideOpen(false);
   }, []);
 
+  const focusMarketInput = useCallback(() => {
+    const input = document.querySelector<HTMLInputElement>(".view-market #search-card input[data-market-search]");
+    if (!input) return false;
+    input.focus({ preventScroll: true });
+    input.scrollIntoView({ behavior: "instant", block: "nearest" });
+    return true;
+  }, []);
+
   const focusSearch = useCallback(() => {
+    if (focusMarketInput()) return;
+    marketSearchPending.current = true;
+    selectionRequest.current++;
+    navigateMarketBrowse(marketReturnHref(location.search));
     setWorkspaceView("MARKET");
-    window.setTimeout(() => {
-      document
-        .getElementById("search-card")
-        ?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
-      searchInputRef.current?.focus({ preventScroll: true });
-    }, 180);
-  }, [setWorkspaceView]);
+  }, [focusMarketInput, setWorkspaceView]);
+
+  useEffect(() => {
+    if (workspaceView !== "MARKET" || !marketSearchPending.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (focusMarketInput()) marketSearchPending.current = false;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [workspaceView, focusMarketInput]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey)
+      if (event.key !== "/" || event.defaultPrevented || event.repeat || event.isComposing ||
+          event.metaKey || event.ctrlKey || event.altKey ||
+          document.querySelector('[role="dialog"][aria-modal="true"]'))
         return;
       const activeElement = document.activeElement as HTMLElement | null;
       if (
@@ -912,7 +928,7 @@ export default function TradingTerminal() {
     if (!clockMs || !detailQuoteAsOf)
       return { label: "기준 시각 확인 중", state: "waiting" };
     const isOlder = clockMs - Date.parse(detailQuoteAsOf) >= 60_000;
-    if (isOlder || /cached|cache|백업/i.test(quote?.source ?? ""))
+    if (isOlder || quote?.marketState === "CACHED" || /cached|cache|백업/i.test(quote?.source ?? ""))
       return { label: "이전 조회 시세", state: "stale" };
     return { label: "조회 시세", state: "fresh" };
   })();
@@ -1297,6 +1313,17 @@ export default function TradingTerminal() {
     }
   }
 
+  function searchListedInstruments() {
+    const current = readMarketBrowse();
+    const market = searchMarket === "ALL" ? parseMarketBrowse(current).market : searchMarket;
+    navigateMarketBrowse(embeddedDirectoryHref({
+      ...embeddedDirectoryCriteria(current), market, exchange: "ALL", q: searchQuery.trim(), page: 1,
+    }));
+    // The active input changes on the next commit. Context and results stay
+    // in the linked URL, while the original quick-search query is untouched.
+    requestAnimationFrame(() => focusMarketInput());
+  }
+
   async function logout() {
     try {
       await requestJson("/api/auth/logout", { method: "POST", credentials: "include" });
@@ -1551,6 +1578,16 @@ export default function TradingTerminal() {
       </button>
     </section>
   ) : null;
+  const marketIndex = (
+    <div id="market-indices" className="workspace-index">
+      <MarketIndexChart
+        initialData={bootstrapKospi}
+        getLatestSnapshot={getLatestKospiSnapshot}
+        onSnapshot={rememberKospiSnapshot}
+        compactOnMobile={workspaceView === "MARKET"}
+      />
+    </div>
+  );
   const marketOverview = (
       <section
         className="summary workspace-summary"
@@ -1616,13 +1653,7 @@ export default function TradingTerminal() {
             </div>
           ) : null}
         </article>
-        <div id="market-indices" className="workspace-index">
-          <MarketIndexChart
-            initialData={bootstrapKospi}
-            getLatestSnapshot={getLatestKospiSnapshot}
-            onSnapshot={rememberKospiSnapshot}
-          />
-        </div>
+        {workspaceView === "MARKET" ? null : marketIndex}
       </section>
   );
   const marketCheckup = (
@@ -1767,6 +1798,29 @@ export default function TradingTerminal() {
     </>
   );
 
+  const recentInstruments = recentStocks.length > 0 ? (
+    <details className="recent-stocks">
+      <summary>
+        <History size={14} aria-hidden="true" /> 최근 본 종목
+        <span className="recent-stocks-count" aria-label={`${recentStocks.length}개`}>{recentStocks.length}</span>
+      </summary>
+      <div className="recent-stocks-list" role="region" aria-label={`최근 본 종목 ${recentStocks.length}개`} tabIndex={0}>
+        {recentStocks.map(item => (
+          <button
+            type="button"
+            key={item.id}
+            onPointerEnter={() => void loadQuote(item).catch(() => undefined)}
+            onFocus={() => void loadQuote(item).catch(() => undefined)}
+            onClick={() => void chooseSearchResult(item)}
+          >
+            <StockLogo symbol={item.symbol} name={item.name} color={colorFor(item.symbol)} logoUrl={item.logoUrl} />
+            <span><b>{item.name}</b><small>{item.symbol}</small></span>
+          </button>
+        ))}
+      </div>
+    </details>
+  ) : null;
+
   return (
     <main
       className={`app workspace-app consumer-app product-edition stitch-workspace view-${workspaceView.toLowerCase()}${mobileOrderOpen ? " mobile-order-open" : ""}`}
@@ -1779,48 +1833,37 @@ export default function TradingTerminal() {
           <span>
             <BarChart3 size={18} />
           </span>
-          StockPilot<small>투자 연습의 기록</small>
+          StockPilot
         </Link>
         <nav className="workspace-primary" aria-label="주요 메뉴">
           <a
             href="#market-rankings"
             aria-current={workspaceView === "MARKET" ? "page" : undefined}
           >
-            <BarChart3 size={18} aria-hidden="true" />시장
+            시장
           </a>
           <a
             href="#favorite-board-title"
             aria-current={workspaceView === "WATCH" ? "page" : undefined}
           >
-            <Star size={18} aria-hidden="true" />관심종목
+            관심종목
           </a>
           <a
             href="#holdings"
             aria-current={workspaceView === "ASSETS" ? "page" : undefined}
           >
-            <Wallet size={18} aria-hidden="true" />내 자산
+            내 자산
           </a>
           <a
             href="#decision-review"
             aria-current={workspaceView === "RECORDS" ? "page" : undefined}
           >
-            <History size={18} aria-hidden="true" />매매 기록
+            매매 기록
           </a>
-          <a href={ALL_INSTRUMENTS_HREF} onClick={followMarketBrowseLink}><Search size={18} aria-hidden="true" />전체 종목</a>
         </nav>
         <div className="top-actions">
-          <CommandSearch onChoose={chooseSearchResult} />
-          <WorkspaceControls />
-          <button
-            type="button"
-            className="help-button"
-            aria-label="처음 이용 안내"
-            title="처음 이용 안내"
-            onClick={() => setGuideOpen(true)}
-          >
-            <HelpCircle size={19} />
-          </button>
-          <button
+          <CommandSearch onChoose={chooseSearchResult} showTrigger={workspaceView !== "MARKET"} />
+          {workspaceView !== "MARKET" ? <button
             type="button"
             className="top-search"
             aria-label="종목 검색"
@@ -1829,25 +1872,15 @@ export default function TradingTerminal() {
             onClick={focusSearch}
           >
             <Search size={19} />
-          </button>
-          <button
-            className="alert-button"
-            aria-label={
-              unreadAlerts ? `읽지 않은 알림 ${unreadAlerts}개` : "알림"
-            }
-            onClick={() => {
-              setWorkspaceView("DETAIL");
-              setDetailTab("TOOLS");
-              setAlertFocusKey((value) => value + 1);
-            }}
-          >
-            <Bell size={19} />
-            {unreadAlerts > 0 && (
-              <span className="alert-count">
-                {unreadAlerts > 99 ? "99+" : unreadAlerts}
-              </span>
-            )}
-          </button>
+          </button> : null}
+          <details className="workspace-account-menu" onKeyDown={event => {
+            if (event.key !== "Escape" || !event.currentTarget.open) return;
+            event.preventDefault();
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary")?.focus();
+          }}>
+          <summary>계정 <ChevronDown size={14} aria-hidden="true" /></summary>
+          <div className="workspace-account-panel">
           {accountUpdatedAt === null ? (
             <button type="button" className="user-chip account-retry-chip" aria-label={accountRefreshing || accountState === "loading" ? "계정 확인 중" : "계정 다시 확인"} disabled={accountRefreshing || accountState === "loading"} onClick={() => void refreshPortfolio()}>
               <RefreshCw size={16} aria-hidden="true"/>
@@ -1871,32 +1904,50 @@ export default function TradingTerminal() {
               <LogIn size={16} /> Google로 로그인
             </a>
           )}
+          <div className="workspace-account-desktop">
+            <WorkspaceControls />
+            <Link className="workspace-utility-link" href="/notifications"><Bell size={17} aria-hidden="true" /> 알림{unreadAlerts ? ` ${unreadAlerts > 99 ? "99+" : unreadAlerts}` : ""}</Link>
+            <Link className="workspace-utility-link" href="/account-tools"><Wallet size={17} aria-hidden="true" /> 계좌 관리</Link>
+            <Link className="workspace-utility-link" href="/compare"><BarChart3 size={17} aria-hidden="true" /> 종목 비교</Link>
+            <button type="button" className="workspace-utility-link" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setGuideOpen(true); }}>
+              <HelpCircle size={17} aria-hidden="true" /> 처음 이용 안내
+            </button>
+            <details className="workspace-account-extra">
+              <summary>학습 및 기타 서비스</summary>
+              <nav aria-label="학습 및 기타 서비스">
+                <Link href="/practice">시나리오 연습</Link><Link href="/learn">주식 학습</Link>
+                <Link href="/league">수익률 리그</Link><Link href="/growth">투자 성장 기록</Link>
+                <Link href="/lounge">투자 라운지</Link><Link href="/pricing">Pro 플랜</Link>
+              </nav>
+            </details>
+          </div>
+          </div>
+          </details>
         </div>
       </header>
 
       {workspaceView !== "DETAIL" ? (
       <section className="workspace-intro" id="market-content" tabIndex={-1}>
-        <div>
-          <span className="workspace-eyebrow">
-            STOCKPILOT · 투자 연습
-          </span>
+        <div className="workspace-section-title">
           <h1>
             {
               {
-                MARKET: "오늘의 시장",
+                MARKET: "시장",
                 WATCH: "관심종목",
                 ASSETS: "내 자산",
-                RECORDS: "투자 기록",
+                RECORDS: "매매 기록",
               }[workspaceView]
             }
           </h1>
+          <span className="market-paper-label">모의투자</span>
         </div>
         {workspaceView === "MARKET" ? (
-          <aside className="market-overview-context" aria-label="시장 데이터">
+          <details className="market-context-menu">
+            <summary>시세 기준 <ChevronDown size={13} aria-hidden="true" /></summary>
+            <div className="market-overview-context" aria-label="시장 데이터">
             <div className="market-overview-labels">
-              <span className="market-paper-label">모의투자</span>
               <span className="market-feed-label" data-connected={feedConnected}>
-                시세 피드 {feedConnected ? "연결됨" : "미연결"}
+                시세 수신 {feedConnected ? "연결됨" : "확인 중"}
               </span>
             </div>
             <span className="market-quote-time-caption">시세 표본 · 한국시간</span>
@@ -1915,13 +1966,9 @@ export default function TradingTerminal() {
                 );
               })}
             </dl>
-          </aside>
-        ) : (
-          <div className="workspace-context">
-            <span>실제 시세 · 모의투자</span>
-            <small>{feedConnected ? "시세 수신 연결됨" : "시세 수신 확인 중"}</small>
-          </div>
-        )}
+            </div>
+          </details>
+        ) : null}
       </section>
       ) : null}
       {workspaceView === "DETAIL" ? null : accountReadNotice}
@@ -1939,23 +1986,39 @@ export default function TradingTerminal() {
       {workspaceView !== "MARKET" ? <>{marketOverview}{marketCheckup}</> : null}
 
       <section className={workspaceView === "MARKET" ? "content market-focus-layout" : "content"} id="market-rankings">
+        {workspaceView === "MARKET" ? <div className="market-index-lead">{marketIndex}</div> : null}
         <div className="market-column instrument-browser market-discovery-stage">
+          <div className="market-rankings-panel">
+          <RankedMarketBrowser
+            selectedId={selected}
+            onSelect={chooseSearchResult}
+            savedIds={favoriteIds}
+            onSave={toggleFavorite}
+            recentInstruments={recentInstruments}
+          >
           <div
-            className="search-card"
+            className="search-card market-quick-search"
             id="search-card"
+            role="search"
+            aria-label="빠른 종목 검색"
             data-query={Boolean(searchQuery.trim())}
           >
-            <label className="discovery-search-label" htmlFor="market-instrument-query">종목 검색</label>
+            <div className="discovery-search-meta">
+              <label htmlFor="market-instrument-query">빠른 종목 검색</label>
+              <span id="market-quick-scope">{searchMarket === "ALL" ? "국내·미국 종목 제안" : `${searchMarket === "KR" ? "국내" : "미국"} 종목 제안`}</span>
+            </div>
             <div className="search-controls">
               <div className="search-input">
-                <Search size={18} />
+                <Search size={18} aria-hidden="true" />
                 <input
                   id="market-instrument-query"
-                  ref={searchInputRef}
-                  aria-label="종목명·종목코드·티커 검색"
-                  aria-controls="search-results"
+                  data-market-search
+                  aria-describedby="market-quick-scope"
+                  aria-controls={searchQuery.trim() ? "search-results" : undefined}
+                  maxLength={60}
                   value={searchQuery}
                   onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return;
                     if (event.key === "ArrowDown") {
                       event.preventDefault();
                       document
@@ -1986,7 +2049,7 @@ export default function TradingTerminal() {
                     setSearchFailed(false);
                     setSearching(Boolean(value.trim()));
                   }}
-                  placeholder="회사명 · 종목코드 · 티커 검색"
+                  placeholder="회사명 · 종목코드 · 티커"
                 />
                 <kbd className="search-key-hint" aria-hidden="true">/</kbd>
               </div>
@@ -2012,7 +2075,7 @@ export default function TradingTerminal() {
                 ))}
               </div>
             </div>
-            {searchQuery && (
+            {searchQuery.trim() && (
               <div
                 className="search-results"
                 id="search-results"
@@ -2062,7 +2125,7 @@ export default function TradingTerminal() {
                   >
                     {searchFailed
                       ? "검색을 불러오지 못했어요. 다시 시도해 주세요."
-                      : "일치하는 종목이 없어요."}
+                      : "제안할 종목이 없어요."}
                     {searchFailed ? (
                       <button type="button" onClick={() => {
                         searchRequest.current++;
@@ -2071,52 +2134,18 @@ export default function TradingTerminal() {
                         setSearching(true);
                         setSearchAttempt((current) => current + 1);
                       }}>다시 검색</button>
-                    ) : null}
+                    ) : (
+                      <button type="button" onClick={searchListedInstruments}>
+                        {searchMarket === "ALL" ? "선택한 시장의 전체 종목에서 찾기" : "전체 종목에서 찾기"}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             )}
-            {!searchQuery && recentStocks.length > 0 && (
-              <details className="recent-stocks">
-                <summary>
-                  <History size={14} /> 최근 본 종목
-                  <span className="recent-stocks-count" aria-label={`${recentStocks.length}개`}>
-                    {recentStocks.length}
-                  </span>
-                </summary>
-                <div
-                  className="recent-stocks-list"
-                  role="region"
-                  aria-label={`최근 본 종목 ${recentStocks.length}개`}
-                  tabIndex={0}
-                >
-                  {recentStocks.map((item) => (
-                    <button
-                      type="button"
-                      key={`${item.market}:${item.exchange}:${item.symbol}`}
-                      onPointerEnter={() =>
-                        void loadQuote(item).catch(() => undefined)
-                      }
-                      onFocus={() =>
-                        void loadQuote(item).catch(() => undefined)
-                      }
-                      onClick={() => void chooseSearchResult(item)}
-                    >
-                      <StockLogo
-                        symbol={item.symbol}
-                        name={item.name}
-                        color={colorFor(item.symbol)}
-                        logoUrl={item.logoUrl}
-                      />
-                      <span>
-                        <b>{item.name}</b>
-                        <small>{item.symbol}</small>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </details>
-            )}
+            {!searchQuery.trim() ? recentInstruments : null}
+          </div>
+          </RankedMarketBrowser>
           </div>
           <div className="section-head representative-heading">
             <div>
@@ -2194,14 +2223,6 @@ export default function TradingTerminal() {
             </div>
           ))}
 
-          <div className="market-rankings-panel">
-            <RankedMarketBrowser
-              selectedId={selected}
-              onSelect={chooseSearchResult}
-              savedIds={favoriteIds}
-              onSave={toggleFavorite}
-            />
-          </div>
         </div>
         {workspaceView === "MARKET" || workspaceView === "WATCH" ? (
           <aside className={workspaceView === "MARKET" ? "consumer-personal market-auxiliary" : "consumer-personal"}>
@@ -2220,7 +2241,7 @@ export default function TradingTerminal() {
               }}
               onRemove={(item) => toggleFavorite({ ...item, englishName: "" })}
             />
-            {cloudFavorites.authenticated === true ? <div className="personal-inline-actions">
+            {workspaceView === "WATCH" && cloudFavorites.authenticated === true ? <div className="personal-inline-actions">
               <button type="button" disabled={cloudFavorites.busy || importingFavorites} onClick={async () => {
                 if (importFavoritesLock.current || cloudFavorites.busy) return;
                 importFavoritesLock.current = true;
@@ -2891,13 +2912,12 @@ export default function TradingTerminal() {
       </section>
       {workspaceView === "MARKET" ? marketCheckup : null}
       <div className="workspace-secondary">
-        {workspaceView === "MARKET" ? <BrokerServiceAccess /> : null}
         {workspaceView === "MARKET" && accountState === "ready" && !portfolio.authenticated ? <aside className="welcome-entry broker-welcome" aria-label="처음 시작하는 투자 연습">
           <span className="welcome-entry-icon"><Compass size={24} aria-hidden="true"/></span>
           <div><strong>첫 연습은 과거 시세로</strong><p>오늘의 종가만 보고 판단해 보세요. 다음 가격을 열면 내 메모와 비교할 수 있어요.</p></div>
           <div className="welcome-entry-actions"><Link href="/practice">로그인 없이 연습하기<ArrowUpRight size={16} aria-hidden="true"/></Link><Link href="/guide">이용 가이드<ChevronRight size={16} aria-hidden="true"/></Link></div>
         </aside> : null}
-        <details onToggle={event => setEnvironmentOpen(event.currentTarget.open)}>
+        {workspaceView === "MARKET" || workspaceView === "WATCH" ? <details onToggle={event => setEnvironmentOpen(event.currentTarget.open)}>
           <summary>투자 환경·비교 지표</summary>
           {environmentOpen && (workspaceView === "MARKET" || workspaceView === "WATCH") ? <>
           <KospiBenchmarkCard />
@@ -2906,18 +2926,7 @@ export default function TradingTerminal() {
             onNotice={notify}
           />
           </> : null}
-        </details>
-        <details className="workspace-extras">
-          <summary>학습·리그·기타 서비스</summary>
-          <nav aria-label="학습과 추가 서비스">
-            <a href="/learn"><GraduationCap size={17} />주식 학습</a>
-            <a href="/practice"><BrainCircuit size={17} />시나리오 연습</a>
-            <a href="/league"><Trophy size={17} />수익률 리그</a>
-            <a href="/growth"><Gauge size={17} />성장 허브</a>
-            <a href="/lounge"><MessageCircle size={17} />투자 라운지</a>
-            <a href="/pricing"><BadgeCheck size={17} />Pro 플랜</a>
-          </nav>
-        </details>
+        </details> : null}
         {workspaceView === "WATCH" ? <nav aria-label="관심종목 투자 도구"><a href="/compare"><BarChart3 size={17} />종목 비교</a><a href="/notifications"><Bell size={17} />알림 모아보기</a><a href="/account-tools"><Wallet size={17} />계좌 관리·정기 매수</a></nav> : null}
       </div>
       <button

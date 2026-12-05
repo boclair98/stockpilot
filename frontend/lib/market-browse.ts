@@ -66,6 +66,21 @@ export function followMarketBrowseLink(event: MouseEvent<HTMLAnchorElement>) {
   requestAnimationFrame(() => document.getElementById("market-rankings")?.scrollIntoView({block: "start", behavior: "instant"}));
 }
 
+const activePath = () => location.pathname + location.search + location.hash;
+type DirectoryReturnPosition = { path: string; instrumentId: string; scrollTop: number };
+
+/** The directory is hidden on detail; a browser's early scroll restoration
+ * can clamp against the shorter page before the list is visible again. */
+export function takeDirectoryReturnPosition(): DirectoryReturnPosition | null {
+  const position = history.state?.stockpilotDirectoryPosition;
+  if (!position || position.path !== activePath() || typeof position.instrumentId !== "string" ||
+      !Number.isFinite(position.scrollTop) || position.scrollTop < 0) return null;
+  const state = {...history.state};
+  delete state.stockpilotDirectoryPosition;
+  history.replaceState(state, "");
+  return position;
+}
+
 /** The static-export workspace owns query navigation; do not ask Next to fetch
  * an identical RSC page merely to change the selected instrument. */
 export function followInstrumentDetailLink(event: MouseEvent<HTMLAnchorElement>) {
@@ -73,7 +88,12 @@ export function followInstrumentDetailLink(event: MouseEvent<HTMLAnchorElement>)
   const href = event.currentTarget.getAttribute("href");
   if (!href?.startsWith("/?view=detail&")) return;
   event.preventDefault();
-  history.pushState({stockpilotView: "DETAIL"}, "", href);
+  const instrumentId = event.currentTarget.dataset?.catalogInstrument;
+  if (instrumentId) {
+    const position = {path: activePath(), instrumentId, scrollTop: window.scrollY} satisfies DirectoryReturnPosition;
+    history.replaceState({...history.state, stockpilotDirectoryPosition: position}, "");
+  }
+  history.pushState({stockpilotView: "DETAIL", stockpilotReturn: instrumentId ? "DIRECTORY" : undefined}, "", href);
   window.dispatchEvent(new Event("popstate"));
   requestAnimationFrame(() => window.scrollTo({top:0, behavior:"auto"}));
 }

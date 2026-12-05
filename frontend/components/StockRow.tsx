@@ -1,6 +1,12 @@
 "use client";
+import { useId } from "react";
 import { Check, Plus, Star } from "lucide-react";
 import StockLogo from "./StockLogo";
+
+const stockPriceFormat = {
+  KRW: new Intl.NumberFormat("ko-KR", { style: "currency", currency: "KRW", maximumFractionDigits: 0 }),
+  USD: new Intl.NumberFormat("ko-KR", { style: "currency", currency: "USD", maximumFractionDigits: 2 }),
+};
 
 export type RowInstrument = {
   id: string;
@@ -37,6 +43,7 @@ export default function StockRow({
   onOpen,
   onSave,
 }: Props) {
+  const priceId = useId();
   const known =
     typeof stock.price === "number" &&
     Number.isFinite(stock.price) &&
@@ -50,6 +57,7 @@ export default function StockRow({
         className="stock-row-open"
         type="button"
         aria-label={`${stock.name} 상세 보기`}
+        aria-describedby={priceId}
         onClick={onOpen}
       >
         {rank !== undefined ? (
@@ -64,17 +72,14 @@ export default function StockRow({
         <span className="rank-identity">
           <b>{stock.name}</b>
           <small>
-            {stock.symbol} · {stock.listingMarket || stock.exchange}
+            <span className="rank-ticker">{stock.symbol}<span className="rank-exchange"> · {stock.listingMarket || stock.exchange}</span></span>
+            {metric ? <span className="rank-inline-metric" aria-hidden="true"> · {metric}</span> : null}
           </small>
         </span>
-        <span className="rank-price">
+        <span className="rank-price" id={priceId}>
           <b>
             {known
-              ? new Intl.NumberFormat("ko-KR", {
-                  style: "currency",
-                  currency: stock.currency,
-                  maximumFractionDigits: stock.currency === "KRW" ? 0 : 2,
-                }).format(stock.price!)
+              ? stockPriceFormat[stock.currency].format(stock.price!)
               : "—"}
           </b>
           <small
@@ -83,7 +88,7 @@ export default function StockRow({
             }
           >
             {typeof change === "number" && Number.isFinite(change)
-              ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`
+              ? `${change > 0 ? "+" : ""}${change.toFixed(2)}%`
               : "선택 후 조회"}
           </small>
         </span>

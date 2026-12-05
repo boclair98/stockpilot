@@ -1,0 +1,284 @@
+/* Match the shared mobile navigation breakpoint and reserve its safe area. */
+@media (max-width: 1023px) {
+  :root:has(.investor-mobile-nav) {
+    --mobile-nav-min-height: max(68px, calc(45px + 1.45rem));
+    /* Other fixed elements reserve room for either one or two tab label lines. */
+    --mobile-nav-height: max(var(--mobile-nav-min-height), calc(46px + 1.8rem));
+  }
+
+  /* These controls are now available without leaving the current page. */
+  body:has(.investor-mobile-nav) .global-display-controls,
+  body:has(.investor-mobile-nav) .workspace-controls:not(.mobile-menu-settings .workspace-controls) {
+    display: none;
+  }
+
+  html .mobile-service-nav.investor-mobile-nav {
+    min-height: calc(var(--mobile-nav-min-height, var(--mobile-nav-height)) + env(safe-area-inset-bottom));
+    height: auto;
+    padding: 6px max(8px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    border-top: 1px solid var(--ws-line);
+    background: var(--ws-surface);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  /* Keep the existing detail action above the tabs when text size grows. */
+  .stitch-workspace.view-detail .mobile-ticket-trigger {
+    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + 4px);
+  }
+
+  .investor-mobile-nav > :is(a, button) {
+    min-height: 52px;
+    padding: 4px 2px;
+    gap: 5px;
+    border-radius: 8px;
+    color: var(--ws-muted);
+  }
+
+  .investor-mobile-nav > :is(a, button) > span {
+    height: 21px;
+    min-width: 0;
+  }
+
+  .investor-mobile-nav > :is(a, button) > small {
+    color: inherit;
+    font-size: .72rem;
+    font-weight: 580;
+    line-height: 1.25;
+    text-align: center;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  html .investor-mobile-nav > .active {
+    color: var(--ws-brand);
+  }
+
+  html .investor-mobile-nav > .active > span {
+    background: none;
+    color: inherit;
+  }
+
+  .investor-mobile-nav > .active > small {
+    font-weight: 750;
+  }
+
+  .mobile-menu-layer > .mobile-menu-backdrop {
+    background: rgb(12 18 31 / 52%);
+    backdrop-filter: none;
+  }
+
+  html .mobile-menu-sheet.investor-menu-sheet {
+    width: min(100%, 480px);
+    max-height: min(86vh, 720px);
+    max-height: min(86dvh, 720px);
+    margin-inline: auto;
+    padding: 0 max(20px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    border: 1px solid var(--ws-line);
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+    background: var(--ws-surface);
+    color: var(--ws-ink);
+    box-shadow: 0 -12px 48px rgb(12 18 31 / 16%);
+    overscroll-behavior-y: contain;
+    scroll-padding-block: 67px 12px;
+  }
+
+  .investor-menu-sheet::before {
+    background: var(--ws-line);
+    margin: 8px auto 2px;
+  }
+
+  .investor-menu-sheet > header {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    margin: 0 0 12px;
+    padding: 4px 0 8px;
+    border-bottom: 1px solid var(--ws-line);
+    background: var(--ws-surface);
+  }
+
+  .investor-menu-sheet > header h2 {
+    margin: 0;
+    font-size: 1.45rem;
+    line-height: 1.3;
+    letter-spacing: -.03em;
+  }
+
+  html .mobile-menu-sheet.investor-menu-sheet > header button {
+    border: 0;
+    border-radius: 10px;
+    background: var(--ws-soft);
+    color: var(--ws-ink);
+  }
+
+  .investor-menu-sheet :is(.mobile-menu-settings, .mobile-menu-group) > h3 {
+    margin: 0 0 4px;
+    color: var(--ws-muted);
+    font-size: .83rem;
+    font-weight: 690;
+    letter-spacing: 0;
+    line-height: 1.4;
+  }
+
+  .investor-menu-sheet .mobile-menu-settings {
+    margin-bottom: 16px;
+  }
+
+  .mobile-menu-settings .workspace-controls {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    padding: 0;
+    border: 1px solid var(--ws-line);
+    border-radius: 12px;
+    background: var(--ws-soft);
+  }
+
+  .mobile-menu-settings .workspace-controls button {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 55px;
+    padding: 7px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--ws-ink);
+  }
+
+  .mobile-menu-settings .workspace-controls button:first-of-type {
+    border-radius: 11px 0 0 11px;
+  }
+
+  .mobile-menu-settings .workspace-controls button:last-of-type {
+    border-radius: 0 11px 11px 0;
+  }
+
+  .mobile-menu-settings .workspace-controls button + button {
+    border-inline-start: 1px solid var(--ws-line);
+  }
+
+  .mobile-menu-settings .workspace-controls button::after {
+    content: attr(title);
+    font-size: .75rem;
+    font-weight: 620;
+    line-height: 1.3;
+    text-align: center;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-menu-settings .workspace-controls button[aria-pressed="true"] {
+    background: var(--ws-tint);
+    color: var(--ws-brand);
+  }
+
+  .investor-menu-sheet .mobile-menu-group + .mobile-menu-group {
+    margin-top: 12px;
+  }
+
+  .mobile-menu-list > a {
+    min-height: 46px;
+    min-width: 0;
+    display: grid;
+    align-items: center;
+    grid-template-columns: 21px minmax(0, 1fr) 16px;
+    column-gap: 11px;
+    padding: 5px 3px;
+    border-bottom: 1px solid var(--ws-line);
+    color: var(--ws-ink);
+    font-size: .94rem;
+    font-weight: 610;
+    line-height: 1.4;
+    text-decoration: none;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-menu-list > a > svg {
+    color: var(--ws-muted);
+  }
+
+  .mobile-menu-list > a.active,
+  .mobile-menu-list > a.active > svg:last-child {
+    color: var(--ws-brand);
+  }
+
+  .mobile-menu-secondary {
+    margin-top: 6px;
+  }
+
+  .mobile-menu-secondary > summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 3px;
+    color: var(--ws-ink);
+    font-size: .9rem;
+    font-weight: 660;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .mobile-menu-secondary > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .mobile-menu-secondary > summary > svg {
+    flex: none;
+    color: var(--ws-muted);
+  }
+
+  .mobile-menu-secondary[open] > summary > svg {
+    rotate: 180deg;
+  }
+
+  .investor-menu-sheet .mobile-menu-disclaimer {
+    margin: 8px 0 0;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--ws-line);
+    color: var(--ws-muted);
+    font-size: .76rem;
+    line-height: 1.45;
+  }
+
+  .investor-menu-sheet > footer {
+    margin: 0;
+    padding: 0;
+    gap: 16px;
+    justify-content: flex-start;
+    border: 0;
+    background: transparent;
+  }
+
+  .investor-menu-sheet > footer > a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    color: var(--ws-muted);
+    font-size: .76rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  html .mobile-service-nav.investor-mobile-nav > :is(a, button):focus-visible,
+  html .mobile-menu-sheet.investor-menu-sheet :is(a, button, summary):focus-visible {
+    outline: 2px solid var(--ws-brand);
+    outline-offset: -2px;
+  }
+
+  .investor-mobile-nav > :is(a, button):active,
+  .mobile-menu-list > a:active {
+    background: var(--ws-soft);
+  }
+}

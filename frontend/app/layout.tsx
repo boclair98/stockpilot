@@ -69,6 +69,9 @@ import "./stitch-ledger.css";
 import "./discovery-redesign.css";
 import "./market-visual-refresh.css";
 import "./full-product-refresh.css";
+import "./investor-workspace.css";
+import "./investor-secondary.css";
+import "./investor-navigation.css";
 import "./practice-reflection.css";
 
 export const metadata: Metadata = {

@@ -95,7 +95,7 @@ async function navigationTests() {
   await flush();
   assert.equal(ctx.limitPrice, '123');
 
-  const input = all.find(n => ts.isJsxSelfClosingElement(n) && n.tagName.getText(terminal) === 'input' && n.attributes.getText(terminal).includes('종목명·종목코드·티커 검색'));
+  const input = all.find(n => ts.isJsxSelfClosingElement(n) && n.tagName.getText(terminal) === 'input' && n.attributes.getText(terminal).includes('id="market-instrument-query"'));
   const change = execute(attributeHandler(input, 'onChange'), ctx);
   const key = execute(attributeHandler(input, 'onKeyDown'), ctx);
   const selectedByEnter = [];

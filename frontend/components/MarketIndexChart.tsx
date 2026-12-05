@@ -21,10 +21,12 @@ export default function MarketIndexChart({
   initialData = null,
   getLatestSnapshot,
   onSnapshot,
+  compactOnMobile = false,
 }: {
   initialData?: IndexData | null;
   getLatestSnapshot?: () => IndexData | null;
   onSnapshot?: (snapshot: IndexData) => void;
+  compactOnMobile?: boolean;
 }) {
   const [data, setData] = useState<IndexData | null>(() => indexSnapshot(initialData));
   const [loading, setLoading] = useState(!initialData);
@@ -143,6 +145,7 @@ export default function MarketIndexChart({
   const positive = (data?.changePercent ?? 0) >= 0;
   const updated = data?.asOf
     ? new Intl.DateTimeFormat("ko-KR", {
+        timeZone: "Asia/Seoul",
         hour: "2-digit",
         minute: "2-digit",
       }).format(new Date(data.asOf))
@@ -175,6 +178,18 @@ export default function MarketIndexChart({
         </small>
       </div>
 
+      {compactOnMobile ? <div className="market-index-handset">
+        <div className="index-handset-quote">
+          <span>{data?.name || "KOSPI"}</span>
+          <strong>{data?.value ? number.format(data.value) : "—"}</strong>
+          {data?.value ? <small className={data.changePercent > 0 ? "up" : data.changePercent < 0 ? "down" : undefined}>
+            {data.changePercent > 0 ? "+" : ""}{data.changePercent.toFixed(2)}%
+          </small> : null}
+        </div>
+        <small>
+          {data && updated ? <><time dateTime={data.asOf}>{updated}</time> 기준{data.stale || error ? " · 이전 자료" : ""}</> : loading ? "지수 조회 중" : "지수 확인 필요"}
+        </small>
+      </div> : null}
       <div className="market-index-visual">
         {loading && !data ? (
           <div className="index-state">
