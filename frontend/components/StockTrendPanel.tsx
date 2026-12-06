@@ -46,18 +46,10 @@ export default function StockTrendPanel({ symbol, name, market, exchange, curren
     setInspected(previous => previous?.key === identityKey && previous.date === date ? previous : { key: identityKey, date });
   }
   return <section className="stock-trend-panel broker-chart" aria-labelledby={titleId}>
-    <div className="stock-trend-head"><div><h2 id={titleId}><BarChart3 size={19} aria-hidden="true"/>{name} 차트</h2><p>일별 시세 · {currency === "USD" ? "미국 달러" : "원화"}</p></div>
+    <div className="stock-trend-head"><div><h2 id={titleId}><BarChart3 size={17} aria-hidden="true"/>가격 흐름</h2><p>일별 시세 · {currency === "USD" ? "미국 달러" : "원화"}</p></div>
       <div className="trend-periods" aria-label="차트 조회 기간">{PERIODS.map(period => <button key={period.days} type="button" className={days === period.days ? "active" : ""} aria-pressed={days === period.days} onClick={() => setDays(period.days)}>{period.label}</button>)}</div>
     </div>
     {pending ? <div className="broker-chart-state" role="status"><RefreshCw size={19} aria-hidden="true"/><p>가격 흐름을 불러오고 있어요.</p></div> : state.error ? <div className="broker-chart-state" role="alert"><p>{state.error}</p><button type="button" onClick={retry}><RefreshCw size={16} aria-hidden="true"/>다시 조회</button></div> : !chart || !active ? <div className="broker-chart-state"><p>아직 표시할 일별 시세가 없어요.</p><button type="button" onClick={retry}>다시 조회</button></div> : <div className="stock-trend-body">
-      <div className="broker-chart-toolbar"><div className="broker-chart-modes" aria-label="차트 형태">
-        <button type="button" aria-pressed={chart.mode === "line"} onClick={() => setMode("line")}><LineChart size={16} aria-hidden="true"/>선</button>
-        <button type="button" aria-pressed={chart.mode === "candle"} disabled={!chart.canCandle} onClick={() => setMode("candle")}><CandlestickChart size={16} aria-hidden="true"/>일봉</button>
-        <button type="button" aria-pressed={showAverage} disabled={!chart.averageAvailable} onClick={() => setShowAverage(value => !value)}>MA20</button>
-      </div><div className="broker-chart-actions"><button type="button" className="chart-expand" onClick={() => setExpandedFor(identityKey)}><Maximize2 size={16} aria-hidden="true"/>넓게 보기</button><button type="button" className="broker-chart-reload" aria-label="일별 시세 새로고침" onClick={retry}><RefreshCw size={17} aria-hidden="true"/></button></div></div>
-      <div className="broker-chart-period"><span>{chart.points[0].date} — {chart.points.at(-1)!.date} · {chart.points.length}개 일별 기록</span><b data-sign={chart.changePercent === null || chart.changePercent === 0 ? "flat" : chart.changePercent > 0 ? "up" : "down"}>{chart.changePercent === null ? "기간 비교 준비 중" : `${chart.changePercent > 0 ? "+" : ""}${chart.changePercent.toFixed(2)}%`}<small> 첫날 종가 대비</small></b></div>
-      {!chart.canCandle && <p className="broker-chart-note">일부 시가·고가·저가를 확인할 수 없어 종가 선으로 표시해요.</p>}
-      {chart.points.some(point => point.volume === null) && <p className="broker-chart-note">거래량 자료가 없는 날은 막대를 그리지 않아요. 확인된 거래량 0과는 달라요.</p>}
       <div className="broker-chart-canvas">
         <svg className="broker-chart-svg" viewBox={`0 0 ${chart.width} ${chart.height}`} preserveAspectRatio="none" role="img" aria-label={`${name} ${chart.mode === "candle" ? "일봉" : "종가 선"}과 거래량 그래프. ${chart.points[0].date}부터 ${chart.points.at(-1)!.date}까지.`} aria-describedby={helpId}
           onPointerMove={event => { if (event.pointerType !== "mouse") return; const rect = event.currentTarget.getBoundingClientRect(); if(rect.width) inspect(nearestChartPoint(chart.coords, (event.clientX - rect.left) / rect.width * chart.width)); }}
@@ -73,6 +65,14 @@ export default function StockTrendPanel({ symbol, name, market, exchange, curren
         <div className="broker-chart-scale" aria-hidden="true"><span>{chartPrice(chart.scaleMax,currency)}</span><span>{chartPrice(chart.scaleMin,currency)}</span><small>거래량</small></div>
       </div>
       <div className="broker-chart-axis"><span>{chartDate(chart.points[0].date)}</span><span>{chartDate(chart.points.at(-1)!.date)}</span></div>
+      <div className="broker-chart-toolbar"><div className="broker-chart-modes" aria-label="차트 형태">
+        <button type="button" aria-pressed={chart.mode === "line"} onClick={() => setMode("line")}><LineChart size={16} aria-hidden="true"/>선</button>
+        <button type="button" aria-pressed={chart.mode === "candle"} disabled={!chart.canCandle} onClick={() => setMode("candle")}><CandlestickChart size={16} aria-hidden="true"/>일봉</button>
+        <button type="button" aria-pressed={showAverage} disabled={!chart.averageAvailable} onClick={() => setShowAverage(value => !value)}>MA20</button>
+      </div><div className="broker-chart-actions"><button type="button" className="chart-expand" onClick={() => setExpandedFor(identityKey)}><Maximize2 size={16} aria-hidden="true"/>넓게 보기</button><button type="button" className="broker-chart-reload" aria-label="일별 시세 새로고침" onClick={retry}><RefreshCw size={17} aria-hidden="true"/></button></div></div>
+      <div className="broker-chart-period"><span>{chart.points[0].date} — {chart.points.at(-1)!.date} · {chart.points.length}개 일별 기록</span><b data-sign={chart.changePercent === null || chart.changePercent === 0 ? "flat" : chart.changePercent > 0 ? "up" : "down"}>{chart.changePercent === null ? "기간 비교 준비 중" : `${chart.changePercent > 0 ? "+" : ""}${chart.changePercent.toFixed(2)}%`}<small> 첫날 종가 대비</small></b></div>
+      {!chart.canCandle && <p className="broker-chart-note">일부 시가·고가·저가를 확인할 수 없어 종가 선으로 표시해요.</p>}
+      {chart.points.some(point => point.volume === null) && <p className="broker-chart-note">거래량 자료가 없는 날은 막대를 그리지 않아요. 확인된 거래량 0과는 달라요.</p>}
       <div className="broker-chart-inspection"><time dateTime={active.date}>{active.date}</time><dl>
         {([['시가',active.open],['고가',active.high],['저가',active.low],['종가',active.close]] as const).map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{chartPrice(value,currency)}</dd></div>)}
         <div><dt>거래량</dt><dd>{active.volume === null ? "자료 없음" : `${active.volume.toLocaleString("ko-KR")}주`}</dd></div>

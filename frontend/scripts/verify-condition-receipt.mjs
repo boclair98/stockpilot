@@ -1,7 +1,9 @@
 // Loopback browser regression. The write and receipt lookup are intercepted locally,
 // and no request reaches an account, database, or the live site.
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 
 const origin = process.env.STOCKPILOT_VERIFY_URL || "http://127.0.0.1:5190";
 assert(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin), "Use a literal loopback fixture origin");
@@ -12,14 +14,21 @@ const browser = await chromium.launch({
   executablePath: process.env.STOCKPILOT_BROWSER_EXECUTABLE || undefined,
 });
 
-async function verify(lostResponse) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+const output = process.env.STOCKPILOT_VERIFY_OUTPUT;
+if (output) await mkdir(output, { recursive: true });
+
+async function verify(lostResponse, width, height, theme) {
+  const context = await browser.newContext({ viewport: { width, height }, locale: "ko-KR", colorScheme: theme, reducedMotion: "reduce", serviceWorkers: "block" });
   const receipts = [];
   const lookups = [];
   const unexpectedWrites = [];
   const receipt = { id: "00000000-0000-0000-0000-000000000031", currency: "KRW", status: "TRIGGERED", fillPrice: null };
   const respond = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   try {
+    await context.addInitScript(dark => {
+      localStorage.setItem("stockpilot:display:v1", JSON.stringify({ dark, compact:false, privateMode:false }));
+      localStorage.setItem("stockpilot_onboarding_v2", "done");
+    },theme==="dark");
     await context.routeWebSocket("**/*", socket => socket.close());
     await context.route("**/*", route => {
       const req = route.request();
@@ -44,17 +53,35 @@ async function verify(lostResponse) {
     await page.goto(origin + "/?release_case=normal");
     await page.locator(".broker-rankings").getByRole("button", { name: "삼성전자 상세 보기" }).first().click();
     await page.locator(".view-detail .instrument-quote strong").filter({ hasText: "72,000" }).waitFor();
-    await page.locator(".mobile-ticket-trigger").click();
+    if (width < 1024) await page.locator(".mobile-ticket-trigger").click();
     await page.getByLabel("가상주문 방식").selectOption("STOP_LIMIT");
     await page.getByRole("spinbutton", { name: /감시 가격/ }).fill("71000");
     await page.getByRole("spinbutton", { name: /희망 가격/ }).fill("71000");
-    await page.getByRole("button", { name: "모의 매수 주문 확인" }).click();
+    const review = page.getByRole("button", { name: "모의 매수 주문 확인", exact: true });
+    await review.click();
     const confirm = page.getByRole("dialog", { name: "주문 내용을 확인해 주세요" });
     await confirm.waitFor();
+    const send = confirm.getByRole("button", { name: "가상매수 확정", exact: true });
+    assert(await send.isDisabled(), "The confirmation action remains inactive before the required checks");
+    const buttonBox = await send.boundingBox();
+    assert(buttonBox && buttonBox.y >= 0 && buttonBox.y + buttonBox.height <= height && buttonBox.height >= 44,
+      "Keep the confirm and edit actions in the initial viewport, outside the scrolling facts");
+    assert(await confirm.getByText("감시 가격", {exact:true}).isVisible());
+    assert(await confirm.getByText("희망 가격", {exact:true}).isVisible());
+    assert(await confirm.getByText("표시된 기준 가격과 주문 방식을 확인했어요.", {exact:true}).isVisible());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    if (output) await page.screenshot({ path:join(output,`order-review-${width}-${theme}.png`), animations:"disabled" });
+    await page.keyboard.press("Escape");
+    await confirm.waitFor({state:"hidden"});
+    assert(await review.evaluate(button => button === document.activeElement), "Escape restores focus to the order review action");
+    assert.equal(await page.getByRole("spinbutton", {name:/희망 가격/}).inputValue(), "71000");
+    assert.equal(receipts.length, 0, "Opening and dismissing a review never submits an order");
+    await review.press("Enter");
     const boxes = await confirm.getByRole("checkbox").all();
     assert.equal(boxes.length, 4);
     for (const box of boxes) await box.check();
-    await confirm.getByRole("button", { name: "가상매수 확정" }).click();
+    assert.equal(receipts.length, 0, "Safety checks alone never submit");
+    await send.click();
     const result = page.getByRole("region", { name: "최근 주문 처리 결과" });
     if (lostResponse) {
       await result.getByText("주문 결과를 확인해 주세요", { exact: true }).waitFor();
@@ -75,15 +102,17 @@ async function verify(lostResponse) {
     assert.deepEqual(lookups, lostResponse ? [receipts[0].key] : []);
     assert.deepEqual(unexpectedWrites, []);
     assert.deepEqual(errors, []);
-    console.log(lostResponse ? "PASS: lost acknowledgement recovered by GET using the original key" : "PASS: accepted condition-limit order remains unfilled without retry");
+    console.log(`PASS ${width}×${height} ${theme}: ${lostResponse ? "lost acknowledgement recovered by original-key GET" : "accepted condition-limit order remains unfilled"}; no submission before confirmation`);
   } finally {
     await context.close();
   }
 }
 
 try {
-  await verify(false);
-  await verify(true);
+  await verify(false, 360, 800, "light");
+  await verify(true, 390, 844, "dark");
+  await verify(false, 768, 1024, "dark");
+  await verify(false, 1440, 900, "light");
 } finally {
   await browser.close();
 }

@@ -7,20 +7,32 @@ export default function OrderTimeline({orders,dateBasis="created"}: {orders: His
     const date = seoulDate(rowTime(order));
     const newDay = index===0 || date!==seoulDate(rowTime(orders[index-1]));
     const direction = order.side === "BUY" ? "buy" : order.side === "SELL" ? "sell" : "";
+    const filled = order.status === "FILLED";
+    const timestamp = rowTime(order);
+    const timeLabel = dateBasis === "execution"
+      ? order.executionTimeEstimated || !order.executionAt ? "주문 시각 대체" : "체결"
+      : "주문";
+    const amountLabel = filled ? order.grossAmount === null || !order.currency ? "체결금액 미제공" : "체결금액 · 비용 제외"
+      : order.status === "OPEN" || order.status === "TRIGGERED" ? "아직 미체결"
+      : order.status === "REJECTED" || order.status === "CANCELED" || order.status === "CANCELLED" ? "체결 없음" : "결과 확인 필요";
     const url = order.market ? "/?" + new URLSearchParams({symbol:order.symbol,market:order.market,exchange:order.exchange,view:"detail"}) + "#instrument-workspace" : null;
     return <li key={order.id}>
-      {newDay && <h3 className="history-day">{date.replaceAll("-",".")}</h3>}
+      {newDay && <h3 className="history-day"><time dateTime={date}>{date.replaceAll("-",".")}</time></h3>}
       <div className="history-row">
         <span className={`history-side ${direction}`}>{sideLabel(order.side)}</span>
         <div className="history-identity">
           {url ? <a href={url}>{order.name || order.symbol}</a> : <b>{order.name || order.symbol}</b>}
           <span>{order.symbol} · {order.exchange}</span>
-          <small>{order.quantity.toLocaleString("ko-KR",{maximumFractionDigits:6})}주 · {dateBasis==="execution" ? order.executionTimeEstimated || !order.executionAt ? "주문 시각 대체 " : "체결 " : "주문 "}{new Date(rowTime(order)).toLocaleTimeString("ko-KR",{timeZone:"Asia/Seoul",hour:"2-digit",minute:"2-digit"})}</small>
+          <small className="history-order-facts">
+            {order.quantity.toLocaleString("ko-KR",{maximumFractionDigits:6})}주
+            {filled && order.fillPrice !== null && order.currency ? <> · <span className="private-value">1주당 {orderMoney(order.fillPrice,order.currency,10)}</span></> : null}
+          </small>
+          <small>{timeLabel} <time dateTime={timestamp}>{new Date(timestamp).toLocaleTimeString("ko-KR",{timeZone:"Asia/Seoul",hour:"2-digit",minute:"2-digit"})}</time></small>
         </div>
         <div className="history-result">
-          <span className={`history-status ${order.status==="FILLED"?"filled":""}`}>{orderStatusLabels[order.status] || "상태 확인 중"}</span>
-          <strong>{order.status==="FILLED" ? orderMoney(order.grossAmount,order.currency,10) : "—"}</strong>
-          <small>{order.status==="FILLED" ? "체결금액 · 비용 제외" : "아직 체결되지 않았어요"}</small>
+          <span className={`history-status ${filled?"filled":""}`} data-order-status={order.status}>{orderStatusLabels[order.status] || "상태 미확인"}</span>
+          <strong>{filled ? orderMoney(order.grossAmount,order.currency,10) : "—"}</strong>
+          <small>{amountLabel}</small>
         </div>
       </div>
       <details className="history-details">

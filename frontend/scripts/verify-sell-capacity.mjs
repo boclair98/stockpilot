@@ -136,8 +136,9 @@ async function screenshot(page, label) {
 async function verify(viewport, originalVariant = "confirmed", theme = "dark") {
   const context = await browser.newContext({ viewport, colorScheme: theme, locale: "ko-KR", reducedMotion: "reduce", serviceWorkers: "block" });
   const testReordering = originalVariant === "out-of-order";
+  const testBadCancel = originalVariant === "bad-cancel-receipt";
   const testRecovery = recoveryVariants.includes(originalVariant);
-  let variant = testReordering ? "confirmed" : originalVariant;
+  let variant = testReordering || testBadCancel ? "confirmed" : originalVariant;
   let holdNextPortfolio = false;
   let mockCancels = 0;
   const olderReadCaptured = signal();
@@ -155,10 +156,11 @@ async function verify(viewport, originalVariant = "confirmed", theme = "dark") {
     await context.route("**/*", async (route) => {
       const request = route.request();
       const url = new URL(request.url());
-      if (testReordering && url.origin === origin && url.pathname === cancelFixturePath && request.method() === "DELETE") {
+      if ((testReordering || testBadCancel) && url.origin === origin && url.pathname === cancelFixturePath && request.method() === "DELETE") {
         // The only mutation in this scenario is fulfilled in the route handler;
         // the preview server does not receive it and there is no real account.
         mockCancels += 1;
+        if (testBadCancel) return route.fulfill({status:200,json:{id:"wrong-order",status:"CANCELED"}});
         variant = "after-cancel";
         return route.fulfill({ status: 200, json: { id: cancelFixtureOrderId, status: "CANCELED" } });
       }
@@ -174,7 +176,7 @@ async function verify(viewport, originalVariant = "confirmed", theme = "dark") {
       try {
         const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 5000 });
         assert(response.ok(), `Preview portfolio returned ${response.status()}`);
-        const body = portfolioFor(await response.json(), servedVariant, testReordering);
+        const body = portfolioFor(await response.json(), servedVariant, testReordering || testBadCancel);
         if (delayed) {
           olderReadCaptured.open();
           await releaseOlderRead.ready;
@@ -253,6 +255,13 @@ async function verify(viewport, originalVariant = "confirmed", theme = "dark") {
     await assertNoOverflow(page, `${viewport.width}px confirmed`);
     const contrast = await assertAvailabilityContrast(status, theme);
     await status.scrollIntoViewIfNeeded();
+    if (testBadCancel) {
+      await ticket.locator(".orders").getByRole("button", {name:/^주문\s*취소$/}).click();
+      const result = page.getByRole("region", {name:"최근 주문 처리 결과"});
+      await result.getByText(/취소 응답을 확인하지 못했어요/).waitFor();
+      assert.equal(mockCancels, 1);
+      assert.doesNotMatch(await result.innerText(), /취소했어요/);
+    }
     if (testReordering) {
       await quantity.fill("1");
       holdNextPortfolio = true;
@@ -294,6 +303,7 @@ try {
   for (const viewport of [viewports[1], viewports[3]]) cases.push(await verify(viewport, "confirmed", "light"));
   for (const variant of recoveryVariants) cases.push(await verify(viewports[1], variant));
   cases.push(await verify(viewports[3], "out-of-order"));
+  cases.push(await verify(viewports[3], "bad-cancel-receipt"));
   console.log(JSON.stringify({ mode: "isolated-loopback", cases }, null, 2));
 } finally {
   await browser.close();

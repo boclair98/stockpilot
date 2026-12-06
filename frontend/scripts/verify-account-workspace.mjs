@@ -15,7 +15,7 @@ const browser = await chromium.launch({
   executablePath: process.env.STOCKPILOT_BROWSER_EXECUTABLE || undefined,
   args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
 });
-const fixtures = ["360,800,dark", "390,844,dark", "768,1024,dark", "1440,900,dark", "390,844,light", "1440,900,light"];
+const fixtures = ["320,720,dark", "360,800,dark", "390,844,dark", "768,1024,dark", "1440,900,dark", "390,844,light", "1440,900,light"];
 const cases = [];
 const empty = "아직 보유한 주식이 없어요";
 
@@ -66,7 +66,7 @@ async function run(width, height, theme) {
     await page.goto(base + "/#holdings");
     await holdings.getByText("보유 주식을 확인하지 못했어요").waitFor();
     assert(await holdings.getByText(empty).isHidden());
-    assert(await balance.locator(":scope > strong").isHidden());
+    assert.equal(await balance.locator(".asset-money").count(), 0);
     assert(Math.abs((await balance.boundingBox()).width - (await holdings.boundingBox()).width) < 2, "The short holdings state must not shrink the column");
     await noOverflow(page);
     if (output) await page.screenshot({path:join(output,`assets-failure-${width}-${theme}.png`)});
@@ -80,8 +80,12 @@ async function run(width, height, theme) {
     assert(await holdings.getByText(empty).isHidden());
     assert.equal(await holdings.locator(".holdings-list li").count(), 2);
     assert.equal(await balance.getByText("보유 종목 확인 필요").count(), 2);
-    assert.equal(await balance.getByText("원화 현금 · 달러 별도").count(), 1);
-    assert.equal(await balance.locator(":scope > strong").innerText(), "₩100,000,000");
+    assert.equal(await balance.getByText("원화와 달러는 합산하지 않아요.").count(), 1);
+    assert.equal(await balance.locator(".asset-currency-primary dd.asset-money").count(), 0);
+    assert.deepEqual(await balance.locator(".asset-currency-primary dd").allTextContents(), ["미확인", "미확인"]);
+    assert.equal(await balance.getByRole("region",{name:"원화 자산"}).locator(".asset-money").innerText(), "₩100,000,000");
+    assert.match(await balance.getByRole("region",{name:"달러 자산"}).locator(".asset-money").innerText(), /\$100,000\.00/);
+    assert.equal(await assets.locator(".checkup-card .stress-result").count(), 0, "Missing holdings cannot produce risk estimates");
     const retry = holdings.getByRole("button", {name: "잔고 다시 확인",exact:true});
     assert((await retry.boundingBox()).height >= 44);
     await noOverflow(page);
@@ -97,6 +101,7 @@ async function run(width, height, theme) {
     await recover("empty");
     await holdings.getByText(empty).waitFor();
     assert(await holdings.getByRole("link", {name: "주식 둘러보기"}).isVisible());
+    assert.equal(await balance.locator(".asset-currency-primary dd.asset-money").count(), 2, "A confirmed empty portfolio still has its known cash");
     scenario = "guest";
     await page.reload();
     const login = holdings.getByRole("link", {name:"Google로 로그인"});
@@ -115,8 +120,22 @@ async function run(width, height, theme) {
       await saved.first().click();
       await page.locator(".view-detail .instrument-heading").getByRole("heading", {name:"삼성전자",exact:true}).waitFor();
       await nav.getByRole("link", {name:"내 자산",exact:true}).click();
+      await balance.locator(".asset-currency-primary dd.asset-money").first().waitFor();
+      assert(await balance.locator(".asset-money").evaluateAll(amounts => amounts.every(amount => amount.scrollWidth <= amount.clientWidth + 1)),
+        "Both currencies' ordinary balances must be fully visible without sideways scrolling");
+      if (output) await page.screenshot({path:join(output,`assets-normal-${width}-${theme}.png`)});
+      const controls = holdings.locator(".holdings-controls");
+      await controls.locator("summary").press("Enter");
+      const symbolFilter = controls.getByRole("searchbox");
+      await symbolFilter.fill("zz없는종목");
+      await holdings.getByText("조건에 맞는 보유 종목이 없어요.").waitFor();
+      await controls.locator("summary").press("Enter");
+      await controls.getByText("조건 적용 중").waitFor();
+      await holdings.getByRole("button",{name:"조건 초기화",exact:true}).click();
+      assert.equal(await controls.getByText("조건 적용 중").count(),0);
       const stock = name => holdings.getByRole("button", {name: `${name} 종목 상세 보기`, exact: true});
       await stock("삼성전자").waitFor();
+      await controls.locator("summary").press("Enter");
       await holdings.getByRole("combobox", {name:/시장/}).selectOption("US");
       await stock("애플").waitFor();
       assert(await stock("삼성전자").isHidden());
@@ -126,6 +145,8 @@ async function run(width, height, theme) {
       const records = page.locator(".view-records");
       const rows = records.locator(".history-list");
       await rows.getByText("체결", {exact:true}).first().waitFor();
+      assert.match(await rows.locator(".history-row").filter({hasText:"체결금액"}).first().innerText(), /1주당 [₩$]/);
+      if (output) await page.screenshot({path:join(output,`records-normal-${width}-${theme}.png`)});
       const filters = records.locator(".history-filters");
       await filters.getByRole("combobox", {name:/시장/}).selectOption("US");
       await filters.getByText("기간·상태 필터", {exact:true}).click();

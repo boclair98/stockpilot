@@ -49,6 +49,7 @@ import { isInstrument } from "@/lib/instrument-identity";
 import StockLogo from "./StockLogo";
 import MarketWatchlist, { type WatchlistItem } from "./MarketWatchlist";
 import HoldingsPanel from "./HoldingsPanel";
+import AssetBalanceOverview from "./AssetBalanceOverview";
 import { portfolioRisk } from "@/lib/portfolio-insights";
 import { useCloudSaved } from "@/lib/cloud-saved";
 import { importWatchlist, watchlistImportMessage } from "@/lib/watchlist-import";
@@ -1005,7 +1006,7 @@ export default function TradingTerminal() {
     },
     {
       key: "quote",
-      label: "현재 시세와 주문 방식을 확인했어요.",
+      label: "표시된 기준 가격과 주문 방식을 확인했어요.",
       detail: `${quoteFreshness.label} · ${ORDER_LABELS[kind]}`,
     },
     {
@@ -1336,18 +1337,22 @@ export default function TradingTerminal() {
     accountActionLock.current = true;
     setBusy(true);
     try {
-      await requestJson(`/api/trading/orders/${orderId}`, {
+      const receipt = await requestJson<{ id?: unknown; status?: unknown } | null>(`/api/trading/orders/${orderId}`, {
         method: "DELETE",
         credentials: "include",
       });
-      notify("대기 중인 지정가 가상주문을 취소했어요.");
+      if (receipt?.id !== orderId || receipt.status !== "CANCELED") {
+        throw new ApiRequestError("취소 응답을 확인하지 못했어요.", 200, true);
+      }
+      notify("대기 중인 모의주문을 취소했어요.");
       await refreshAfterReservationChange();
     } catch (error) {
-      if (error instanceof ApiRequestError && error.uncertain) void refreshAfterReservationChange();
-      if (!pendingOrder.current) setOrderResult({kind:"error",message:error instanceof ApiRequestError && error.uncertain ? "취소 응답을 확인하지 못했어요. 매매 기록에서 실제 주문 상태를 확인해 주세요." : error instanceof Error ? error.message : "주문 상태를 확인해 주세요."});
-      notify(
-        error instanceof Error ? error.message : "잠시 후 다시 시도해 주세요.",
-      );
+      const unknown = error instanceof ApiRequestError && error.uncertain;
+      if (unknown || error instanceof ApiRequestError && error.status === 409) void refreshAfterReservationChange();
+      const message = unknown ? "취소 응답을 확인하지 못했어요. 매매 기록에서 주문 상태를 확인해 주세요."
+        : error instanceof Error ? error.message : "주문 상태를 확인해 주세요.";
+      if (!pendingOrder.current) setOrderResult({kind:"error",message});
+      notify(message);
     } finally {
       accountActionLock.current = false;
       setBusy(false);
@@ -1653,7 +1658,6 @@ export default function TradingTerminal() {
             </div>
           ) : null}
         </article>
-        {workspaceView === "MARKET" ? null : marketIndex}
       </section>
   );
   const marketCheckup = (
@@ -1720,8 +1724,11 @@ export default function TradingTerminal() {
                 <span>
                   <Gauge size={16} /> 내 투자 체크업
                 </span>
-                <small>{portfolioCheck.positionCount}개 보유 종목</small>
+                <small>{!hasKnownHoldings || holdingsIncomplete ? "보유 내역 미확인" : `${portfolioCheck.positionCount}개 보유 종목`}</small>
               </div>
+              {!hasKnownHoldings || holdingsIncomplete ? <p className="checkup-currency-note" role="status">
+                {!portfolio.authenticated && hasConfirmedAccount ? "로그인하면 내 보유 종목 기준 체크업을 볼 수 있어요." : "보유 내역이 모두 확인되면 비중과 예상 변동을 볼 수 있어요."}
+              </p> : <>
               <div className="checkup-metrics">
                 <span>
                   <small>원화 현금</small>
@@ -1792,6 +1799,7 @@ export default function TradingTerminal() {
                   예측이나 투자 조언이 아닙니다.
                 </p>
               </div>
+              </>}
             </article>
           </section>
         </details>
@@ -1983,7 +1991,13 @@ export default function TradingTerminal() {
           <span>모의투자</span>
         </div>
       ) : null}
-      {workspaceView !== "MARKET" ? <>{marketOverview}{marketCheckup}</> : null}
+      {workspaceView === "ASSETS" ? <AssetBalanceOverview
+        state={accountState} confirmedAt={accountUpdatedAt} authenticated={portfolio.authenticated}
+        incomplete={holdingsIncomplete} cash={portfolio.cash} positionValues={positionValues}
+        performance={performance} estimated={valuation} refreshing={accountRefreshing}
+        onRefresh={() => void refreshPortfolio()} formatMoney={money} formatTime={(date) => marketTimeFormat.format(date)}
+      /> : null}
+      {workspaceView !== "MARKET" ? marketCheckup : null}
 
       <section className={workspaceView === "MARKET" ? "content market-focus-layout" : "content"} id="market-rankings">
         {workspaceView === "MARKET" ? <div className="market-index-lead">{marketIndex}</div> : null}
@@ -2298,6 +2312,7 @@ export default function TradingTerminal() {
               <button
                 type="button"
                 disabled={!quote}
+                aria-label={quote && favoriteIds.has(quote.id) ? "관심종목 저장됨" : "관심종목 저장"}
                 aria-pressed={quote ? favoriteIds.has(quote.id) : false}
                 onClick={() =>
                   quote && toggleFavorite({ ...quote, englishName: "" })
@@ -2309,20 +2324,21 @@ export default function TradingTerminal() {
                     quote && favoriteIds.has(quote.id) ? "currentColor" : "none"
                   }
                 />
-                {quote && favoriteIds.has(quote.id)
+                <span>{quote && favoriteIds.has(quote.id)
                   ? "관심종목 저장됨"
-                  : "관심종목 저장"}
+                  : "관심종목 저장"}</span>
               </button>
               <button
                 type="button"
                 disabled={!quote}
+                aria-label="가격 알림"
                 onClick={() => {
                   setDetailTab("TOOLS");
                   setAlertFocusKey((value) => value + 1);
                 }}
               >
                 <Bell size={17} />
-                가격 알림
+                <span>가격 알림</span>
               </button>
             </div>
           </header>
@@ -2461,10 +2477,10 @@ export default function TradingTerminal() {
           id="order-ticket"
           role={mobileOrderOpen ? "dialog" : undefined}
           aria-modal={mobileOrderOpen || undefined}
-          aria-label="모의 주문"
+          aria-labelledby="order-ticket-title"
         >
           <div className="ticket-title">
-            <span>모의 주문</span>
+            <h2 id="order-ticket-title">모의 주문</h2>
             <button
               type="button"
               onClick={closeMobileOrder}
@@ -2483,69 +2499,28 @@ export default function TradingTerminal() {
               large
             />
             <div>
-              <h2>{selectedName}</h2>
+              <h3>{selectedName}</h3>
               <p>
-                {activeSymbol} ·{" "}
-                {quote?.market === "KR"
-                  ? "KRX+NXT 통합"
-                  : (quote?.exchange ?? "KIS")}
+                {activeSymbol} · {activeCurrency}
               </p>
             </div>
             <span className="current">
+              <small>{quote ? quoteFreshness.label : "시세 미확인"}</small>
               <b>{quote ? money(quote.price, quote.currency) : "—"}</b>
-              <small
-                className={(quote?.changePercent ?? 0) >= 0 ? "up" : "down"}
-              >
-                {quote
-                  ? `${quote.changePercent >= 0 ? "+" : ""}${quote.changePercent.toFixed(2)}%`
-                  : ""}
-              </small>
             </span>
-            <button
-              className={`favorite-selected${quote && favoriteIds.has(quote.id) ? " active" : ""}`}
-              type="button"
-              disabled={!quote}
-              aria-pressed={quote ? favoriteIds.has(quote.id) : false}
-              aria-label={
-                quote && favoriteIds.has(quote.id)
-                  ? `${selectedName} 관심종목 제거`
-                  : `${selectedName} 관심종목 추가`
-              }
-              title={
-                quote && favoriteIds.has(quote.id)
-                  ? "관심종목에서 제거"
-                  : "관심종목에 추가"
-              }
-              onClick={() =>
-                quote &&
-                toggleFavorite({
-                  id: quote.id,
-                  symbol: quote.symbol,
-                  name: quote.name,
-                  englishName: "",
-                  market: quote.market,
-                  currency: quote.currency,
-                  exchange: quote.exchange,
-                  logoUrl: quote.logoUrl,
-                })
-              }
-            >
-              <Star
-                size={17}
-                fill={
-                  quote && favoriteIds.has(quote.id) ? "currentColor" : "none"
-                }
-              />
-            </button>
           </div>
-          <div className="side-tabs">
+          <div className="side-tabs" role="group" aria-label="매매 방향">
             <button
+              type="button"
+              aria-pressed={side === "BUY"}
               className={side === "BUY" ? "buy active" : ""}
               onClick={() => setSide("BUY")}
             >
               <ArrowDownLeft size={16} /> 매수
             </button>
             <button
+              type="button"
+              aria-pressed={side === "SELL"}
               className={side === "SELL" ? "sell active" : ""}
               onClick={() => setSide("SELL")}
             >
@@ -2553,6 +2528,9 @@ export default function TradingTerminal() {
             </button>
           </div>
           <form onSubmit={submit}>
+            {side === "BUY" && buyCapacityKnown && quote ? (
+              <p className="ticket-buying-power"><span>주문 가능 금액</span><b className="private-value">{money(portfolio.cash[quote.currency], quote.currency)}</b></p>
+            ) : null}
             {side === "SELL" && portfolio.authenticated && (
               <div
                 className="sell-availability"
@@ -2694,12 +2672,11 @@ export default function TradingTerminal() {
               </div>
             )}
             <div className="estimate">
-              <span>예상 가상주문금액</span>
-              <b>
-                {money(
-                  estimatedPrice * Number(quantity || 0),
-                  quote?.currency ?? "KRW",
-                )}
+              <span>예상 주문금액</span>
+              <b className="private-value">
+                {quote && estimatedPrice > 0 && Number.isFinite(requestedQuantity) && requestedQuantity > 0
+                  ? money(estimatedPrice * requestedQuantity, quote.currency)
+                  : "—"}
               </b>
             </div>
             {sellIssue && sellCapacity && (
@@ -2975,6 +2952,7 @@ export default function TradingTerminal() {
             aria-modal="true"
             aria-labelledby="order-confirm-title"
           >
+            <header className="order-review-head">
             <button
               type="button"
               className="confirm-close"
@@ -2985,12 +2963,14 @@ export default function TradingTerminal() {
               <X size={18} />
             </button>
             <span className={`confirm-side ${side.toLowerCase()}`}>
-              {side === "BUY" ? "가상매수" : "가상매도"}
+              {side === "BUY" ? "모의 매수" : "모의 매도"}
             </span>
             <h2 id="order-confirm-title">주문 내용을 확인해 주세요</h2>
             <p>
-              {selectedName} · {activeSymbol}
+              {selectedName} · {activeSymbol} · {quote.currency}
             </p>
+            </header>
+            <div className="order-review-scroll">
             <dl>
               <div>
                 <dt>주문 방식</dt>
@@ -3001,18 +2981,23 @@ export default function TradingTerminal() {
                 <dd>{requestedQuantity.toLocaleString("ko-KR")}주</dd>
               </div>
               <div>
-                <dt>기준 가격</dt>
+                <dt>{kind === "LIMIT" || kind === "STOP_LIMIT" ? "희망 가격" : "기준 가격"}</dt>
                 <dd>{money(estimatedPrice, quote.currency)}</dd>
               </div>
+              {kind === "STOP" || kind === "STOP_LIMIT" ? <div>
+                <dt>감시 가격</dt>
+                <dd>{money(Number(triggerPrice), quote.currency)}</dd>
+              </div> : null}
               <div className="confirm-total">
                 <dt>예상 주문금액</dt>
-                <dd>
+                <dd className="private-value">
                   {money(estimatedPrice * requestedQuantity, quote.currency)}
                 </dd>
               </div>
             </dl>
             <div className="confirm-simulation-note">
-              실제 증권계좌 주문이 아닌 StockPilot 내부 가상주문입니다.
+              <span>실제 돈이 아닌 연습용 자금으로 주문해요.</span>
+              <span>{quoteFreshness.label}{detailQuoteAsOf ? <> · <time dateTime={detailQuoteAsOf}>{marketTimeFormat.format(new Date(detailQuoteAsOf))}</time> 한국시간</> : null}</span>
             </div>
             <div className="confirm-checklist" aria-label="거래 전 안전 확인">
               <div className="confirm-checklist-head">
@@ -3048,6 +3033,7 @@ export default function TradingTerminal() {
                   </label>
                 ))}
               </div>
+            </div>
             </div>
             <div className="confirm-actions">
               <button

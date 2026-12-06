@@ -55,7 +55,7 @@ const { default: HoldingsPanel } = load('components/HoldingsPanel.tsx', {
   '@/lib/order-history': orderHistory,
   './StockLogo': { default: () => null },
   'next/link': { default: props => React.createElement('a', props) },
-  'lucide-react': { ChevronRight: () => null },
+  'lucide-react': { ChevronRight: () => null, ChevronDown: () => null, ListFilter: () => null },
 });
 const original = { symbol: 'AAPL', name: '애플', exchange: 'NAS', market: 'US', currency: 'USD', quantity: 2, averagePrice: 10, currentPrice: 10, marketValue: 20, profit: 0, returnRate: 0 };
 const cost = { ...original, symbol: 'COST_FIXTURE', valuationBasis: 'COST', quoteAsOf: null };

@@ -1,5 +1,5 @@
 "use client";
-import { CalendarDays, Download, History, List, RefreshCw } from "lucide-react";
+import { CalendarDays, Download, List, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiRequestError, requestJson } from "@/lib/reliable-request";
@@ -78,10 +78,10 @@ export default function InvestmentHistory({authenticated}: {authenticated: boole
     } catch {setDownloadNotice("파일을 저장하지 못했어요. 브라우저의 다운로드 허용 여부를 확인해 주세요.");}
   }
   return <section className="investment-history" aria-labelledby="investment-history-title">
-    <header className="history-heading"><div><h2 id="investment-history-title" ref={heading} tabIndex={-1}><History size={22}/>투자 기록</h2><p>무엇을 사고팔았는지, 한눈에 확인하세요.</p></div>
+    <header className="history-heading"><h2 id="investment-history-title" ref={heading} tabIndex={-1}>모의주문과 체결</h2>
       {authenticated&&!expired&&view==="list"&&<div className="history-actions">
         <button type="button" disabled={busy} onClick={()=>void load()}><RefreshCw size={16}/>새로고침</button>
-        <button type="button" disabled={busy||!page?.items.length} onClick={download}><Download size={16}/>불러온 기록 CSV</button>
+        <button type="button" aria-label="불러온 기록 CSV 저장" disabled={busy||!page?.items.length} onClick={download}><Download size={16}/>CSV 저장</button>
       </div>}
     </header>
     <div className="history-view-switch" role="group" aria-label="투자 기록 보기 방식">
@@ -110,8 +110,8 @@ export default function InvestmentHistory({authenticated}: {authenticated: boole
         <div className="history-filter-actions"><button type="submit" className="history-primary">조회하기</button><button type="button" onClick={()=>{setDraft(emptyFilters);setFilters({...emptyFilters});setFormError("");}}>초기화</button></div>
       </form>
       {formError&&<p role="alert" className="history-error">{formError}</p>}
-      <div className="history-scope" role="status">{busy?"기록을 불러오고 있어요…":page?`${page.items.length}건 조회 · 주문 접수 최신순 · 서울 시간 기준`:"조회할 조건을 선택해 주세요."}
-        {page&&<span>{new Date(page.asOf).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})} 조회</span>}
+      <div className="history-scope" role="status">{busy?"기록을 불러오고 있어요…":page?`${page.items.length}건 · ${filters.dateBasis === "execution" ? "체결일" : "주문일"} 최신순`:error?"기록 조회 실패":"조회할 조건을 선택해 주세요."}
+        {page&&<time dateTime={page.asOf}>{new Date(page.asOf).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})} 조회 · 한국시간</time>}
       </div>
       {Object.entries(filters).some(([k,v])=>k!=="dateBasis"&&v) && <p className="history-applied">적용한 조건: {[filters.q,filters.market==="KR"?"한국":filters.market==="US"?"미국":"",filters.side==="BUY"?"매수":filters.side==="SELL"?"매도":"",orderStatusLabels[filters.status],filters.dateBasis==="execution"?"체결일 기준":"주문일 기준",filters.from&&filters.from+"부터",filters.to&&filters.to+"까지"].filter(Boolean).join(" · ")}</p>}
       {error&&<div role="alert" className="history-error"><p>{error}</p><button type="button" disabled={busy} onClick={()=>void load(page?.nextCursor || null)}>다시 시도</button></div>}

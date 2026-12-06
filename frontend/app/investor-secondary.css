@@ -26,6 +26,8 @@
 }
 
 .product-edition.stitch-workspace.view-detail .instrument-heading {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "identity actions" "quote quote" "meta meta";
   margin: 0;
   padding: 16px 0 14px;
   row-gap: 6px;
@@ -118,12 +120,30 @@
 }
 
 .product-edition.stitch-workspace.view-detail .broker-chart-canvas {
-  margin-top: 8px;
+  margin-top: 4px;
   padding: 6px 0 4px;
   border: 0;
   border-block: 1px solid var(--ws-line);
   border-radius: 0;
   background: transparent;
+}
+
+.product-edition.stitch-workspace.view-detail .broker-chart-toolbar {
+  margin-block: 10px 8px;
+}
+
+.product-edition.stitch-workspace.view-detail .broker-chart .stock-trend-head {
+  gap: 8px 16px;
+}
+
+.product-edition.stitch-workspace.view-detail .broker-chart .stock-trend-head h2 {
+  color: var(--ws-ink);
+  font-size: 1rem;
+  margin: 0;
+}
+
+.product-edition.stitch-workspace.view-detail .broker-chart .stock-trend-head p {
+  margin: 2px 0 0;
 }
 
 .product-edition.stitch-workspace.view-detail .workspace-detail-tabs {
@@ -158,8 +178,73 @@
   box-shadow: none;
 }
 
-.product-edition.stitch-workspace.view-detail :is(.order-card .estimate, .order-stock strong) {
+.product-edition.stitch-workspace.view-detail .ticket-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ws-line);
+}
+
+.product-edition.stitch-workspace.view-detail .ticket-title h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 730;
+}
+
+.product-edition.stitch-workspace.view-detail .order-stock {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) max-content;
+  gap: 8px;
+  align-items: center;
+}
+
+.product-edition.stitch-workspace.view-detail .order-stock > .symbol-logo {
+  width: 38px;
+  height: 38px;
+}
+
+.product-edition.stitch-workspace.view-detail .order-stock h3 {
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 1rem;
+  line-height: 1.25;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.product-edition.stitch-workspace.view-detail .order-stock .current {
+  display: grid;
+  grid-area: 1 / 3;
+  justify-items: end;
+  gap: 3px;
+  text-align: end;
+  color: var(--ws-ink);
+}
+
+.product-edition.stitch-workspace.view-detail .order-stock .current small {
+  color: var(--ws-muted);
+  font-size: .75rem;
+}
+
+.product-edition.stitch-workspace.view-detail :is(.order-card .estimate, .order-stock .current, .ticket-buying-power) {
   font-variant-numeric: tabular-nums;
+}
+
+.product-edition.stitch-workspace.view-detail .ticket-buying-power {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--ws-muted);
+  font-size: .8125rem;
+}
+
+.product-edition.stitch-workspace.view-detail .ticket-buying-power b {
+  color: var(--ws-ink);
+  overflow-wrap: anywhere;
 }
 
 .product-edition.stitch-workspace.view-detail .order-card .submit {
@@ -171,55 +256,308 @@
   box-shadow: none;
 }
 
-/* Assets: totals, currency amounts, and positions have different emphasis. */
-.product-edition.stitch-workspace.view-assets .workspace-summary .balance-card {
-  padding: clamp(16px, 2.5vw, 28px);
+/* Keep the active review in view while only its facts and checks scroll. */
+.product-edition.stitch-workspace .order-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(100%, 484px);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  color: var(--ws-ink);
+}
+
+.product-edition.stitch-workspace .order-review-head {
+  position: relative;
+  flex: none;
+  padding: 18px 64px 12px 20px;
+  border-bottom: 1px solid var(--ws-line);
+}
+
+.product-edition.stitch-workspace .order-review-head h2 {
+  margin: 6px 0 3px;
+  font-size: clamp(1.125rem, 3.6vw, 1.375rem);
+  line-height: 1.25;
+  word-break: keep-all;
+}
+
+.product-edition.stitch-workspace .order-review-head p {
+  margin: 0;
+  color: var(--ws-muted);
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
+
+.product-edition.stitch-workspace .order-review-head .confirm-side {
+  padding: 3px 8px;
+  color: var(--ws-ink);
+  background: var(--ws-soft);
+  font-size: .75rem;
+}
+
+.product-edition.stitch-workspace .order-review-head .confirm-side.buy { color: var(--ws-up); }
+.product-edition.stitch-workspace .order-review-head .confirm-side.sell { color: var(--ws-down); }
+
+.product-edition.stitch-workspace .order-review-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  padding: 13px 20px 18px;
+}
+
+.product-edition.stitch-workspace .order-review-scroll dl > div {
+  min-height: 36px;
+  gap: 8px;
+  padding: 4px 12px;
   border-color: var(--ws-line);
-  border-radius: 12px;
+}
+
+.product-edition.stitch-workspace .order-review-scroll dl { border-color: var(--ws-line); }
+
+.product-edition.stitch-workspace .order-review-scroll :is(dt, dd) {
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+
+.product-edition.stitch-workspace .order-review-scroll dt { color: var(--ws-muted); }
+.product-edition.stitch-workspace .order-review-scroll dd {
+  color: var(--ws-ink);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.product-edition.stitch-workspace .order-review-scroll .confirm-total {
+  min-height: 46px;
+  background: var(--ws-tint);
+}
+
+.product-edition.stitch-workspace .order-review-scroll .confirm-total dd { font-size: 1.125rem; }
+.product-edition.stitch-workspace .order-review-scroll .confirm-simulation-note {
+  display: grid;
+  gap: 3px;
+  margin: 8px 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ws-muted);
+  font-size: .8125rem;
+}
+
+.product-edition.stitch-workspace .order-review-scroll .confirm-checklist {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  color: var(--ws-ink);
+  background: transparent;
+}
+
+.product-edition.stitch-workspace .order-review-scroll .confirm-checklist-head {
+  min-height: 24px;
+  color: var(--ws-ink);
+  font-size: .875rem;
+}
+
+.product-edition.stitch-workspace .order-review-scroll .confirm-checklist-head b {
+  color: var(--ws-brand);
+  background: var(--ws-tint);
+  font-size: .75rem;
+}
+
+.product-edition.stitch-workspace .order-review-scroll .confirm-checklist-help {
+  margin: 4px 0 8px;
+  color: var(--ws-muted);
+  font-size: .8125rem;
+}
+
+.product-edition.stitch-workspace .order-review-scroll .confirm-checklist-items { gap: 0; }
+.product-edition.stitch-workspace .order-review-scroll .confirm-check {
+  min-height: 50px;
+  padding: 7px 4px;
+  border: 0;
+  border-top: 1px solid var(--ws-line);
+  border-radius: 0;
+  color: var(--ws-ink);
+  background: transparent;
+  box-shadow: none;
+}
+
+.product-edition.stitch-workspace .order-review-scroll .confirm-check-copy b { font-size: .8125rem; }
+.product-edition.stitch-workspace .order-review-scroll .confirm-check-copy small { font-size: .75rem; }
+.product-edition.stitch-workspace .order-confirm .confirm-actions {
+  flex: none;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  margin: 0;
+  padding: 12px 20px max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ws-line);
+}
+
+.product-edition.stitch-workspace .confirm-actions button { min-height: 44px; }
+
+.product-edition.stitch-workspace .confirm-actions :is(.buy, .sell) {
+  color: var(--ws-on-brand);
+  background: var(--ws-brand-solid);
+}
+
+.product-edition.stitch-workspace .confirm-actions button:disabled {
+  color: var(--ws-muted);
+  background: var(--ws-soft);
+  opacity: 1;
+}
+
+/* Each currency owns its own valuation, buying power and unrealized result. */
+.product-edition.stitch-workspace.view-assets .asset-summary .balance-card {
+  padding: 0;
+  border: 1px solid var(--ws-line);
+  border-radius: 14px;
   background: var(--ws-surface);
+  box-shadow: none;
 }
 
-.product-edition.stitch-workspace.view-assets .balance-card .card-title {
+.asset-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 14px clamp(14px, 2.2vw, 24px);
+}
+
+.asset-summary-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 1.0625rem;
+  line-height: 1.35;
+}
+
+.asset-summary-head p,
+.asset-summary-note {
+  margin: 4px 0 0;
+  color: var(--ws-muted);
+  font-size: .8125rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.asset-summary-head a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding-inline: 8px;
+  color: var(--ws-brand);
+  font-size: .8125rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.asset-summary-head a:is(:hover, :focus-visible) { text-decoration: underline; }
+.asset-summary .workspace-balance-status { margin: 0 14px 12px; }
+.asset-currencies {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block: 1px solid var(--ws-line);
+}
+
+.asset-currency {
+  min-width: 0;
+  padding: 12px clamp(14px, 2.2vw, 24px);
+}
+
+.asset-currency + .asset-currency { border-inline-start: 1px solid var(--ws-line); }
+.asset-currency h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  color: var(--ws-ink);
+  font-size: .9375rem;
+}
+
+.asset-currency h3 span {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--ws-tint);
+  color: var(--ws-brand);
+  font-size: .6875rem;
+  letter-spacing: .03em;
+}
+
+.asset-currency dl { margin: 0; }
+.asset-currency dl > div {
+  display: flex;
   align-items: baseline;
-  gap: 4px 12px;
+  justify-content: space-between;
   flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-top: 7px;
 }
 
-.product-edition.stitch-workspace.view-assets .balance-card .card-title > span {
+.asset-currency dt,
+.asset-currency .asset-value-unavailable {
+  color: var(--ws-muted);
+  font-size: .8125rem;
+  font-weight: 570;
+  line-height: 1.4;
+}
+
+.asset-currency dd { min-width: 0; max-width: 100%; margin: 0; text-align: end; }
+.asset-currency .asset-money {
+  overflow-x: auto;
+  white-space: nowrap;
   color: var(--ws-ink);
   font-size: .9375rem;
   font-weight: 680;
-}
-
-.product-edition.stitch-workspace.view-assets .balance-card > strong {
-  margin-block: 6px 14px;
-  font-size: clamp(32px, 4vw, 44px);
-  font-weight: 740;
-  letter-spacing: -.048em;
-  line-height: 1.12;
-}
-
-.product-edition.stitch-workspace.view-assets .balance-card .balance-detail {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 11px clamp(12px, 2vw, 24px);
-  padding-top: 12px;
-}
-
-.product-edition.stitch-workspace.view-assets .balance-detail > span {
-  display: grid;
-  justify-items: start;
-  align-content: start;
-  gap: 3px;
-  min-width: 0;
-  line-height: 1.45;
-}
-
-.product-edition.stitch-workspace.view-assets .balance-detail b {
-  max-width: 100%;
-  font-size: .9375rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
+}
+
+.asset-currency .asset-money.up { color: var(--ws-up); }
+.asset-currency .asset-money.down { color: var(--ws-down); }
+.asset-currency .asset-currency-primary {
+  display: grid;
+  justify-content: stretch;
+  gap: 3px;
+  min-height: 49px;
+  margin: 0 0 10px;
+}
+
+.asset-currency-primary dd { text-align: start; }
+.asset-currency-primary .asset-money {
+  font-size: clamp(1.125rem, 2.55vw, 1.875rem);
+  font-weight: 760;
+  letter-spacing: -.032em;
+}
+
+.asset-summary-note { padding: 8px clamp(14px, 2.2vw, 24px) 12px; }
+
+.holdings-controls { border-bottom: 1px solid var(--ws-line); }
+.holdings-controls summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ws-ink);
+  font-size: .875rem;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.holdings-controls summary::-webkit-details-marker { display: none; }
+.holdings-controls summary > svg:last-child { margin-inline-start: auto; }
+.holdings-controls[open] summary > svg:last-child { transform: rotate(180deg); }
+.holdings-controls summary small { color: var(--ws-brand); font-size: .75rem; }
+.holdings-controls summary:focus-visible { outline: 2px solid var(--ws-brand); outline-offset: 2px; }
+.holdings-controls .holdings-filters { padding-bottom: 12px; }
+
+.product-edition.stitch-workspace.view-assets .holdings-panel .section-head {
+  margin-block: 0 8px;
+  padding-block: 0;
 }
 
 .product-edition.stitch-workspace.view-assets .holdings-panel,
@@ -287,7 +625,9 @@
 }
 
 .product-edition.stitch-workspace.view-records .history-heading h2 {
-  font-size: 1.25rem;
+  align-self: center;
+  color: var(--ws-muted);
+  font-size: .9375rem;
   line-height: 1.3;
   letter-spacing: -.025em;
 }
@@ -323,6 +663,20 @@
   box-shadow: none;
 }
 
+.product-edition.stitch-workspace.view-records .history-advanced > div {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (min-width: 900px) {
+  .product-edition.stitch-workspace.view-records .history-filters:not(:has(.history-advanced[open])) .history-advanced {
+    grid-column: 1 / 3;
+  }
+  .product-edition.stitch-workspace.view-records .history-filters:not(:has(.history-advanced[open])) .history-filter-actions {
+    grid-column: 3 / -1;
+    justify-content: end;
+  }
+}
+
 .product-edition.stitch-workspace.view-records .history-actions button {
   min-height: 44px;
   padding-inline: 10px;
@@ -334,7 +688,12 @@
 }
 
 .product-edition.stitch-workspace.view-records .history-day {
-  color: var(--ws-muted);
+  margin: 0 -12px;
+  padding: 7px 12px;
+  border-radius: 6px;
+  background: var(--ws-soft);
+  color: var(--ws-ink);
+  font-size: .8125rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -350,6 +709,36 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+
+.product-edition.stitch-workspace.view-records .history-row {
+  align-items: start;
+  padding-top: 12px;
+}
+
+.product-edition.stitch-workspace.view-records .history-status {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--ws-line);
+  border-radius: 999px;
+  color: var(--ws-ink);
+  font-size: .75rem;
+  font-weight: 680;
+  line-height: 1.5;
+}
+
+.product-edition.stitch-workspace.view-records .history-status.filled {
+  border-color: transparent;
+  background: var(--ws-tint);
+  color: var(--ws-brand);
+}
+
+.product-edition.stitch-workspace.view-records .history-status[data-order-status="REJECTED"] {
+  color: var(--ws-up);
+}
+
+.product-edition.stitch-workspace.view-records .history-list li + li:has(.history-day) { margin-top: 12px; }
+.product-edition.stitch-workspace.view-records .history-order-facts { font-variant-numeric: tabular-nums; }
+.product-edition.stitch-workspace.view-records .history-result small { word-break: keep-all; }
 
 .product-edition.stitch-workspace.view-records .history-details > summary {
   align-content: center;
@@ -367,7 +756,47 @@
   }
 
   .product-edition.stitch-workspace.view-detail .instrument-actions {
-    margin-block-start: 1px;
+    gap: 4px;
+    margin: 0;
+  }
+
+  .product-edition.stitch-workspace.view-detail .instrument-actions button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .product-edition.stitch-workspace.view-detail .instrument-actions button > span { display: none; }
+
+  .product-edition.stitch-workspace.view-detail .broker-chart .stock-trend-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .product-edition.stitch-workspace.view-detail .broker-chart .trend-periods { width: auto; }
+  .product-edition.stitch-workspace.view-detail .broker-chart .trend-periods button {
+    min-width: 44px;
+    padding-inline: 7px;
+    font-size: .75rem;
+    white-space: nowrap;
+  }
+
+  .product-edition.stitch-workspace .order-confirm {
+    max-height: calc(100vh - 12px);
+    max-height: calc(100dvh - 12px);
+  }
+
+  .product-edition.stitch-workspace .order-review-head { padding-inline-start: 16px; }
+  .product-edition.stitch-workspace .order-review-scroll,
+  .product-edition.stitch-workspace .order-confirm .confirm-actions { padding-inline: 16px; }
+  .asset-currency dl > div:not(.asset-currency-primary) { display: grid; }
+  .asset-currency dl > div:not(.asset-currency-primary) dd { text-align: start; }
+
+  .product-edition.stitch-workspace.view-records .history-day { margin-inline: 0; }
+  .product-edition.stitch-workspace.view-records .history-advanced > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .product-edition.stitch-workspace.view-detail .workspace-detail-tabs {
@@ -384,7 +813,9 @@
   }
 
   .product-edition.stitch-workspace.view-records .history-heading {
-    gap: 8px 18px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
   }
 
   .product-edition.stitch-workspace.view-records .history-heading p {
@@ -392,20 +823,47 @@
   }
 
   .product-edition.stitch-workspace.view-records .history-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
-    gap: 6px;
+    flex-flow: row wrap;
+    width: auto;
+    gap: 4px;
   }
 
   .product-edition.stitch-workspace.view-records .history-actions button {
-    width: 100%;
+    flex: 0 0 auto;
     min-width: 0;
     padding-inline: 8px;
     font-size: .8125rem;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
   }
+}
+
+@media (max-width: 520px) {
+  .product-edition.stitch-workspace .order-confirm { border-radius: 20px 20px 0 0; }
+}
+
+@media (max-width: 375px) {
+  .asset-currencies { grid-template-columns: minmax(0, 1fr); }
+  .asset-currency {
+    display: grid;
+    grid-template-columns: minmax(46px, 19%) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .asset-currency + .asset-currency {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--ws-line);
+  }
+  .asset-currency h3 {
+    align-self: start;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .asset-currency dl > div:not(.asset-currency-primary),
+  .asset-currency .asset-currency-primary {
+    display: flex;
+    min-height: 0;
+    justify-content: space-between;
+  }
+  .asset-currency .asset-currency-primary { margin-bottom: 6px; }
 }
 
 @media (min-width: 360px) and (max-width: 767px) {
@@ -474,6 +932,9 @@
   .product-edition.stitch-workspace.view-records .history-result {
     grid-column: 3;
     grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: end;
     justify-items: end;
     text-align: right;
   }

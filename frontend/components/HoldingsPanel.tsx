@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, ListFilter } from "lucide-react";
 import Link from "next/link";
 import StockLogo from "./StockLogo";
 import { findHoldings, holdingQuoteTime, type HoldingRecord } from "@/lib/portfolio-insights";
@@ -28,9 +28,10 @@ export default function HoldingsPanel({positions,readState,incomplete,refreshing
   const estimatedCount=positions.filter(position=>position.valuationBasis==="COST").length;
   const hasSnapshot = readState === "ready" || readState === "previous";
   const pending = readState === "loading" || refreshing;
+  const filtered = Boolean(query || market !== "ALL" || sort !== "saved");
   function reset(){setQuery("");setMarket("ALL");setSort("saved");setDisplayCount(20);}
   return <section className="portfolio-panel holdings-panel" id="holdings" aria-labelledby="holdings-title">
-    <div className="section-head"><div><h2 id="holdings-title">보유 주식</h2>{hasSnapshot && positions.length > 0 ? <p>종목을 선택하면 시세와 모의주문 화면으로 이동해요.</p> : null}</div></div>
+    <div className="section-head"><h2 id="holdings-title">보유 주식</h2></div>
     {hasSnapshot && (incomplete || readState === "previous") ? (
       <div className="holdings-read-notice">
         <div role="status">
@@ -49,12 +50,15 @@ export default function HoldingsPanel({positions,readState,incomplete,refreshing
         {readState === "guest" && !pending ? <a href="/api/auth/google/login?return_to=%2F%23holdings">Google로 로그인</a> : null}
       </div>
     ) : positions.length>0?<>
-      <div className="holdings-filters">
-        <label>보유 종목 찾기<input type="search" maxLength={100} placeholder="회사명·종목 코드" value={query} onChange={event=>{setQuery(event.target.value);setDisplayCount(20);}}/></label>
-        <label>시장<select value={market} onChange={event=>{setMarket(event.target.value);setDisplayCount(20);}}><option value="ALL">전체</option><option value="KR">한국</option><option value="US">미국</option></select></label>
-        <label>정렬<select value={sort} onChange={event=>{setSort(event.target.value);setDisplayCount(20);}}><option value="saved">보유 순서</option><option value="name">이름순</option><option value="return-high">수익률 높은순</option><option value="return-low">수익률 낮은순</option></select></label>
-      </div>
-      <div className="holdings-scope"><span role="status">조건에 맞는 {visible.length}개 중 {Math.min(displayCount,visible.length)}개 표시</span>{(query||market!=="ALL"||sort!=="saved")&&<button type="button" onClick={reset}>조건 초기화</button>}</div>
+      <details className="holdings-controls">
+        <summary><ListFilter size={16} aria-hidden="true"/>검색·정렬{filtered ? <small>조건 적용 중</small> : null}<ChevronDown size={16} aria-hidden="true"/></summary>
+        <div className="holdings-filters">
+          <label>보유 종목 찾기<input type="search" maxLength={100} placeholder="회사명·종목 코드" value={query} onChange={event=>{setQuery(event.target.value);setDisplayCount(20);}}/></label>
+          <label>시장<select value={market} onChange={event=>{setMarket(event.target.value);setDisplayCount(20);}}><option value="ALL">전체</option><option value="KR">한국</option><option value="US">미국</option></select></label>
+          <label>정렬<select value={sort} onChange={event=>{setSort(event.target.value);setDisplayCount(20);}}><option value="saved">보유 순서</option><option value="name">이름순</option><option value="return-high">수익률 높은순</option><option value="return-low">수익률 낮은순</option></select></label>
+        </div>
+      </details>
+      <div className="holdings-scope"><span role="status">{filtered ? "조건에 맞는 " : "보유 "} {visible.length}개 중 {Math.min(displayCount,visible.length)}개 표시</span>{filtered&&<button type="button" onClick={reset}>조건 초기화</button>}</div>
       {estimatedCount>0&&<p className="holdings-note">시세 미확인 {estimatedCount}종목은 매입금액 기준 참고액만 표시해요. 수익률 정렬에서는 마지막에 표시해요.</p>}
       {opening&&<p role="status" className="holdings-note">현재 시세를 확인하고 있어요…</p>}
       {openError&&<p role="alert" className="holdings-note">{openError}</p>}
