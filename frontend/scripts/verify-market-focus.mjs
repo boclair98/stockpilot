@@ -26,13 +26,17 @@ const browser = await chromium.launch({
   args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
 });
 const viewports = [
+  { width: 320, height: 800 },
   { width: 360, height: 800 },
   { width: 390, height: 844 },
   { width: 768, height: 1024 },
+  { width: 829, height: 713 },
+  { width: 1024, height: 768 },
   { width: 1440, height: 900 },
 ];
 const searchName = "빠른 종목 검색";
 const stockName = "삼성전자";
+const longStockName = "격리 검증: 아주 긴 미국 기술주 상장지수펀드 이름";
 const indexFixture = (refreshed) => ({
   name: "KOSPI",
   value: refreshed ? 6088.42 : 5555.55,
@@ -92,33 +96,48 @@ async function assertLayout(page, viewport, stage, searchCard, rankings, overvie
     const search = document.getElementById("search-card");
     const rankings = document.querySelector(".market-rankings-panel");
     const overview = document.getElementById("market-overview");
-    const choices = rankings?.querySelector(".market-rankings-header");
+    const scope = rankings?.querySelector(".ranked-market-switch");
+    const choices = rankings?.querySelector(".ranked-metric-tabs");
     const list = rankings?.querySelector(".ranked-list");
-    if (!stage || !search || !rankings || !overview || !choices || !list) return false;
+    if (!stage || !search || !rankings || !overview || !scope || !choices || !list) return false;
     const before = (first, next) => Boolean(first.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING);
     return stage.contains(rankings) && rankings.contains(search)
-      && before(choices, search) && before(search, list) && before(rankings, overview);
+      && before(scope, search) && before(search, choices) && before(choices, list) && before(rankings, overview);
   });
-  assert(order, "Market controls, active search, instrument list and overview must follow the visual reading order");
+  assert(order, "Market scope, active search, ranking modes, instrument list and overview must follow the visual reading order");
   const [stageBox, searchBox, rankingsBox, overviewBox] = await Promise.all(
     [stage, searchCard, rankings, overview].map((locator) => locator.boundingBox()),
   );
   assert(stageBox && searchBox && rankingsBox && overviewBox, "The primary stage and auxiliary overview must have a visible layout");
+  const scopeBox = await rankings.locator(".ranked-market-switch").boundingBox();
+  const fieldBox = await searchCard.locator(".search-input").boundingBox();
+  const modesBox = await rankings.locator(".ranked-metric-tabs").boundingBox();
+  assert(scopeBox && fieldBox && modesBox && fieldBox.y + fieldBox.height <= modesBox.y + 1, "Search must be visually ahead of ranking modes");
+  if (viewport.width >= 360) {
+    assert(scopeBox.x + scopeBox.width <= fieldBox.x && Math.abs(scopeBox.y - fieldBox.y) <= 8,
+      "Market switch and search field should share the same line where they fit");
+  }
+  if (viewport.width === 1440) {
+    assert(fieldBox.width >= 320, "Desktop browser must not squeeze the search field");
+    const row = await rankings.locator(".ranked-list > li").first().boundingBox();
+    assert(row && row.y <= 365, "The desktop first row cannot be pushed below the starting layout");
+  }
   const rightOf = overviewBox.x >= stageBox.x + stageBox.width - 2;
   const below = overviewBox.y >= rankingsBox.y + rankingsBox.height - 2;
-  if (viewport.width === 1440) {
+  if (viewport.width >= 1024) {
     assert(rightOf && !below, "Desktop overview must sit in a right column next to the discovery stage");
   } else {
     assert(below, `${viewport.width}px: overview must follow the primary sections visually`);
   }
 }
 
-async function verify(viewport, theme, recovery = false) {
-  const label = `market-focus-${theme}-${viewport.width}`;
+async function verify(viewport, theme, recovery = false, narrowQuote = false) {
+  const label = narrowQuote ? `market-us-long-${theme}-${viewport.width}` : `market-focus-${theme}-${viewport.width}`;
   const context = await browser.newContext({ viewport, colorScheme: theme, locale: "ko-KR", reducedMotion: "reduce", serviceWorkers: "block" });
   const unexpectedWrites = [];
   const errors = [];
   const sameOriginSearchStatuses = [];
+  const searchQueries = [];
   const verifyIndex = viewport.width === 1440 && theme === "dark";
   let pendingSearchFault = recovery;
   let refreshIndex = false;
@@ -137,6 +156,14 @@ async function verify(viewport, theme, recovery = false) {
         return route.abort();
       }
       if (url.origin !== origin || /^\/api\/auth(?:\/|$)/.test(url.pathname)) return route.abort();
+      if (url.pathname === "/api/trading/search") searchQueries.push(url.searchParams.get("q"));
+      if (narrowQuote && url.pathname === "/api/toss-market/browse-rankings" && url.searchParams.get("market") === "US") {
+        const response = await route.fetch({maxRedirects: 0});
+        const data = await response.json();
+        data.items[0] = {...data.items[0], name: longStockName, price: 12456789.12, changePercent: -12.25};
+        data.partial = true;
+        return route.fulfill({response, json: data});
+      }
       if (verifyIndex && url.pathname === "/api/trading/bootstrap") {
         const response = await route.fetch({ maxRedirects: 0 });
         return route.fulfill({ response, json: { ...await response.json(), kospi: indexFixture(false) } });
@@ -159,7 +186,8 @@ async function verify(viewport, theme, recovery = false) {
         sameOriginSearchStatuses.push(response.status());
       }
     });
-    const navigation = await page.goto(`${origin}/?release_case=normal`, { waitUntil: "domcontentloaded" });
+    const browse = narrowQuote ? "&browse=cap&browseMarket=US" : "";
+    const navigation = await page.goto(`${origin}/?release_case=normal${browse}`, { waitUntil: "domcontentloaded" });
     assert(navigation?.ok(), "Market navigation failed");
     await page.waitForFunction((mode) => document.documentElement.dataset.theme === mode, theme);
     await page.evaluate(() => document.fonts.ready);
@@ -167,6 +195,38 @@ async function verify(viewport, theme, recovery = false) {
     const searchCard = stage.locator("#search-card");
     const rankings = stage.locator(".market-rankings-panel");
     const overview = page.locator("#market-overview");
+    if (narrowQuote) {
+      if (viewport.width === 720) await page.addStyleTag({content: "html { font-size: 125%; }"});
+      const row = rankings.locator(".consumer-stock-row").filter({hasText: longStockName});
+      await row.getByRole("button", {name: `${longStockName} 상세 보기`, exact: true}).waitFor();
+      assert.match(await rankings.locator(".ranked-list-tools .ranked-basis").innerText(), /일부 자료 지연/);
+      const boxes = await row.evaluate(element => {
+        const name = element.querySelector(".rank-identity b");
+        const price = element.querySelector(".rank-price b");
+        const star = element.querySelector(".stock-row-save").getBoundingClientRect();
+        const a = name.getBoundingClientRect();
+        const b = price.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(price);
+        return {
+          nameLines: a.height / parseFloat(getComputedStyle(name).lineHeight),
+          quote: price.textContent,
+          change: element.querySelector(".rank-price small").textContent,
+          quoteLines: range.getClientRects().length,
+          noOverlap: a.bottom <= b.top + 1 || a.right <= b.left + 1,
+          safeAction: range.getBoundingClientRect().right <= star.left + 1 && star.height >= 44 && star.width >= 44,
+        };
+      });
+      assert.match(boxes.quote, /12,456,789\.12/);
+      assert.equal(boxes.change, "-12.25%");
+      assert(boxes.nameLines <= 3.1 && boxes.quoteLines === 1 && boxes.noOverlap && boxes.safeAction, JSON.stringify(boxes));
+      await assertNoOverflow(page, "Long dollar quote and company name");
+      await row.scrollIntoViewIfNeeded();
+      await shot(page, label);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(unexpectedWrites, []);
+      return {width: viewport.width, height: viewport.height, theme, narrowQuote: true, ...boxes};
+    }
     const search = searchCard.getByRole("textbox", { name: searchName })
       .or(searchCard.getByRole("searchbox", { name: searchName }));
     const rankedStock = rankings.getByRole("button", { name: "삼성전자 상세 보기", exact: true }).first();
@@ -177,7 +237,12 @@ async function verify(viewport, theme, recovery = false) {
     await assertInitiallyReachable(page, rankedStock, "First ranked fixture stock");
     await assertNoOverflow(page, "Market");
     assert.equal(await page.locator(".topbar :is(.command-trigger, .top-search):visible").count(), 0, "Market search has one visible entry");
+    assert.equal(await rankings.locator("[data-market-search]").count(), 1);
     assert.equal(await rankings.locator(".stock-row-compare").count(), 0, "Compare is opt-in on ranked rows");
+    const save = rankings.getByRole("button", {name: /삼성전자 관심종목 (추가|제거)/}).first();
+    const saveBox = await save.boundingBox();
+    assert(saveBox && saveBox.width >= 44 && saveBox.height >= 44, "Ranked watchlist action must remain available on mobile");
+    await assertInitiallyReachable(page, save, "Ranked watchlist action");
     if (viewport.width === 390) {
       const visibleRows = await rankings.locator(".ranked-list > li").evaluateAll((rows) => {
         const dock = document.querySelector(".investor-mobile-nav")?.getBoundingClientRect().top ?? innerHeight;
@@ -192,6 +257,11 @@ async function verify(viewport, theme, recovery = false) {
     await shot(page, label);
     const index = page.locator(".market-index-lead .market-index-card");
     const indexValue = index.locator(".index-title strong:visible, .index-handset-quote strong:visible");
+    if (viewport.width === 1024) {
+      const valueBox = await indexValue.boundingBox();
+      const chartBox = await index.locator(".market-index-visual").boundingBox();
+      assert(valueBox && chartBox && chartBox.y >= valueBox.y + valueBox.height, "A narrow desktop index must not place the chart over the quote");
+    }
     if (verifyIndex) {
       await indexValue.filter({hasText:"5,555.55"}).waitFor();
       const reload = index.getByRole("button", { name: "KOSPI 지수 다시 조회", exact: true });
@@ -201,6 +271,16 @@ async function verify(viewport, theme, recovery = false) {
     }
 
     if (viewport.width === 390 && theme === "light") {
+      const modes = rankings.getByRole("group", {name: "종목 탐색 방식"});
+      const all = modes.getByRole("button", {name: "전체 종목", exact: true});
+      await all.press("Enter");
+      await rankings.getByRole("searchbox", {name: "상장 종목 검색"}).waitFor();
+      assert.equal(await rankings.locator("[data-market-search]").count(), 1, "The catalogue has only its own scoped search");
+      assert(await all.evaluate(element => document.activeElement === element), "Switching search implementations preserves focus on the selected mode");
+      const cap = modes.getByRole("button", {name: "시가총액", exact: true});
+      await cap.press("Enter");
+      await rankedStock.waitFor();
+      assert(await cap.evaluate(element => document.activeElement === element), "Focus returns to the selected ranking mode");
       const conditions = rankings.locator(".ranked-settings > summary");
       await conditions.press("Enter");
       await rankings.getByLabel("순위 거래소 필터").waitFor();
@@ -208,11 +288,30 @@ async function verify(viewport, theme, recovery = false) {
       await rankings.getByRole("button", {name:"삼성전자 비교 추가"}).first().waitFor();
       await rankings.locator(".ranking-comparison").getByRole("button", {name:"비교 선택 끝내기"}).click();
       assert.equal(await rankings.locator(".stock-row-compare").count(), 0);
+      await rankings.locator(".lens-controls > summary").press("Enter");
+      await rankings.getByLabel("불러온 종목에서 찾기").fill("삼성");
+      await conditions.press("Enter");
+      assert.match(await conditions.innerText(), /불러온 20개 중 1개/, "A closed disclosure still reports that the loaded list is filtered");
+      await shot(page, `${label}-filtered`);
     }
 
     await search.focus();
     assert(await search.evaluate((element) => document.activeElement === element), "Inline search should accept keyboard focus");
-    await search.fill("삼성");
+    if (viewport.width === 390 && theme === "light") {
+      const input = await context.newCDPSession(page);
+      try {
+        await input.send("Input.imeSetComposition", {text: "삼서", selectionStart: 2, selectionEnd: 2});
+        assert.equal(await search.inputValue(), "삼서");
+        // Let even a mistakenly queued debounce fire before the real IME commits.
+        await new Promise(resolve => setTimeout(resolve, 400));
+        assert(!searchQueries.includes("삼서"), "Intermediate Hangul composition must not reach search");
+        await input.send("Input.insertText", {text: "삼성"});
+      } finally {
+        await input.detach();
+      }
+    } else {
+      await search.fill("삼성");
+    }
     const results = searchCard.locator("#search-results");
     if (recovery) {
       const failure = results.getByRole("alert");
@@ -225,6 +324,11 @@ async function verify(viewport, theme, recovery = false) {
     await result.waitFor();
     assert.match(await result.innerText(), /005930/);
     assert.deepEqual(sameOriginSearchStatuses, recovery ? [503, 200] : [200], "Search must use the isolated route and recover by reissuing the read");
+    await search.press("ArrowDown");
+    assert(await result.evaluate(element => document.activeElement === element), "Down arrow enters the visible results");
+    await result.press("Escape");
+    assert(await search.evaluate(element => document.activeElement === element), "Escape from a result returns focus to search");
+    assert.equal(await search.inputValue(), "삼성");
     await search.press("Enter");
     const detailHeading = page.locator(".view-detail .instrument-identity").getByRole("heading", { name: stockName, exact: true });
     await detailHeading.waitFor();
@@ -276,7 +380,10 @@ async function verify(viewport, theme, recovery = false) {
 try {
   const cases = [];
   for (const viewport of viewports) cases.push(await verify(viewport, "dark", viewport.width === 390));
-  for (const viewport of [viewports[1], viewports[3]]) cases.push(await verify(viewport, "light"));
+  for (const viewport of viewports.filter(({width}) => width === 390 || width === 829 || width === 1440)) cases.push(await verify(viewport, "light"));
+  cases.push(await verify(viewports[0], "dark", false, true));
+  cases.push(await verify(viewports.find(({width}) => width === 390), "light", false, true));
+  cases.push(await verify({width: 720, height: 450}, "dark", false, true));
   console.log(JSON.stringify({ mode: "isolated-loopback", cases }, null, 2));
 } finally {
   await browser.close();

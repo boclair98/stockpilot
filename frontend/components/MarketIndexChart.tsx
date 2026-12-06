@@ -152,7 +152,7 @@ export default function MarketIndexChart({
     : null;
 
   return (
-    <section className="market-index-card" aria-labelledby="kospi-title">
+    <section className="market-index-card" aria-label="국내 주가지수 KOSPI">
       <div className="market-index-copy">
         <span className="index-kicker">
           <Activity size={14} /> 국내 대표 지수
@@ -173,14 +173,14 @@ export default function MarketIndexChart({
         <p>최근 30거래일 일별 종가</p>
         <small title={data?.source || "KIS Open API"}>
           5분마다 갱신
-          {updated ? ` · ${updated}` : ""}
+          {updated && data ? <> · <time dateTime={data.asOf}>{updated}</time></> : null}
           {data?.stale || error ? " · 이전 자료" : ""}
         </small>
       </div>
 
       {compactOnMobile ? <div className="market-index-handset">
         <div className="index-handset-quote">
-          <span>{data?.name || "KOSPI"}</span>
+          <span className="index-handset-name">국내 지수 · {data?.name || "KOSPI"}</span>
           <strong>{data?.value ? number.format(data.value) : "—"}</strong>
           {data?.value ? <small className={data.changePercent > 0 ? "up" : data.changePercent < 0 ? "down" : undefined}>
             {data.changePercent > 0 ? "+" : ""}{data.changePercent.toFixed(2)}%

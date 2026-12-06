@@ -1,6 +1,6 @@
 /* Full-universe discovery retains the existing consumer brokerage theme. */
 .product-edition #market-rankings { scroll-margin-top:96px; }
-.consumer-app .stock-directory.market-directory { width:100%; max-width:none; padding:0; margin:0; container:catalog / inline-size; }
+.consumer-app .stock-directory.market-directory { width:100%; max-width:none; padding:0; margin:0; container:catalog / inline-size; --directory-inset:max(16px,var(--market-inset,0px)); }
 .market-directory .directory-workspace { border:0; border-radius:0; box-shadow:none; background:transparent; }
 .market-directory .directory-toolbar { grid-template-columns:minmax(0,1fr); padding-block:8px 16px; }
 .market-directory .directory-search { max-width:none; }
@@ -15,15 +15,6 @@
  .market-directory .directory-filters { flex-wrap:wrap; padding-inline:16px; gap:12px; }
  .market-directory .directory-pagination { flex-direction:column; align-items:stretch; padding:16px; }
  .market-directory .directory-page-actions,.market-directory .directory-pagination form { justify-content:center; }
- .market-directory .directory-columns { grid-template-columns:36px minmax(0,1fr) auto; padding-inline:16px; }
- .market-directory .directory-columns span:nth-child(2) { display:none; }
- .market-directory .directory-list { padding-inline:16px; }
- .market-directory .directory-instrument { grid-template-columns:32px minmax(0,1fr) auto; gap:5px 10px; min-height:86px; }
- .market-directory .directory-instrument .symbol-logo { grid-column:1; grid-row:1/3; width:32px; height:32px; }
- .market-directory .directory-identity { grid-column:2; grid-row:1; }
- .market-directory .directory-exchange { grid-column:2; grid-row:2; flex-direction:row; flex-wrap:wrap; gap:8px; font-size:12px; }
- .market-directory .directory-open { grid-column:3; grid-row:1/3; font-size:12px; }
- .market-directory .directory-identity small { display:none; }
 }
 @media(max-width:1023px) {
  .product-edition .broker-rankings.is-directory > header { grid-template-columns:minmax(0,1fr); grid-template-areas:"market" "metric"; justify-items:start; gap:10px; }
@@ -73,7 +64,6 @@
 .directory-result-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; }
 .directory-list-status strong { font-size:16px; font-weight:700; font-variant-numeric:tabular-nums; }
 .directory-result-summary p { margin:0; color:var(--ws-muted); font-size:12px; line-height:1.5; }
-.directory-result-title .directory-partial-tag { padding:2px 7px; border-radius:6px; background:var(--ws-tint); color:var(--ws-brand); font-size:12px; font-weight:650; }
 .directory-result-summary .directory-partial-note { color:var(--ws-ink); }
 .directory-refresh { min-height:44px; width:44px; border:1px solid var(--ws-line); border-radius:10px; background:var(--ws-surface); display:grid; place-items:center; flex:none; }
 .directory-query-chip { margin:8px 24px; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ws-brand); }
@@ -208,10 +198,6 @@
  .directory-skeleton { padding:0 16px; }
  .product-edition .broker-service-access>div { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
-@container catalog (max-width:640px) {
- .market-directory .directory-list-status { padding-inline:16px; }
- .market-directory .directory-coverage { margin-inline:16px; }
-}
 @media(max-width:359px) {
  .directory-topbar { gap:8px; }
  .directory-topbar nav a { font-size:12px; }
@@ -221,4 +207,114 @@
  .directory-exchanges button { padding:8px 12px; }
  .directory-search { gap:6px; padding-left:10px; }
  .directory-search button { padding:8px 12px; }
+}
+
+/* Keep the selected catalog's result count and controls together without
+   collapsing the evidence for partial exchange coverage. */
+.market-directory :is(.directory-result-tools,.directory-columns,.directory-list,.directory-skeleton,.directory-pagination) {
+  padding-inline:var(--directory-inset,16px);
+}
+.market-directory .directory-list-status {
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 10px;
+  padding:5px 0;
+}
+.market-directory .directory-result-summary {
+  flex:1 1 8rem;
+  gap:1px;
+}
+.market-directory .directory-result-summary:focus-visible { outline:2px solid var(--ws-brand); outline-offset:2px; border-radius:3px; }
+.market-directory .directory-result-title strong { font-size:1rem; line-height:1.35; }
+.market-directory .directory-result-summary p { font-size:.8125rem; }
+.directory-result-meta { display:flex; flex-wrap:wrap; column-gap:.6em; }
+.directory-result-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px; margin-inline-start:auto; max-inline-size:100%; }
+.stock-directory .directory-control {
+  display:inline-flex;
+  min-inline-size:44px;
+  min-block-size:44px;
+  padding:0 7px;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  border:1px solid transparent;
+  border-radius:8px;
+  background:transparent;
+  color:var(--ws-muted);
+  font-size:.8125rem;
+  font-weight:650;
+  white-space:nowrap;
+}
+.stock-directory .directory-control.directory-refresh { width:44px; }
+.stock-directory .directory-control[aria-expanded="true"] { color:var(--ws-brand); background:var(--ws-tint); border-color:var(--ws-line); }
+.directory-control[aria-expanded="true"] svg:last-child { transform:rotate(180deg); }
+.stock-directory .directory-control[aria-disabled="true"] { opacity:.6; cursor:default; }
+.stock-directory .directory-control:focus-visible { outline-offset:-2px; }
+@media (hover:hover) {
+ .stock-directory .directory-control:hover:not([aria-disabled="true"],[aria-expanded="true"]) { color:var(--ws-ink); background:var(--ws-soft); }
+}
+.directory-result-tools .directory-partial-note {
+  display:flex;
+  flex-wrap:wrap;
+  flex:2 1 15rem;
+  gap:1px 8px;
+  margin:0;
+  padding:4px 8px;
+  border-inline-start:2px solid var(--ws-brand);
+  background:var(--ws-soft);
+  color:var(--ws-ink);
+  font-size:.8125rem;
+  line-height:1.5;
+}
+.directory-result-tools .directory-tool-panel {
+  margin:0 0 10px;
+  padding:12px;
+  border:1px solid var(--ws-line);
+  border-radius:10px;
+  background:var(--ws-surface);
+}
+.directory-result-tools .directory-tool-panel[hidden] { display:none; }
+.directory-tool-panel :is(.directory-filters,.directory-presets) { padding-inline:0; margin-inline:0; }
+.directory-tool-panel .directory-filters { border:0; padding-block-end:10px; }
+.directory-coverage.directory-tool-panel > strong { color:var(--ws-ink); }
+.directory-coverage.directory-tool-panel > p:last-child { margin-bottom:0; }
+.market-directory .directory-query-chip { margin-inline:var(--directory-inset,16px); }
+.directory-query-chip > span { overflow-wrap:anywhere; }
+.market-directory .directory-columns { font-size:.8125rem; }
+.market-directory .directory-instrument {
+  min-block-size:68px;
+  padding-block:8px;
+  scroll-margin-block:96px 80px;
+}
+.market-directory .directory-instrument:focus-visible { outline-offset:-2px; }
+.market-directory .directory-skeleton > div { height:68px; }
+.market-directory .directory-identity { gap:3px; }
+.market-directory .directory-identity > span { gap:2px 8px; }
+.market-directory .directory-identity b { overflow-wrap:anywhere; }
+.market-directory .directory-open { gap:5px; font-size:.8125rem; }
+.directory-compact-meta { display:none; }
+@container catalog (max-width:640px) {
+ .directory-result-tools .directory-partial-note { flex-basis:100%; order:1; }
+}
+@container catalog (max-width:452px) {
+ .directory-result-actions .directory-control[aria-expanded] > svg:last-child { display:none; }
+}
+@container catalog (max-width:346px) {
+ .market-directory .directory-result-summary { flex-basis:6rem; }
+}
+@container catalog (max-width:760px) {
+ .market-directory .directory-columns:not(.has-comparison) { display:flex; justify-content:space-between; }
+ .market-directory .directory-columns span:nth-child(2) { display:none; }
+ .market-directory .directory-instrument { grid-template-columns:32px minmax(0,1fr) auto; gap:2px 10px; }
+ .market-directory .directory-instrument .symbol-logo { grid-area:1 / 1; width:32px; height:32px; }
+ .market-directory .directory-identity { grid-area:1 / 2; }
+ .market-directory .directory-identity > :is(strong,span) { line-height:1.4; }
+ .market-directory .directory-identity > span > small,.market-directory .directory-exchange { display:none; }
+ .market-directory .directory-compact-meta { display:inline-flex; flex-wrap:wrap; gap:0 6px; }
+ .market-directory .directory-open { grid-area:1 / 3; }
+ .market-directory .directory-list.has-comparison .directory-instrument { grid-template-columns:32px minmax(0,1fr); }
+ .market-directory .directory-list.has-comparison .directory-open { grid-area:2 / 2; justify-content:flex-start; }
+}
+@media (max-width:767px) {
+ .consumer-app .stock-directory.market-directory { --directory-inset:var(--market-inset,16px); }
 }

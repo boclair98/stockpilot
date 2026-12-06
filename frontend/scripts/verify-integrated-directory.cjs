@@ -23,6 +23,7 @@ function harness(initial='/?browse=all', options={}) {
  const react={
   useState(initial){const i=cursor++;if(!slots[i])slots[i]={value:typeof initial==='function'?initial():initial};return[slots[i].value,value=>{const next=typeof value==='function'?value(slots[i].value):value;if(!Object.is(next,slots[i].value)){slots[i].value=next;dirty=true;}}];},
   useRef(initial){const i=cursor++;if(!slots[i])slots[i]={current:initial};return slots[i];},
+  useId(){return `:fixture-${cursor++}:`;},
   useSyncExternalStore(subscribe,read){const i=cursor++;if(!slots[i])slots[i]={cleanup:subscribe(()=>{dirty=true;})};return read();},
   useEffect(fn,deps){const i=cursor++,prev=slots[i];if(!prev||deps.some((v,n)=>!Object.is(v,prev.deps[n])))effects.push(()=>{prev?.cleanup?.();slots[i]={deps,cleanup:fn()};});},
  };
@@ -111,8 +112,10 @@ test('selected exchange coverage is presented before the catalog rows and refres
  h.respond(0,partial);await h.flush();
  assert(h.text().includes('수신 범위 1개'));assert(h.text().includes('일부 자료 미수신'));
  assert(h.text().includes('한국 주식 · 전체'));assert(h.text().includes('코스닥 자료를 받지 못했어요'));
- const observed=h.nodes(),coverageIndex=observed.findIndex(n=>n.type==='details'&&n.props.className==='directory-coverage');
+ const observed=h.nodes(),coverageIndex=observed.findIndex(n=>n.type==='div'&&n.props.className==='directory-coverage directory-tool-panel');
  assert(coverageIndex>=0&&coverageIndex<observed.findIndex(n=>n.type==='ul'&&n.props.className==='directory-list'));
+ assert(observed[coverageIndex].props.hidden,'Coverage details start collapsed');
+ assert(observed.some(n=>n.type==='p'&&n.props.className==='directory-partial-note'&&text(n).includes('받은 종목만 표시해요')),'A partial warning remains outside the collapsed details');
  assert.equal(observed.filter(n=>n.type==='time').length,1);
  assert(h.text().includes('1/2개 거래소 수신'));assert(h.text().includes('목록 수신 시각은 시세 기준 시간이 아니며'));
  h.click('전체 종목 새로 조회');await h.flush();

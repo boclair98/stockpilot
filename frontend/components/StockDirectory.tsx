@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowUpRight, ChartNoAxesColumnIncreasing, ChevronDown, ChevronLeft, ChevronRight, ChevronsRight, GitCompareArrows, Check, ListFilter, RefreshCw, Search, X } from "lucide-react";
 import WorkspaceControls from "./WorkspaceControls";
 import StockLogo from "./StockLogo";
@@ -26,12 +26,14 @@ const receivedTime = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", tim
 const exchangeName = (market: DirectoryCriteria["market"], exchange: string) =>
   DIRECTORY_EXCHANGES[market].find(([key]) => key === exchange)?.[1] ?? exchange;
 
-export default function StockDirectory({ embedded = false, comparison = [], onCompare, recentInstruments, extraSettings }: {
+export default function StockDirectory({ embedded = false, comparison = [], onCompare, recentInstruments, extraSettings, renderSearchHeader, beforeResults }: {
   embedded?: boolean;
   comparison?: InstrumentIdentity[];
   onCompare?: (item: InstrumentIdentity) => void;
   recentInstruments?: ReactNode;
   extraSettings?: ReactNode;
+  renderSearchHeader?: (search: ReactNode) => ReactNode;
+  beforeResults?: ReactNode;
 } = {}) {
   const search = useSyncExternalStore(subscribe, embedded ? readMarketBrowse : readSearch, serverSearch);
   const criteria = embedded ? embeddedDirectoryCriteria(search) : parseDirectoryCriteria(search);
@@ -40,6 +42,10 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
   const [error, setError] = useState<{ key: string; message: string; expired: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [pendingKey, setPendingKey] = useState("");
+  const panelId = useId();
+  const [panel, setPanel] = useState<"settings" | "coverage" | null>(null);
+  const settingsTrigger = useRef<HTMLButtonElement>(null);
+  const coverageTrigger = useRef<HTMLButtonElement>(null);
   const version = useRef<{ group: string; snapshot: string } | null>(null);
   const statusRef = useRef<HTMLDivElement>(null);
   const focusResultKey = useRef<string | null>(null);
@@ -105,11 +111,14 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
       window.dispatchEvent(new Event(NAV_EVENT));
     }
   }
-  function retry() {
+  function retry(focusAfterLoad = false) {
     version.current = null;
     setError(null); setResult(null); setPendingKey(key);
-    if (failure?.expired && criteria.page !== 1) navigate({page: 1});
-    else setAttempt(value => value + 1);
+    if (failure?.expired && criteria.page !== 1) navigate({page: 1}, focusAfterLoad);
+    else {
+      if (focusAfterLoad) focusResultKey.current = key;
+      setAttempt(value => value + 1);
+    }
   }
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -128,17 +137,53 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
   const missingExchanges = page?.coverage.filter(({available}) => !available) ?? [];
   const incompleteEmpty = page?.partial && page.total === 0;
   const positionLabel = page && page.items.length
-    ? `${number(page.offset + 1)}–${number(page.offset + page.items.length)}번째 · ${criteria.q ? "일치도순" : "종목코드순"}`
+    ? `${number(page.offset + 1)}–${number(page.offset + page.items.length)}번째`
     : "";
-  const summaryLabel = [embedded ? "" : scopeName, positionLabel].filter(Boolean).join(" · ");
+  const orderLabel = criteria.q ? "일치도순" : "종목코드순";
+  const standaloneSummary = positionLabel ? `${scopeName} · ${positionLabel} · ${orderLabel}` : scopeName;
   const resultTitle = !page
-    ? failure ? "목록을 확인해 주세요" : "종목 목록을 준비하고 있어요"
+    ? failure ? "목록을 확인해 주세요" : refreshing ? "다시 조회하는 중" : "종목 목록을 불러오는 중"
     : incompleteEmpty ? "수신 범위에 결과 없음"
+    : page.partial ? `수신 범위 ${number(page.total)}개`
     : criteria.q ? `검색 결과 ${number(page.total)}개`
-    : `${page.partial ? "수신 범위" : "전체"} ${number(page.total)}개`;
+    : `전체 ${number(page.total)}개`;
 
   const Root = embedded ? "div" : "main";
-  const Settings = embedded ? "details" : "div";
+  const filters = <>
+    <div className="directory-filters">
+      <div className="directory-exchanges" aria-label="거래소 선택">{DIRECTORY_EXCHANGES[criteria.market].map(([exchange, label]) => <button key={exchange} type="button" aria-pressed={criteria.exchange === exchange} onClick={() => navigate({exchange, page: 1})}>{label}</button>)}</div>
+      <label className="directory-size"><ListFilter size={16} aria-hidden="true" /><span>표시</span><select aria-label="한 페이지 종목 수" value={criteria.limit} onChange={event => navigate({limit: Number(event.target.value), page: 1})}>{[20,50,100].map(limit => <option key={limit} value={limit}>{limit}개씩</option>)}</select></label>
+    </div>
+    <DirectoryPresets criteria={criteria} onApply={navigate}/>
+    {extraSettings ? <div className="directory-extra-settings">{extraSettings}</div> : null}
+  </>;
+  const partialNotice = page?.partial ? <p className="directory-partial-note"><strong>일부 자료 미수신</strong> <span>{missingExchanges.length > 0 ? `${missingExchanges.map(item => exchangeName(criteria.market, item.exchange)).join(", ")} 자료를 받지 못했어요.` : "선택한 범위의 자료를 모두 받지 못했어요."} 받은 종목만 표시해요.</span></p> : null;
+  const resultSummary = <div className="directory-result-summary" role="status" aria-atomic="true" ref={statusRef} tabIndex={-1}>
+    <div className="directory-result-title"><strong>{resultTitle}</strong>{embedded && page?.partial ? <span className="sr-only">일부 거래소 자료가 누락됐어요.</span> : null}</div>
+    {embedded && positionLabel ? <p className="directory-result-meta"><span>{positionLabel}</span>{" "}<span>{orderLabel}</span></p> : null}
+    {!embedded ? <p>{standaloneSummary}</p> : null}
+    {!embedded ? partialNotice : null}
+  </div>;
+  const coverageCount = page ? `${page.coverage.filter(source => source.available).length}/${page.coverage.length}개 거래소 수신` : "";
+  const coverageDetails = page ? <>
+    <p>선택한 범위에서 받았던 종목은 {number(page.universeTotal)}개예요. 목록 수신 시각은 시세 기준 시간이 아니며, 가격은 종목 상세에서 조회할 수 있어요.</p>
+    <ul>{page.coverage.map(source => <li key={source.exchange}><b>{exchangeName(criteria.market, source.exchange)}</b><span>{source.available ? "수신 완료" : "미수신"}</span>{source.available && source.loadedAt ? <time dateTime={source.loadedAt}>{receivedTime.format(new Date(source.loadedAt))} (한국 시간)</time> : null}</li>)}</ul>
+    <p>코스피·코스닥·나스닥·뉴욕·아멕스의 제공 목록을 사용해요. 선물·옵션·장외주식 등 모든 금융상품을 포함하지 않으며, 시세가 없거나 거래가 제한된 종목은 모의주문이 어려울 수 있어요.</p>
+  </> : null;
+  const searchToolbar = (
+      <div className="directory-toolbar" id={embedded ? "search-card" : undefined}>
+        {!embedded ? <div className="directory-markets" aria-label="국가 선택">{(["KR", "US"] as const).map(market => <button key={market} type="button" aria-pressed={criteria.market === market} onClick={() => navigate({market, exchange: "ALL", page: 1})}>{market === "KR" ? "한국 주식" : "미국 주식"}</button>)}</div> : null}
+        {embedded ? <div className="discovery-search-meta">
+          <label htmlFor="directory-query">상장 종목 검색</label>
+          <span id="directory-search-scope">{scopeName}</span>
+        </div> : null}
+        <form className="directory-search" key={`${criteria.market}:${criteria.q}`} onSubmit={submitSearch} role="search" aria-label="전체 상장 종목 검색">
+          {!embedded ? <label className="sr-only" htmlFor="directory-query">회사명·종목코드·티커</label> : null}<Search size={19} aria-hidden="true" />
+          <input id="directory-query" data-market-search={embedded || undefined} aria-describedby={embedded ? "directory-search-scope" : undefined} name="q" type="search" defaultValue={criteria.q} maxLength={80} placeholder={criteria.market === "US" ? "이름·티커" : "이름·코드"} autoComplete="off" onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onBlur={() => { composing.current = false; }} onKeyDown={event => { if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault(); }} />
+          <button type="submit">검색</button>
+        </form>
+      </div>
+  );
   return <Root className={`stock-directory${embedded ? " market-directory" : ""}`}>
     {!embedded ? <><header className="directory-topbar">
       <Link className="directory-brand" href="/"><span><ChartNoAxesColumnIncreasing size={19} aria-hidden="true" /></span>StockPilot</Link>
@@ -150,58 +195,58 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
       <Link href="/compare">종목 비교<ArrowUpRight size={17} /></Link>
     </section></> : null}
     <section className="directory-workspace" aria-label="전체 종목 탐색">
-      <div className="directory-toolbar" id={embedded ? "search-card" : undefined}>
-        {!embedded ? <div className="directory-markets" aria-label="국가 선택">{(["KR", "US"] as const).map(market => <button key={market} type="button" aria-pressed={criteria.market === market} onClick={() => navigate({market, exchange: "ALL", page: 1})}>{market === "KR" ? "한국 주식" : "미국 주식"}</button>)}</div> : null}
-        {embedded ? <div className="discovery-search-meta">
-          <label htmlFor="directory-query">상장 종목 검색</label>
-          <span id="directory-search-scope">{scopeName}</span>
-        </div> : null}
-        <form className="directory-search" key={`${criteria.market}:${criteria.q}`} onSubmit={submitSearch} role="search" aria-label="전체 상장 종목 검색">
-          {!embedded ? <label className="sr-only" htmlFor="directory-query">회사명·종목코드·티커</label> : null}<Search size={19} aria-hidden="true" />
-          <input id="directory-query" data-market-search={embedded || undefined} aria-describedby={embedded ? "directory-search-scope" : undefined} name="q" type="search" defaultValue={criteria.q} maxLength={80} placeholder={criteria.market === "US" ? "회사명 · 티커 (예: AAPL)" : "회사명 · 종목코드"} autoComplete="off" onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onBlur={() => { composing.current = false; }} onKeyDown={event => { if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault(); }} />
-          <button type="submit">검색</button>
-        </form>
-      </div>
+      {renderSearchHeader ? renderSearchHeader(searchToolbar) : searchToolbar}
       {!criteria.q && recentInstruments ? <div className="search-card directory-recents">{recentInstruments}</div> : null}
-      <Settings className={embedded ? "directory-settings" : undefined}>
-        {embedded ? <summary><ListFilter size={16} aria-hidden="true" /> 조건 <ChevronDown size={14} aria-hidden="true" /></summary> : null}
-        <div className="directory-filters">
-          <div className="directory-exchanges" aria-label="거래소 선택">{DIRECTORY_EXCHANGES[criteria.market].map(([exchange, label]) => <button key={exchange} type="button" aria-pressed={criteria.exchange === exchange} onClick={() => navigate({exchange, page: 1})}>{label}</button>)}</div>
-          <label className="directory-size"><ListFilter size={16} aria-hidden="true" /><span>표시</span><select aria-label="한 페이지 종목 수" value={criteria.limit} onChange={event => navigate({limit: Number(event.target.value), page: 1})}>{[20,50,100].map(limit => <option key={limit} value={limit}>{limit}개씩</option>)}</select></label>
+      {beforeResults}
+      {embedded ? <div className="directory-result-tools" onKeyDown={event => {
+        if (event.key !== "Escape" || !panel || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        (panel === "settings" ? settingsTrigger : coverageTrigger).current?.focus();
+        setPanel(null);
+      }}>
+        <div className="directory-list-status">
+          {resultSummary}
+          {partialNotice}
+          <div className="directory-result-actions">
+            <button className="directory-control directory-refresh" type="button" aria-label="전체 종목 새로 조회" title="전체 종목 새로 조회" aria-disabled={loading || refreshing} onClick={() => { if (!loading && !refreshing) retry(); }}><RefreshCw size={17} aria-hidden="true" /></button>
+            <button className="directory-control" type="button" ref={coverageTrigger} aria-expanded={panel === "coverage"} aria-controls={`${panelId}-coverage`} onClick={() => setPanel(panel === "coverage" ? null : "coverage")}>자료 범위<ChevronDown size={14} aria-hidden="true" /></button>
+            <button className="directory-control" type="button" ref={settingsTrigger} aria-expanded={panel === "settings"} aria-controls={`${panelId}-settings`} onClick={() => setPanel(panel === "settings" ? null : "settings")}><ListFilter size={16} aria-hidden="true" />조건<ChevronDown size={14} aria-hidden="true" /></button>
+          </div>
         </div>
-        <DirectoryPresets criteria={criteria} onApply={navigate}/>
-        {extraSettings ? <div className="directory-extra-settings">{extraSettings}</div> : null}
-      </Settings>
-      <div className="directory-list-status">
-        <div className="directory-result-summary" role="status" aria-atomic="true" ref={statusRef} tabIndex={-1}>
-          <div className="directory-result-title"><strong>{resultTitle}</strong>{page?.partial ? <span className="directory-partial-tag">일부 자료 미수신</span> : null}</div>
-          {summaryLabel ? <p>{summaryLabel}</p> : null}
-          {page?.partial ? <p className="directory-partial-note">{missingExchanges.length > 0 ? `${missingExchanges.map(item => exchangeName(criteria.market, item.exchange)).join(", ")} 자료를 받지 못했어요.` : "선택한 범위의 자료를 모두 받지 못했어요."} 현재 받은 종목만 검색할 수 있어요.</p> : null}
+        <div className="directory-coverage directory-tool-panel" id={`${panelId}-coverage`} hidden={panel !== "coverage"}>
+          {page ? <><strong>{coverageCount}</strong>{coverageDetails}</> : <p>{failure ? "목록을 다시 조회하면 자료 범위를 확인할 수 있어요." : "자료 범위를 확인하는 중이에요."}</p>}
         </div>
-        <button className="directory-refresh" type="button" aria-label="전체 종목 새로 조회" disabled={loading || refreshing} onClick={retry}><RefreshCw size={17} aria-hidden="true" /></button>
-      </div>
-      {criteria.q ? <div className="directory-query-chip"><span>‘{criteria.q}’ 검색 중</span><button aria-label="종목 검색 해제" type="button" onClick={() => navigate({q: "", page: 1})}><X size={16}/></button></div> : null}
-      {failure ? <div className="directory-state" role="alert"><h2>목록을 불러오지 못했어요</h2><p>{failure.message}</p><button type="button" onClick={retry}>{failure.expired ? "첫 페이지 다시 조회" : "다시 조회"}</button></div> : null}
+        <div className="directory-settings directory-tool-panel" id={`${panelId}-settings`} hidden={panel !== "settings"}>
+          {filters}
+        </div>
+      </div> : <>
+        {filters}
+        <div className="directory-list-status">
+          {resultSummary}
+          <button className="directory-refresh" type="button" aria-label="전체 종목 새로 조회" disabled={loading || refreshing} onClick={() => retry()}><RefreshCw size={17} aria-hidden="true" /></button>
+        </div>
+      </>}
+      {criteria.q ? <div className="directory-query-chip"><span>검색어: ‘{criteria.q}’</span><button aria-label="종목 검색 해제" type="button" onClick={() => navigate({q: "", page: 1})}><X size={16}/></button></div> : null}
+      {failure ? <div className="directory-state" role="alert"><h2>목록을 불러오지 못했어요</h2><p>{failure.message}</p><button type="button" onClick={() => retry(true)}>{failure.expired ? "첫 페이지 다시 조회" : "다시 조회"}</button></div> : null}
       {loading ? <div className="directory-skeleton" aria-label="종목 목록 불러오는 중" aria-busy="true">{Array.from({length: 8}, (_, i) => <div key={i}><span/><i/><b/></div>)}</div> : null}
       {page ? <>
-        <details className="directory-coverage" key={scopeName}>
-          <summary>자료 범위 <span>{`${page.coverage.filter(source => source.available).length}/${page.coverage.length}개 거래소 수신`}</span></summary>
-          <p>선택한 범위에서 받았던 종목은 {number(page.universeTotal)}개예요. 목록 수신 시각은 시세 기준 시간이 아니며, 가격은 종목 상세에서 조회할 수 있어요.</p>
-          <ul>{page.coverage.map(source => <li key={source.exchange}><b>{exchangeName(criteria.market, source.exchange)}</b><span>{source.available ? "수신 완료" : "미수신"}</span>{source.available && source.loadedAt ? <time dateTime={source.loadedAt}>{receivedTime.format(new Date(source.loadedAt))} (한국 시간)</time> : null}</li>)}</ul>
-          <p>코스피·코스닥·나스닥·뉴욕·아멕스의 제공 목록을 사용해요. 선물·옵션·장외주식 등 모든 금융상품을 포함하지 않으며, 시세가 없거나 거래가 제한된 종목은 모의주문이 어려울 수 있어요.</p>
-        </details>
+        {!embedded ? <details className="directory-coverage" key={scopeName}>
+          <summary>자료 범위 <span>{coverageCount}</span></summary>
+          {coverageDetails}
+        </details> : null}
         {page.items.length > 0 ? <>
         <div className={`directory-columns${onCompare ? " has-comparison" : ""}`} aria-hidden="true"><span>종목 / 티커</span><span>거래소</span><span>시세 · 차트</span>{onCompare ? <span>비교</span> : null}</div>
         <ul className={`directory-list${onCompare ? " has-comparison" : ""}`}>{page.items.map(item => <li key={item.id}><Link className="directory-instrument" data-catalog-instrument={item.id} href={instrumentDetailHref(item, embedded ? criteria : undefined)} prefetch={false} onClick={embedded ? followInstrumentDetailLink : undefined}>
           <StockLogo name={item.name} symbol={item.symbol} logoUrl={item.logoUrl} color="#5262db" />
-          <span className="directory-identity"><strong>{item.name}</strong><span><b>{item.symbol}</b>{item.englishName && item.englishName !== item.name ? <small>{item.englishName}</small> : null}</span></span>
+          <span className="directory-identity"><strong>{item.name}</strong><span><b>{item.symbol}</b>{item.englishName && item.englishName !== item.name ? <small>{item.englishName}</small> : null}{embedded ? <span className="directory-compact-meta"><span>{item.listingMarket || item.exchange}</span><span>{item.currency}</span></span> : null}</span></span>
           <span className="directory-exchange">{item.listingMarket || item.exchange}<small>{item.currency}</small></span>
           <span className="directory-open">시세 보기<ArrowUpRight size={17} aria-hidden="true" /></span>
         </Link>{onCompare ? <button className="directory-compare" type="button" aria-label={`${item.name} 비교 ${comparison.some(entry => entry.id === item.id) ? "선택 해제" : "추가"}`} aria-pressed={comparison.some(entry => entry.id === item.id)} onClick={() => onCompare(item)}>{comparison.some(entry => entry.id === item.id) ? <Check size={17} aria-hidden="true"/> : <GitCompareArrows size={17} aria-hidden="true"/>}<span>비교</span></button> : null}</li>)}</ul>
         </> : <div className="directory-state"><Search size={26} aria-hidden="true" />
           <h2>{page.total > 0 ? "이 페이지에는 종목이 없어요" : incompleteEmpty ? "종목 전체를 확인하지 못했어요" : "찾는 종목이 없어요"}</h2>
           <p>{page.total > 0 ? "목록 범위 안의 페이지로 돌아가 주세요." : incompleteEmpty ? "받지 못한 거래소 자료에 찾는 종목이 있을 수 있어요." : "검색어를 줄이거나 다른 거래소를 선택해 보세요."}</p>
-          {incompleteEmpty ? <button type="button" onClick={retry}>같은 조건 다시 조회</button>
+          {incompleteEmpty ? <button type="button" onClick={() => retry(true)}>같은 조건 다시 조회</button>
             : page.total > 0 || criteria.q || criteria.exchange !== "ALL" ? <button type="button" onClick={() => navigate({page: 1, ...(page.total === 0 ? {q: "", exchange: "ALL"} : {})})}>목록 다시 보기</button> : null}
         </div>}
         {page.total > 0 ? (

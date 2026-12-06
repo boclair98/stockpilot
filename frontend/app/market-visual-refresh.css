@@ -19,15 +19,8 @@
 
 .stitch-workspace.product-edition.view-market .workspace-intro {
   align-items: center;
-  padding-block: 14px 10px;
   margin-block-end: 4px;
   border-block-end: 0;
-}
-
-.stitch-workspace.product-edition.view-market .workspace-intro h1 {
-  font-size: var(--sp-title-size, clamp(24px, 2.5vw, 30px));
-  line-height: 1.22;
-  letter-spacing: -.035em;
 }
 
 .stitch-workspace.product-edition.view-market .market-overview-context {
@@ -37,14 +30,6 @@
   flex-wrap: wrap;
   gap: 4px 10px;
   font-size: var(--sp-meta-size, 13px);
-}
-
-.stitch-workspace.product-edition.view-market .market-paper-label {
-  padding: 3px 7px;
-  border: 1px solid var(--ws-line);
-  border-radius: 6px;
-  background: var(--ws-soft);
-  color: var(--ws-ink);
 }
 
 .stitch-workspace.product-edition.view-market .market-quote-times > div {
@@ -447,11 +432,6 @@
 }
 
 @media (min-width: 768px) and (max-width: 1099px) {
-  .stitch-workspace.product-edition.view-market .workspace-intro {
-    padding-block: 12px 8px;
-    margin-block-end: 4px;
-  }
-
   .stitch-workspace.product-edition.view-market .market-rankings-header {
     gap: 7px;
     padding: 8px 16px;
@@ -561,13 +541,9 @@
 
 @media (max-width: 767px) {
   .stitch-workspace.product-edition.view-market .workspace-intro {
-    align-items: flex-start;
-    padding-block: 8px 6px;
     margin-block-end: 2px;
-    gap: 4px;
   }
 
-  .stitch-workspace.product-edition.view-market .workspace-intro h1 { font-size: 1.5rem; }
   .stitch-workspace.product-edition.view-market .market-overview-context { justify-content: flex-start; font-size: .75rem; gap: 2px 8px; }
   .stitch-workspace.product-edition.view-market .market-quote-times { gap: 4px; }
   .stitch-workspace.product-edition.view-market .market-quote-times > div { padding: 1px 3px; }

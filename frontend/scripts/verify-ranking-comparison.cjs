@@ -44,7 +44,11 @@ function harness() {
       if (id === "lucide-react") return new Proxy({}, { get: () => "icon" });
       if (id === "next/link") return { default: "a" };
       if (id === "./StockLogo") return { default: "logo" };
-      if (id === "./StockDirectory") return { default: "catalog" };
+      if (id === "./StockDirectory") return { default: props => jsx("catalog", {
+        ...props,
+        // The actual directory inserts these slots around its own search field.
+        children: [props.renderSearchHeader?.(jsx("input", {type: "search"})), props.beforeResults],
+      }) };
       if (id.startsWith("@/")) return load(id.replace("@/", "") + ".ts");
       if (id.startsWith("./")) return load(path.posix.join(path.posix.dirname(file), id) + (file.startsWith("components/") ? ".tsx" : ".ts"));
       throw new Error(id);
@@ -82,7 +86,9 @@ test("catalog comparison selection persists across countries and ranking tabs wi
  assert(h.nodes().some(n=>n.type==="a"&&n.props.href?.includes("items=KR%3AKRX%3A005930%2CUS%3ANAS%3AAAPL")));assert.equal(h.requests.length,1);
  h.click("시가총액");await h.flush();h.respond(1,page([us()]));await h.flush();assert(h.text().includes("2/3"));
  h.click("전체 종목");await h.flush();assert.equal(h.nodes().find(n=>n.type==="catalog").props.comparison.length,2);
- let focused=0;h.nodes().find(n=>n.props?.id==="market-discovery-title").props.ref.current={focus(){focused++;}};
+ let focused=0;h.nodes().find(n=>n.props?.["aria-label"]==="종목 탐색 방식").props.ref.current={
+  querySelector(selector){assert.equal(selector,'button[aria-pressed="true"]');return {focus(){focused++;}};},
+ };
  h.click("삼성전자 비교 선택 해제");await h.flush();assert.equal(focused,1);
  h.click("선택 초기화");await h.flush();assert.equal(h.nodes().find(n=>n.type==="catalog").props.comparison.length,0);assert.equal(focused,2);
 });

@@ -42,7 +42,7 @@ async function navigationTests() {
     URL, URLSearchParams, AbortController, Error, Set,
     useCallback: fn => fn,
     selectedIdentity: {current: a.id}, selectionRequest: {current: 0}, searchRequest: {current: 0},
-    selected: a.id, searchQuery: '', searchResults: [], searchMarket: 'ALL', searching: false, searchFailed: false,
+    selected: a.id, searchQuery: '', searchResults: [], searchMarket: 'ALL', composingSearch: {current: false}, searching: false, searchFailed: false,
     location: new URL('https://example.test/'),
     history: {pushState: (...args) => pushes.push(args)},
     window: {innerWidth: 390, matchMedia: () => ({matches:true}), addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name), scrollTo: () => {}},
@@ -109,6 +109,9 @@ async function navigationTests() {
   key(enter(false)); assert.equal(selectedByEnter.length, 0);
   ctx.searching = false;
   key(enter(true)); assert.equal(selectedByEnter.length, 0, 'Korean IME confirmation is not selection');
+  ctx.composingSearch.current = true;
+  key(enter(false)); assert.equal(selectedByEnter.length, 0, 'An active composition also guards Enter without the native flag');
+  ctx.composingSearch.current = false;
   key(enter(false)); assert.equal(selectedByEnter[0].id, a.id);
   const marketButton = all.find(n => ts.isJsxOpeningElement(n) && n.tagName.getText(terminal) === 'button' && n.attributes.getText(terminal).includes('searchMarket === item'));
   const marketClick = execute(attributeHandler(marketButton, 'onClick'), ctx);
@@ -149,7 +152,7 @@ async function navigationTests() {
 async function searchTests() {
   const timers = [], reads = [];
   const ctx = vm.createContext({
-    AbortController, Error, searchQuery: '삼성', searchMarket: 'KR', searchRequest: {current: 0},
+    AbortController, Error, searchQuery: '삼성', searchMarket: 'KR', searchComposing: true, searchRequest: {current: 0},
     searchResults: [], searchFailed: false, searching: true,
     window: {setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout: () => {}},
     requestJson: (url, options) => { const pending = deferred(); reads.push({url, options, ...pending}); return pending.promise; },
@@ -161,6 +164,9 @@ async function searchTests() {
   }
   const searchEffect = all.find(n => ts.isCallExpression(n) && n.expression.getText(terminal) === 'useEffect' && n.arguments[1]?.getText(terminal).includes('searchAttempt')).arguments[0];
   const run = execute(searchEffect, ctx);
+  run();
+  assert.equal(timers.length, 0, 'An uncommitted composition does not schedule a read');
+  ctx.searchComposing = false;
   const stopFirst = run(); const first = timers.shift()();
   ctx.searchRequest.current++; ctx.searchQuery = 'SK';
   stopFirst();

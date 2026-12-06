@@ -6,7 +6,7 @@ import StockRow from "./StockRow";
 import MarketLens from "./MarketLens";
 import StockDirectory from "./StockDirectory";
 import { BROWSE_METRICS, marketBrowseHref, navigateMarketBrowse, parseMarketBrowse, readMarketBrowse, serverMarketBrowse, subscribeMarketBrowse } from "@/lib/market-browse";
-import { EMPTY_MARKET_LENS, filterRankedStocks, type MarketLensValue } from "@/lib/market-lens";
+import { EMPTY_MARKET_LENS, filterRankedStocks, marketLensActive, type MarketLensValue } from "@/lib/market-lens";
 import { type InstrumentIdentity } from "@/lib/instrument-identity";
 import { ApiRequestError, requestJson } from "@/lib/reliable-request";
 import { normalizeRankingPage, rankingComparisonHref, toggleComparison, type RankedStock, type RankingPage } from "@/lib/ranking-comparison";
@@ -69,18 +69,23 @@ export default function RankedMarketBrowser({
   const setLens = (value: MarketLensValue) => setLensState({market, value});
   const [failedPage, setFailedPage] = useState<"first" | "more" | null>(null);
   const request = useRef<AbortController | null>(null);
-  const marketHeading = useRef<HTMLHeadingElement>(null);
+  const browseModeGroup = useRef<HTMLDivElement>(null);
+  const restoreModeFocus = useRef(false);
   const comparisonHref = rankingComparisonHref(comparison);
   const metricLabel = BROWSE_METRICS.find(([value]) => value === metric)?.[1] ?? "종목";
   const exchangeLabel = ({ KOSPI: "코스피", KOSDAQ: "코스닥", NAS: "나스닥", NYS: "뉴욕", AMS: "아멕스" } as Record<string, string>)[exchange];
   const filtered = filterRankedStocks(data?.items ?? [], lens, savedIds, market === "KR" ? "KRW" : "USD");
+  const activeListFilter = data && marketLensActive(lens);
+  function focusBrowseMode() {
+    browseModeGroup.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus({preventScroll: true});
+  }
   function selectForComparison(item: Stock | InstrumentIdentity) {
     const next = toggleComparison(comparison, item);
     setComparison(next.items);
     setSelectionNotice(next.message);
   }
   function clearComparison() {
-    marketHeading.current?.focus();
+    focusBrowseMode();
     setComparison([]);
     setSelectionNotice("비교 선택을 모두 해제했어요.");
   }
@@ -93,6 +98,11 @@ export default function RankedMarketBrowser({
     }
     setComparisonMode(!comparisonMode);
   }
+  useEffect(() => {
+    if (!restoreModeFocus.current) return;
+    restoreModeFocus.current = false;
+    focusBrowseMode();
+  }, [metric]);
   useEffect(() => {
     if (metric === "ALL" || parseMarketBrowse(readMarketBrowse()).metric === "ALL") return;
     const c = new AbortController();
@@ -158,12 +168,10 @@ export default function RankedMarketBrowser({
       {comparisonMode ? "비교 선택 끝내기" : "목록에서 비교 종목 고르기"}
     </button>
   );
-  return (
-    <section className={`ranked-browser broker-rankings${metric === "ALL" ? " is-directory" : ""}`} aria-label="시장 종목 탐색">
-      <header className="market-rankings-header min-w-0">
+  const renderDiscoveryHeader = (search: ReactNode) => (
+      <header className="market-toolbar-grid min-w-0">
         <div className="market-rankings-topline min-w-0">
-          <div className="market-discovery-heading"><h2 id="market-discovery-title" ref={marketHeading} tabIndex={-1}>주식</h2></div>
-          <div className="ranked-market-switch">
+          <div className="ranked-market-switch" role="group" aria-label="시장 선택">
             {(["KR", "US"] as const).map((v) => (
               <button
                 type="button"
@@ -183,8 +191,9 @@ export default function RankedMarketBrowser({
             ))}
           </div>
         </div>
+        {search}
         <div className="market-rankings-controls min-w-0">
-          <div className="ranked-metric-tabs" aria-label="종목 탐색 방식">
+          <div className="ranked-metric-tabs" ref={browseModeGroup} role="group" aria-label="종목 탐색 방식">
             {BROWSE_METRICS.map(([value, label]) => (
               <button
                 key={value}
@@ -192,6 +201,8 @@ export default function RankedMarketBrowser({
                 aria-pressed={metric === value}
                 onClick={() => {
                   if (metric === value) return;
+                  // Only switching between the catalogue and rankings replaces this header.
+                  restoreModeFocus.current = metric === "ALL" || value === "ALL";
                   setData(null);
                   setError("");
                   setBusy(true);
@@ -204,26 +215,36 @@ export default function RankedMarketBrowser({
           </div>
         </div>
       </header>
-      {metric === "ALL" ? null : children}
+  );
+  const comparisonSelection = <>
       {comparisonMode ? <section className="ranking-comparison has-selection" aria-labelledby="ranking-comparison-title">
         <div className="ranking-comparison-heading"><div><h3 id="ranking-comparison-title">함께 비교하기 <span>{comparison.length}/3</span></h3><p>종목 옆 비교 버튼으로 2~3개를 골라보세요.</p></div>
           <div className="comparison-mode-actions">
             {comparison.length ? <button className="ranking-comparison-clear" type="button" onClick={clearComparison}>선택 초기화</button> : null}
-            <button className="ranking-comparison-clear" type="button" onClick={() => { toggleComparisonMode(); marketHeading.current?.focus(); }}>비교 선택 끝내기</button>
+            <button className="ranking-comparison-clear" type="button" onClick={() => { toggleComparisonMode(); focusBrowseMode(); }}>비교 선택 끝내기</button>
           </div>
         </div>
-        {comparison.length ? <ul className="ranking-comparison-items">{comparison.map(item => <li key={item.id}><span><b>{item.name}</b><small>{item.symbol} · {item.exchange}</small></span><button type="button" aria-label={`${item.name} 비교 선택 해제`} onClick={() => { marketHeading.current?.focus(); selectForComparison(item); }}><X size={16} aria-hidden="true" /></button></li>)}</ul> : null}
+        {comparison.length ? <ul className="ranking-comparison-items">{comparison.map(item => <li key={item.id}><span><b>{item.name}</b><small>{item.symbol} · {item.exchange}</small></span><button type="button" aria-label={`${item.name} 비교 선택 해제`} onClick={() => { focusBrowseMode(); selectForComparison(item); }}><X size={16} aria-hidden="true" /></button></li>)}</ul> : null}
         {comparison.length ? <div className="ranking-comparison-action">{comparisonHref ? <Link href={comparisonHref}>선택한 {comparison.length}개 비교 <ArrowUpRight size={16} aria-hidden="true" /></Link> : <button type="button" disabled>2개부터 비교할 수 있어요</button>}<small>계좌·보유 정보는 전달하지 않아요.</small></div> : null}
       </section> : null}
       <p className="ranking-selection-status" role="status">{selectionNotice}</p>
+  </>;
+  return (
+    <section className={`ranked-browser broker-rankings${metric === "ALL" ? " is-directory" : ""}`} aria-label="시장 종목 탐색">
       {metric === "ALL" ? (
         <StockDirectory embedded comparison={comparison} onCompare={comparisonMode ? selectForComparison : undefined}
-          recentInstruments={recentInstruments} extraSettings={comparisonControl} />
+          recentInstruments={recentInstruments} extraSettings={comparisonControl}
+          renderSearchHeader={renderDiscoveryHeader} beforeResults={comparisonSelection} />
       ) : <>
+      {renderDiscoveryHeader(children)}
+      {comparisonSelection}
       <div className="ranked-list-tools">
-        <p className="ranked-basis">{exchangeLabel ? `${exchangeLabel} · ` : ""}{metricLabel}{data?.asOf ? <> · <time dateTime={data.asOf} title="한국시간 기준">{rankTime.format(new Date(data.asOf))}</time></> : null}</p>
+        <p className="ranked-basis">{exchangeLabel ? `${exchangeLabel} · ` : ""}{metricLabel}{data?.asOf ? <> · <time dateTime={data.asOf} title="한국시간 기준">{rankTime.format(new Date(data.asOf))}</time></> : null}{data?.partial ? <span className="ranking-basis-note"> · 일부 자료 지연</span> : null}</p>
         <details className="ranked-settings">
-          <summary><SlidersHorizontal size={15} aria-hidden="true" /> 조건 <ChevronDown size={13} aria-hidden="true" /></summary>
+          <summary><SlidersHorizontal size={15} aria-hidden="true" /> 조건
+            {activeListFilter ? <small className="ranked-filter-active">{filtered.error ? "가격 확인 필요" : `불러온 ${data.items.length}개 중 ${filtered.items.length}개`}</small> : null}
+            <ChevronDown size={13} aria-hidden="true" />
+          </summary>
           <div className="ranked-settings-body">
               <div className="market-rankings-actions">
                 <div className="record-filters ranking-exchange-filter">

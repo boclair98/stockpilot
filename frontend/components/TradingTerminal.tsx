@@ -39,6 +39,7 @@ import {
 import DeferredMount from "./DeferredMount";
 import MarketIndexChart, { type IndexData } from "./MarketIndexChart";
 import WorkspaceControls from "./WorkspaceControls";
+import { StockPilotAccountAction, StockPilotAccountIdentity, StockPilotFooter, StockPilotPageHeading } from "./StockPilotShellParts";
 import CommandSearch from "./CommandSearch";
 import DecisionNotebook from "./DecisionNotebook";
 import RankedMarketBrowser from "./RankedMarketBrowser";
@@ -456,6 +457,9 @@ export default function TradingTerminal() {
   const profile = useTerminalProfile(accountUpdatedAt === null ? null : portfolio.authenticated);
   const me = profile.me;
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchComposing, setSearchComposing] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const composingSearch = useRef(false);
   const [searchMarket, setSearchMarket] = useState<"ALL" | Market>("ALL");
   const [searchResults, setSearchResults] = useState<SearchItem[]>([]);
   const [searching, setSearching] = useState(false);
@@ -835,9 +839,17 @@ export default function TradingTerminal() {
     [],
   );
 
+  function finishSearchComposition(value: string) {
+    if (!composingSearch.current) return;
+    composingSearch.current = false;
+    setSearchComposing(false);
+    setSearchQuery(value);
+    setSearching(Boolean(value.trim()));
+  }
+
   useEffect(() => {
     const query = searchQuery.trim();
-    if (!query) {
+    if (!query || searchComposing) {
       return;
     }
     const controller = new AbortController();
@@ -869,7 +881,7 @@ export default function TradingTerminal() {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [searchQuery, searchMarket, searchAttempt]);
+  }, [searchQuery, searchMarket, searchAttempt, searchComposing]);
 
   const krTop = useMemo(
     () =>
@@ -1890,27 +1902,26 @@ export default function TradingTerminal() {
           <summary>계정 <ChevronDown size={14} aria-hidden="true" /></summary>
           <div className="workspace-account-panel">
           {accountUpdatedAt === null ? (
-            <button type="button" className="user-chip account-retry-chip" aria-label={accountRefreshing || accountState === "loading" ? "계정 확인 중" : "계정 다시 확인"} disabled={accountRefreshing || accountState === "loading"} onClick={() => void refreshPortfolio()}>
+            <StockPilotAccountAction disabled={accountRefreshing || accountState === "loading"} onClick={event => {
+              event.currentTarget.closest("details")?.querySelector("summary")?.focus();
+              void refreshPortfolio();
+            }}>
               <RefreshCw size={16} aria-hidden="true"/>
               <span>{accountRefreshing || accountState === "loading" ? "계정 확인 중" : "계정 다시 확인"}</span>
-            </button>
+            </StockPilotAccountAction>
           ) : portfolio.authenticated && profile.kind !== "guest" ? (
-            <button className="user-chip" onClick={logout} title="로그아웃">
-              {me?.picture ? (
-                <span
-                  className="avatar profile-photo"
-                  style={{ backgroundImage: `url("${me.picture}")` }}
-                />
-              ) : (
-                <span className="avatar">{me?.display_name?.[0] || "G"}</span>
-              )}
-              <span>{me?.display_name || "내 계정"}</span>
-              <LogOut size={14} />
-            </button>
+            <>
+              <StockPilotAccountIdentity name={me?.display_name} />
+              <StockPilotAccountAction onClick={logout}>
+                <LogOut size={16} aria-hidden="true" />
+                <span>로그아웃</span>
+              </StockPilotAccountAction>
+            </>
           ) : (
-            <a className="login" href="/api/auth/google/login?return_to=%2F">
-              <LogIn size={16} /> Google로 로그인
-            </a>
+            <StockPilotAccountAction href="/api/auth/google/login?return_to=%2F">
+              <LogIn size={16} aria-hidden="true" />
+              <span>Google로 로그인</span>
+            </StockPilotAccountAction>
           )}
           <div className="workspace-account-desktop">
             <WorkspaceControls />
@@ -1936,19 +1947,12 @@ export default function TradingTerminal() {
 
       {workspaceView !== "DETAIL" ? (
       <section className="workspace-intro" id="market-content" tabIndex={-1}>
-        <div className="workspace-section-title">
-          <h1>
-            {
-              {
-                MARKET: "시장",
-                WATCH: "관심종목",
-                ASSETS: "내 자산",
-                RECORDS: "매매 기록",
-              }[workspaceView]
-            }
-          </h1>
-          <span className="market-paper-label">모의투자</span>
-        </div>
+        <StockPilotPageHeading title={{
+          MARKET: "시장",
+          WATCH: "관심종목",
+          ASSETS: "내 자산",
+          RECORDS: "매매 기록",
+        }[workspaceView]} />
         {workspaceView === "MARKET" ? (
           <details className="market-context-menu">
             <summary>시세 기준 <ChevronDown size={13} aria-hidden="true" /></summary>
@@ -2019,20 +2023,31 @@ export default function TradingTerminal() {
           >
             <div className="discovery-search-meta">
               <label htmlFor="market-instrument-query">빠른 종목 검색</label>
-              <span id="market-quick-scope">{searchMarket === "ALL" ? "국내·미국 종목 제안" : `${searchMarket === "KR" ? "국내" : "미국"} 종목 제안`}</span>
+              <span id="market-quick-scope">검색 범위: {searchMarket === "ALL" ? "국내·미국" : searchMarket === "KR" ? "국내" : "미국"}</span>
             </div>
             <div className="search-controls">
               <div className="search-input">
                 <Search size={18} aria-hidden="true" />
                 <input
                   id="market-instrument-query"
+                  ref={searchInputRef}
                   data-market-search
                   aria-describedby="market-quick-scope"
-                  aria-controls={searchQuery.trim() ? "search-results" : undefined}
+                  aria-controls={searchQuery.trim() && !searchComposing ? "search-results" : undefined}
                   maxLength={60}
                   value={searchQuery}
+                  onCompositionStart={() => {
+                    composingSearch.current = true;
+                    searchRequest.current++;
+                    selectionRequest.current++;
+                    setSearchComposing(true);
+                    setSearchResults([]);
+                    setSearchFailed(false);
+                  }}
+                  onCompositionEnd={(event) => finishSearchComposition(event.currentTarget.value)}
+                  onBlur={(event) => finishSearchComposition(event.currentTarget.value)}
                   onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing) return;
+                    if (event.nativeEvent.isComposing || composingSearch.current) return;
                     if (event.key === "ArrowDown") {
                       event.preventDefault();
                       document
@@ -2041,7 +2056,7 @@ export default function TradingTerminal() {
                         )
                         ?.focus();
                     }
-                    if (event.key === "Enter" && !event.nativeEvent.isComposing && !searching && !searchFailed && searchResults[0]) {
+                    if (event.key === "Enter" && !searching && !searchFailed && searchResults[0]) {
                       event.preventDefault();
                       void chooseSearchResult(searchResults[0]);
                     }
@@ -2056,6 +2071,7 @@ export default function TradingTerminal() {
                   }}
                   onChange={(event) => {
                     const value = event.target.value;
+                    if (value === searchQuery) return;
                     searchRequest.current++;
                     selectionRequest.current++;
                     setSearchQuery(value);
@@ -2063,7 +2079,7 @@ export default function TradingTerminal() {
                     setSearchFailed(false);
                     setSearching(Boolean(value.trim()));
                   }}
-                  placeholder="회사명 · 종목코드 · 티커"
+                  placeholder="회사명·코드·티커"
                 />
                 <kbd className="search-key-hint" aria-hidden="true">/</kbd>
               </div>
@@ -2089,11 +2105,16 @@ export default function TradingTerminal() {
                 ))}
               </div>
             </div>
-            {searchQuery.trim() && (
+            {searchQuery.trim() && !searchComposing && (
               <div
                 className="search-results"
                 id="search-results"
                 aria-busy={searching}
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  searchInputRef.current?.focus({preventScroll: true});
+                }}
               >
                 {searching ? (
                   <p className="search-state" role="status" aria-live="polite">
@@ -2921,21 +2942,7 @@ export default function TradingTerminal() {
           모의주문 <ArrowUpRight size={17} />
         </b>
       </button>
-      <footer>
-        <b>StockPilot</b>
-        <span className="service-footer-note">
-          KIS 실제 시세 기반 자체 가상투자 서비스 · 실제 주문이 체결되지 않아요
-        </span>
-        <span className="footer-links">
-          <a href="/support">고객지원·공지</a>
-          <a href="/guide">이용 가이드</a>
-          <a href="/privacy">개인정보처리방침</a>
-          <a href="/terms">이용약관</a>
-          <a href="https://www.logo.dev" target="_blank" rel="noreferrer">
-            Logos provided by Logo.dev
-          </a>
-        </span>
-      </footer>
+      <StockPilotFooter />
       {guideOpen ? <OnboardingGuide open onClose={closeGuide} onExplore={() => { closeGuide(); focusSearch(); }} /> : null}
       {confirmingOrder && quote && (
         <div

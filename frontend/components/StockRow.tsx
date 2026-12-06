@@ -49,6 +49,24 @@ export default function StockRow({
     Number.isFinite(stock.price) &&
     stock.price > 0;
   const change = stock.changePercent;
+  const rowValues = <>
+    <span className="rank-identity">
+      <b>{stock.name}</b>
+      <small>
+        <span className="rank-ticker">{stock.symbol}<span className="rank-exchange"> · {stock.listingMarket || stock.exchange}</span></span>
+        {metric ? <span className="rank-inline-metric" aria-hidden="true"> · {metric}</span> : null}
+      </small>
+    </span>
+    <span className="rank-price" id={priceId}>
+      <b>{known ? stockPriceFormat[stock.currency].format(stock.price!) : "—"}</b>
+      <small className={typeof change === "number" && Number.isFinite(change) ? (change > 0 ? "up" : change < 0 ? "down" : "") : ""}>
+        {typeof change === "number" && Number.isFinite(change)
+          ? `${change > 0 ? "+" : ""}${change.toFixed(2)}%`
+          : "선택 후 조회"}
+      </small>
+    </span>
+    {metric ? <span className="stock-row-metric">{metricLabel ? <small className="stock-row-metric-label">{metricLabel}</small> : null}<span>{metric}</span></span> : null}
+  </>;
   return (
     <div
       className={`consumer-stock-row${rank !== undefined ? " has-rank" : " without-rank"}${metric ? " with-metric" : ""}${active ? " selected" : ""}${onCompare ? " with-comparison" : ""}`}
@@ -69,30 +87,7 @@ export default function StockRow({
           color="#18C899"
           logoUrl={stock.logoUrl}
         />
-        <span className="rank-identity">
-          <b>{stock.name}</b>
-          <small>
-            <span className="rank-ticker">{stock.symbol}<span className="rank-exchange"> · {stock.listingMarket || stock.exchange}</span></span>
-            {metric ? <span className="rank-inline-metric" aria-hidden="true"> · {metric}</span> : null}
-          </small>
-        </span>
-        <span className="rank-price" id={priceId}>
-          <b>
-            {known
-              ? stockPriceFormat[stock.currency].format(stock.price!)
-              : "—"}
-          </b>
-          <small
-            className={
-              typeof change === "number" && Number.isFinite(change) ? (change > 0 ? "up" : change < 0 ? "down" : "") : ""
-            }
-          >
-            {typeof change === "number" && Number.isFinite(change)
-              ? `${change > 0 ? "+" : ""}${change.toFixed(2)}%`
-              : "선택 후 조회"}
-          </small>
-        </span>
-        {metric ? <span className="stock-row-metric">{metricLabel ? <small className="stock-row-metric-label">{metricLabel}</small> : null}<span>{metric}</span></span> : null}
+        {rank === undefined ? rowValues : <span className="ranked-row-values">{rowValues}</span>}
       </button>
       <button
         className="stock-row-save"
