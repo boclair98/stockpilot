@@ -110,7 +110,16 @@ http.createServer(async(req,res) => {
       const groups=failed&&scenario==='disclosure-all-failed'?[]:[{instrument:quotes[0],items:[{title:'격리 검증 공시',date:'20261106',receiptNo:'synthetic-filing',url:'https://example.test/filing'}],source:'DART',asOf:'2026-11-06T00:00:00Z'}];
       return res.writeHead(200,{'Content-Type':'application/json','X-StockPilot-Fixture':'synthetic-only'}).end(JSON.stringify({groups,failed:failed?['격리 검증 종목']:[],hasMore:false}));
     }
-    if(upgradeFixture&&p==='/api/personal/saved')return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({owner:'local-verification',items:url.searchParams.get('kind')==='FAVORITE'?[quotes[0],quotes[2]].map(quote=>({key:quote.id,data:quote,version:1,deleted:false,updatedAt:'2026-10-22T01:00:00Z'})):[]}));
+    if (upgradeFixture && p === '/api/personal/saved') {
+      const headers = {'Content-Type':'application/json','Cache-Control':'no-store'};
+      if (process.env.VISITOR_FIXTURE === '1') {
+        return res.writeHead(401, headers).end('{"detail":"격리된 방문자 화면 검증"}');
+      }
+      const items = url.searchParams.get('kind') === 'FAVORITE'
+        ? [quotes[0], quotes[2]].map(quote => ({key:quote.id,data:quote,version:1,deleted:false,updatedAt:'2026-10-22T01:00:00Z'}))
+        : [];
+      return res.writeHead(200, headers).end(JSON.stringify({owner:'local-verification',items}));
+    }
     if(upgradeFixture&&p==='/api/growth/analytics') {
       if(scenario==='analytics-error'&&!upgradeFailures.has(scenario)){upgradeFailures.add(scenario);return res.writeHead(503,{'Content-Type':'application/json'}).end('{"detail":"격리 검증: 분석 조회 실패"}');}
       data=scenario==='analytics-guest'?{authenticated:false,analytics:null}:{authenticated:true,analytics:scenario==='analytics-empty'?null:scenario==='analytics-malformed'?{...analyticsFixture,totalReturn:'invalid'}:analyticsFixture};

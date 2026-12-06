@@ -300,7 +300,11 @@
  .directory-result-actions .directory-control[aria-expanded] > svg:last-child { display:none; }
 }
 @container catalog (max-width:346px) {
- .market-directory .directory-result-summary { flex-basis:6rem; }
+ .market-directory .directory-list-status { gap:4px 6px; padding-block:3px; }
+ .market-directory .directory-result-summary { flex-basis:4.5rem; min-inline-size:0; }
+ .directory-result-actions { gap:2px; }
+ .directory-result-actions .directory-control { padding-inline:3px; }
+ .market-directory .directory-columns { padding-block:6px; }
 }
 @container catalog (max-width:760px) {
  .market-directory .directory-columns:not(.has-comparison) { display:flex; justify-content:space-between; }

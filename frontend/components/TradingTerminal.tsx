@@ -92,11 +92,10 @@ const OnboardingGuide = dynamic(() => import("./OnboardingGuide"), {
 });
 const StockTrendPanel = dynamic(() => import("./StockTrendPanel"), {
   loading: () => (
-    <div
-      className="chunk-placeholder"
-      style={{ minHeight: 360 }}
-      aria-hidden="true"
-    />
+    <div className="chunk-placeholder chunk-chart" role="status">
+      <strong>가격 흐름</strong>
+      <span>차트를 준비하고 있어요…</span>
+    </div>
   ),
 });
 const USMarketDetails = dynamic(() => import("./USMarketDetails"), {
@@ -2290,6 +2289,13 @@ export default function TradingTerminal() {
               }}>{importingFavorites ? "관심종목 가져오는 중…" : "이 브라우저의 관심종목 가져오기"}</button>
               {!cloudFavorites.error ? <button type="button" disabled={cloudFavorites.busy || importingFavorites} onClick={cloudFavorites.refresh}>다시 조회</button> : null}
             </div> : null}
+            {workspaceView === "WATCH" ? (
+              <nav className="watchlist-tools" aria-label="관심종목 투자 도구">
+                <Link href="/compare"><BarChart3 size={17} aria-hidden="true" />종목 비교</Link>
+                <Link href="/notifications"><Bell size={17} aria-hidden="true" />알림 모아보기</Link>
+                <Link href="/account-tools"><Wallet size={17} aria-hidden="true" />계좌 관리·정기 매수</Link>
+              </nav>
+            ) : null}
           </aside>
         ) : null}
         <div className="analysis-column" id="instrument-workspace">
@@ -2909,24 +2915,22 @@ export default function TradingTerminal() {
         </aside>
       </section>
       {workspaceView === "MARKET" ? marketCheckup : null}
-      <div className="workspace-secondary">
+      {workspaceView === "MARKET" ? <div className="workspace-secondary">
         {workspaceView === "MARKET" && accountState === "ready" && !portfolio.authenticated ? <aside className="welcome-entry broker-welcome" aria-label="처음 시작하는 투자 연습">
           <span className="welcome-entry-icon"><Compass size={24} aria-hidden="true"/></span>
           <div><strong>첫 연습은 과거 시세로</strong><p>오늘의 종가만 보고 판단해 보세요. 다음 가격을 열면 내 메모와 비교할 수 있어요.</p></div>
           <div className="welcome-entry-actions"><Link href="/practice">로그인 없이 연습하기<ArrowUpRight size={16} aria-hidden="true"/></Link><Link href="/guide">이용 가이드<ChevronRight size={16} aria-hidden="true"/></Link></div>
         </aside> : null}
-        {workspaceView === "MARKET" || workspaceView === "WATCH" ? <details onToggle={event => setEnvironmentOpen(event.currentTarget.open)}>
-          <summary>투자 환경·비교 지표</summary>
-          {environmentOpen && (workspaceView === "MARKET" || workspaceView === "WATCH") ? <>
-          <KospiBenchmarkCard />
-          <SimulationControlCenter
-            authenticated={portfolio.authenticated}
-            onNotice={notify}
-          />
-          </> : null}
+        {workspaceView === "MARKET" ? <details className="workspace-environment" open={environmentOpen} onToggle={event => setEnvironmentOpen(event.currentTarget.open)}>
+          <summary><BarChart3 size={18} aria-hidden="true"/><span><strong>투자 환경·비교 지표</strong><small>KOSPI 비교와 모의 체결 기준</small></span><ChevronDown size={17} aria-hidden="true"/></summary>
+          {environmentOpen ? (
+            <div className="workspace-environment-content">
+              <KospiBenchmarkCard />
+              <SimulationControlCenter authenticated={portfolio.authenticated} onNotice={notify} />
+            </div>
+          ) : null}
         </details> : null}
-        {workspaceView === "WATCH" ? <nav aria-label="관심종목 투자 도구"><a href="/compare"><BarChart3 size={17} />종목 비교</a><a href="/notifications"><Bell size={17} />알림 모아보기</a><a href="/account-tools"><Wallet size={17} />계좌 관리·정기 매수</a></nav> : null}
-      </div>
+      </div> : null}
       <button
         type="button"
         className="mobile-ticket-trigger"

@@ -62,6 +62,7 @@ async function run(width, height, theme) {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
+    page.setDefaultNavigationTimeout(30000);
     page.on("pageerror", e => errors.push(e.message));
     const snap = async (label, element) => {
       if (!output) return;
@@ -69,7 +70,7 @@ async function run(width, height, theme) {
       if (element) await element.scrollIntoViewIfNeeded();
       await page.screenshot({ path: join(output, label + "-" + width + "-" + theme + ".png"), animations:"disabled" });
     };
-    await page.goto(origin + "/practice", { waitUntil:"domcontentloaded" });
+    await page.goto(origin + "/practice", { waitUntil:"commit" });
     const field = page.getByRole("textbox",{name:/판단 메모/}), next = page.getByRole("button",{name:/다음 거래일 공개/});
     const rows = page.locator(".replay-review ol > li");
     const day = page.locator(".replay-head time");
@@ -88,8 +89,21 @@ async function run(width, height, theme) {
     await waitForFit(page, "entry");
     assert.equal(await page.locator(".global-display-controls").count(),0,"Floating controls may not cover the replay");
     const top = page.locator(".practice-topbar");
-    const themeButton = top.getByRole("button",{name:"다크 모드"});
-    await themeButton.waitFor();
+    const mobileMenu = page.locator(".investor-mobile-nav");
+    const more = mobileMenu.getByRole("button", { name: "더보기", exact: true });
+    const usesMobileMenu = width < 1024;
+    if (usesMobileMenu) await more.press("Enter");
+    const viewSettings = usesMobileMenu ? page.getByRole("dialog", { name: "더보기" }) : top;
+    const themeButton = viewSettings.getByRole("button", { name: "다크 모드", exact: true });
+    await themeButton.press("Space");
+    await page.waitForFunction(expected => document.documentElement.dataset.theme === expected, theme === "dark" ? "light" : "dark");
+    await themeButton.press("Space");
+    await page.waitForFunction(expected => document.documentElement.dataset.theme === expected, theme);
+    if (usesMobileMenu) {
+      await page.keyboard.press("Escape");
+      await viewSettings.waitFor({ state: "hidden" });
+      assert(await more.evaluate(el => document.activeElement === el), "Closing settings must restore focus");
+    }
     const headerClips = await top.evaluate(header => {
       const bounds = header.getBoundingClientRect();
       const boxes = [...header.querySelectorAll("a,button")].map(el=>el.getBoundingClientRect()).filter(r=>r.width>0 && r.height>0);

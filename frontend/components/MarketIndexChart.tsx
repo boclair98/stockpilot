@@ -179,16 +179,18 @@ export default function MarketIndexChart({
       </div>
 
       {compactOnMobile ? <div className="market-index-handset">
+        <div className="index-handset-meta">
+          <span className="index-handset-name">{data?.name || "KOSPI"} <span>국내 지수</span></span>
+          <span className="index-handset-time">
+            {data && updated ? <><time dateTime={data.asOf}>{updated}</time> 기준{data.stale || error ? " · 이전 자료" : ""}</> : loading ? "지수 조회 중" : "지수 확인 필요"}
+          </span>
+        </div>
         <div className="index-handset-quote">
-          <span className="index-handset-name">국내 지수 · {data?.name || "KOSPI"}</span>
           <strong>{data?.value ? number.format(data.value) : "—"}</strong>
           {data?.value ? <small className={data.changePercent > 0 ? "up" : data.changePercent < 0 ? "down" : undefined}>
             {data.changePercent > 0 ? "+" : ""}{data.changePercent.toFixed(2)}%
           </small> : null}
         </div>
-        <small>
-          {data && updated ? <><time dateTime={data.asOf}>{updated}</time> 기준{data.stale || error ? " · 이전 자료" : ""}</> : loading ? "지수 조회 중" : "지수 확인 필요"}
-        </small>
       </div> : null}
       <div className="market-index-visual">
         {loading && !data ? (

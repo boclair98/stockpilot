@@ -1,11 +1,25 @@
 .chunk-placeholder {
   width: 100%;
-  border: 1px solid #e8edf3;
+  border: 1px solid var(--ws-line, #e8edf3);
   border-radius: 20px;
-  background: linear-gradient(100deg, #f6f8fb 20%, #edf2f7 38%, #f6f8fb 56%);
+  background-color: var(--ws-surface, #f6f8fb);
+  background-image: linear-gradient(100deg, transparent 20%, var(--ws-soft, #edf2f7) 38%, transparent 56%);
   background-size: 220% 100%;
   animation: chunk-shimmer 1.25s ease-in-out infinite;
 }
+
+.chunk-placeholder.chunk-chart {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: clamp(280px, 34vw, 360px);
+  padding: 18px;
+  color: var(--ws-muted);
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+.chunk-chart strong { color: var(--ws-ink); font-size: 1rem; }
 
 .chunk-placeholder.compact {
   margin: 14px 0;

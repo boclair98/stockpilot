@@ -1,6 +1,13 @@
 /* Quotes and account ledgers share the market's ink and spacing, not its filters. */
 .product-edition.stitch-workspace:is(.view-watch, .view-assets, .view-records) {
-  --sp-workspace-frame: min(1080px, calc(100% - clamp(32px, 5.4vw, 76px)));
+  --sp-workspace-frame: min(1080px, 100%);
+}
+
+.product-edition.stitch-workspace:is(.view-watch, .view-assets, .view-records) > :is(.content, .asset-summary) {
+  box-sizing: border-box;
+  width: var(--sp-workspace-frame);
+  max-width: none;
+  margin-inline: auto;
 }
 
 .product-edition.stitch-workspace:is(.view-watch, .view-assets, .view-records) .workspace-intro {
@@ -615,6 +622,7 @@
 }
 
 .product-edition.stitch-workspace.view-watch .watchlist-rows .consumer-stock-row.selected {
+  border-radius: 10px;
   background: var(--ws-soft);
 }
 
@@ -622,6 +630,50 @@
   min-width: 44px;
   min-height: 44px;
   background: transparent;
+}
+
+.stitch-workspace .watchlist-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-width: 0;
+  padding-block-start: 8px;
+  border-top: 1px solid var(--ws-line);
+}
+
+.stitch-workspace .watchlist-tools > a,
+.stitch-workspace .notebook-import {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 7px 8px;
+  border-radius: 10px;
+  color: var(--ws-brand);
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 650;
+  line-height: 1.45;
+  text-decoration: none;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.stitch-workspace .watchlist-tools svg { flex: none; }
+.stitch-workspace .notebook-import {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.stitch-workspace .notebook-import:disabled { opacity: .55; cursor: default; }
+.stitch-workspace :is(.watchlist-tools > a, .notebook-import):focus-visible {
+  outline: 2px solid var(--ws-brand);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .stitch-workspace :is(.watchlist-tools > a, .notebook-import:not(:disabled)):hover { background: var(--ws-soft); }
 }
 
 .product-edition.stitch-workspace.view-records .history-heading h2 {
@@ -747,7 +799,6 @@
 
 @media (max-width: 767px) {
   .product-edition.stitch-workspace:is(.view-watch, .view-assets, .view-records) .workspace-intro {
-    width: calc(100% - 32px);
     padding-block: 12px;
   }
 

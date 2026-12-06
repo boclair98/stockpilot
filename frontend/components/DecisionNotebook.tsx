@@ -102,15 +102,27 @@ function NotebookEditor({
       if (mounted.current) setSaving(false);
     }
   }
+  function importLocalNote() {
+    try {
+      const local = localStorage.getItem(key);
+      if (!local) {
+        setError("이 브라우저에 저장된 메모가 없어요.");
+        return;
+      }
+      editRevision.current++;
+      setDraft(local.slice(0, 1200));
+      setDirty(true);
+      setSaved(false);
+      setSaveNotice("");
+      setError("");
+    } catch {
+      setError("브라우저 기록을 읽지 못했어요.");
+    }
+  }
   return (
     <section className="decision-notebook" aria-labelledby="decision-title">
       <header>
-        <div>
-          <span className="workspace-eyebrow">DECISION NOTEBOOK</span>
-          <h2 id="decision-title">
-            <BookOpen size={18} /> 나의 판단 기록
-          </h2>
-        </div>
+        <h2 id="decision-title"><BookOpen size={18} aria-hidden="true" /> 나의 판단 기록</h2>
         <small>
           {cloud.authenticated === true
             ? "내 계정에 저장"
@@ -167,7 +179,11 @@ function NotebookEditor({
           </button>
         </div>
       ) : null}
-      {cloud.authenticated===true?<button type="button" disabled={saving || cloud.busy} onClick={()=>{try{const local=localStorage.getItem(key);if(local){editRevision.current++;setDraft(local.slice(0,1200));setDirty(true);setSaved(false);setSaveNotice("");setError("");}else setError("이 브라우저에 저장된 메모가 없어요.");}catch{setError("브라우저 기록을 읽지 못했어요.");}}}>이 브라우저의 메모 가져오기</button>:null}
+      {cloud.authenticated === true ? (
+        <button className="notebook-import" type="button" disabled={saving || cloud.busy} onClick={importLocalNote}>
+          이 브라우저의 메모 가져오기
+        </button>
+      ) : null}
       <p className="comparison-basis">불러온 최근 전체 주문 최대 30건 중 이 종목의 최대 20건을 표시해요. <a href="#decision-review">전체 투자 기록 확인</a></p>
       <ol className="decision-events">
         {events.length ? (

@@ -5,15 +5,21 @@ import { RefreshCw, ChevronDown, X, ArrowUpRight, Search, SlidersHorizontal } fr
 import StockRow from "./StockRow";
 import MarketLens from "./MarketLens";
 import StockDirectory from "./StockDirectory";
-import { BROWSE_METRICS, marketBrowseHref, navigateMarketBrowse, parseMarketBrowse, readMarketBrowse, serverMarketBrowse, subscribeMarketBrowse } from "@/lib/market-browse";
+import { BROWSE_METRICS, followMarketBrowseLink, marketBrowseHref, navigateMarketBrowse, parseMarketBrowse, readMarketBrowse, serverMarketBrowse, subscribeMarketBrowse } from "@/lib/market-browse";
 import { EMPTY_MARKET_LENS, filterRankedStocks, marketLensActive, type MarketLensValue } from "@/lib/market-lens";
 import { type InstrumentIdentity } from "@/lib/instrument-identity";
 import { ApiRequestError, requestJson } from "@/lib/reliable-request";
 import { normalizeRankingPage, rankingComparisonHref, toggleComparison, type RankedStock, type RankingPage } from "@/lib/ranking-comparison";
+import { embeddedDirectoryHref } from "@/lib/stock-directory";
 
 const rankTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 type Stock = RankedStock;
 type Page = RankingPage;
+class RankingSnapshotChanged extends Error {
+  constructor() {
+    super("순위가 갱신됐어요. 첫 목록부터 다시 조회해 주세요.");
+  }
+}
 async function load(
   market: "KR" | "US",
   metric: string,
@@ -34,7 +40,7 @@ async function load(
     const payload = await requestJson<unknown>(`/api/toss-market/browse-rankings?${params}`, { signal, cache: "no-store" }, 15_000);
     return normalizeRankingPage(payload, market, offset);
   } catch (cause) {
-    if (cause instanceof ApiRequestError && cause.status === 409) throw new Error("자료가 갱신됐어요. 새로고침해 주세요.");
+    if (cause instanceof ApiRequestError && cause.status === 409) throw new RankingSnapshotChanged();
     throw cause;
   }
 }
@@ -67,8 +73,12 @@ export default function RankedMarketBrowser({
   const [lensState, setLensState] = useState<{market: "KR" | "US"; value: MarketLensValue}>({market: "KR", value: {...EMPTY_MARKET_LENS}});
   const lens = lensState.market === market ? lensState.value : EMPTY_MARKET_LENS;
   const setLens = (value: MarketLensValue) => setLensState({market, value});
-  const [failedPage, setFailedPage] = useState<"first" | "more" | null>(null);
+  const [failedPage, setFailedPage] = useState<"first" | "more" | "snapshot" | null>(null);
   const request = useRef<AbortController | null>(null);
+  const rankedList = useRef<HTMLOListElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const directoryLink = useRef<HTMLAnchorElement>(null);
+  const focusNewRanks = useRef<string[] | null>(null);
   const browseModeGroup = useRef<HTMLDivElement>(null);
   const restoreModeFocus = useRef(false);
   const comparisonHref = rankingComparisonHref(comparison);
@@ -76,6 +86,7 @@ export default function RankedMarketBrowser({
   const exchangeLabel = ({ KOSPI: "코스피", KOSDAQ: "코스닥", NAS: "나스닥", NYS: "뉴욕", AMS: "아멕스" } as Record<string, string>)[exchange];
   const filtered = filterRankedStocks(data?.items ?? [], lens, savedIds, market === "KR" ? "KRW" : "USD");
   const activeListFilter = data && marketLensActive(lens);
+  const directoryHref = embeddedDirectoryHref({market, exchange, q: "", page: 1, limit: 20});
   function focusBrowseMode() {
     browseModeGroup.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus({preventScroll: true});
   }
@@ -104,7 +115,21 @@ export default function RankedMarketBrowser({
     focusBrowseMode();
   }, [metric]);
   useEffect(() => {
-    if (metric === "ALL" || parseMarketBrowse(readMarketBrowse()).metric === "ALL") return;
+    const ids = focusNewRanks.current;
+    if (!ids || !data) return;
+    focusNewRanks.current = null;
+    const nextRow = ids.map(id => rankedList.current?.querySelector<HTMLButtonElement>(
+      `[data-rank-id="${CSS.escape(id)}"] .stock-row-open`,
+    )).find(Boolean);
+    const target = nextRow ?? moreButton.current ?? directoryLink.current;
+    target?.focus({preventScroll: true});
+    if (target !== moreButton.current) target?.scrollIntoView({block: "nearest", behavior: "instant"});
+  }, [data]);
+  useEffect(() => {
+    const active = parseMarketBrowse(readMarketBrowse());
+    // On hydration a bookmarked market/exchange can briefly differ from the
+    // static default. Do not start a provider request for that discarded view.
+    if (metric === "ALL" || market !== active.market || metric !== active.metric || exchange !== active.exchange) return;
     const c = new AbortController();
     request.current?.abort();
     request.current = c;
@@ -145,16 +170,14 @@ export default function RankedMarketBrowser({
         c.signal,
       );
       if (c.signal.aborted) return;
-      if (
-        next.asOf !== data.asOf ||
-        next.items.some((n) => data.items.some((s) => s.id === n.id))
-      )
-        throw new Error("순위가 바뀌었어요. 새로고침해 주세요.");
+      const seen = new Set(data.items.map(item => item.id));
+      if (next.asOf !== data.asOf || next.items.some(item => seen.has(item.id)) || (next.partial && !next.items.length)) throw new RankingSnapshotChanged();
+      if (document.activeElement === moreButton.current) focusNewRanks.current = next.items.map(item => item.id);
       setData({ ...next, items: [...data.items, ...next.items], queryKey });
     } catch (e) {
       if (!c.signal.aborted) {
         setError(e instanceof Error ? e.message : "다시 시도해 주세요.");
-        setFailedPage("more");
+        setFailedPage(e instanceof RankingSnapshotChanged ? "snapshot" : "more");
       }
     } finally {
       if (request.current === c) {
@@ -291,9 +314,9 @@ export default function RankedMarketBrowser({
           </span>
         ) : null}
       </div> : null}
-      <ol className="ranked-list">
+      <ol className="ranked-list" ref={rankedList}>
         {filtered.items.map(({ stock: s, rank }) => (
-          <li key={s.id}>
+          <li key={s.id} data-rank-id={s.id}>
             <StockRow
               stock={s}
               rank={rank}
@@ -342,21 +365,16 @@ export default function RankedMarketBrowser({
           <div className="ranked-recovery-actions">
           <button
             type="button"
+            disabled={busy}
             onClick={() =>
-              error.includes("새로고침")
-                ? setAttempt((v) => v + 1)
-                : failedPage === "more" && data?.hasMore
-                  ? void more()
-                  : setAttempt((v) => v + 1)
+              failedPage === "more" && data?.hasMore
+                ? void more()
+                : setAttempt((v) => v + 1)
             }
           >
-            다시 조회
+            {failedPage === "snapshot" ? "첫 순위 다시 조회" : failedPage === "more" ? "다음 순위 다시 조회" : "다시 조회"}
           </button>
-          {!data?.items.length ? <a href={marketBrowseHref(browseLocation, {metric: "ALL"})} onClick={event => {
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            navigateMarketBrowse(event.currentTarget.getAttribute("href")!);
-          }}>전체 종목에서 찾기 <ArrowUpRight size={15} aria-hidden="true" /></a> : null}
+          {!data?.items.length ? <a href={directoryHref} onClick={followMarketBrowseLink}>전체 종목에서 찾기 <ArrowUpRight size={15} aria-hidden="true" /></a> : null}
           </div>
         </div>
       ) : null}
@@ -364,25 +382,29 @@ export default function RankedMarketBrowser({
         <p className="ranked-state">이 조건의 자료가 없어요.</p>
       ) : null}
       {!busy && Boolean(data?.items.length) && filtered.items.length === 0 && !error ? <div className="ranked-state lens-empty"><Search size={24} aria-hidden="true"/><b>{filtered.error ? "가격 조건을 확인해 주세요" : "현재 목록에서 찾지 못했어요"}</b><p>{data?.hasMore ? "조건을 바꾸거나 다음 20개를 불러와 더 살펴보세요." : "다른 조건이나 전체 종목 검색으로 찾아보세요."}</p><button type="button" onClick={() => setLens({ ...EMPTY_MARKET_LENS })}>조건 초기화</button></div> : null}
-      {data?.hasMore ? (
+      {data?.hasMore && !error ? (
         <button
           className="ranked-more"
           type="button"
-          disabled={busy}
+          ref={moreButton}
+          aria-disabled={busy}
           onClick={() => void more()}
         >
-          <ChevronDown size={15} />
-          20개 더 보기 · {data.items.length.toLocaleString("ko-KR")}개 조회
+          <ChevronDown size={15} aria-hidden="true" />
+          <span>20개 더 보기</span><small>{` · ${data.items.length.toLocaleString("ko-KR")}개 조회`}</small>
         </button>
       ) : null}
+      {data && !data.hasMore && !busy && !error ? <div className="ranked-list-end">
+        <div><strong>받은 순위는 여기까지예요</strong><p>상장 종목 목록에서 더 찾아볼 수 있어요.</p></div>
+        <a href={directoryHref} onClick={followMarketBrowseLink} ref={directoryLink}>전체 종목 이어 보기 <ArrowUpRight size={16} aria-hidden="true" /></a>
+      </div> : null}
       {data ? (
         <p className="ranked-basis">
           {new Date(data.asOf).toLocaleTimeString("ko-KR", {
             hour: "2-digit",
             minute: "2-digit",
           })}{" "}
-          조회{data.partial ? " · 일부 자료 지연" : ""}
-          {!data.hasMore ? " · 제공 자료 끝" : ""}
+          조회 · {data.items.length.toLocaleString("ko-KR")}개{data.partial ? " · 일부 자료 지연" : ""}
         </p>
       ) : null}
       </>}

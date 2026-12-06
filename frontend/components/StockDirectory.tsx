@@ -26,6 +26,10 @@ const receivedTime = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", tim
 const exchangeName = (market: DirectoryCriteria["market"], exchange: string) =>
   DIRECTORY_EXCHANGES[market].find(([key]) => key === exchange)?.[1] ?? exchange;
 
+class DirectorySnapshotChanged extends Error {
+  constructor() { super("상장 목록이 갱신됐어요. 첫 페이지부터 다시 조회해 주세요."); }
+}
+
 export default function StockDirectory({ embedded = false, comparison = [], onCompare, recentInstruments, extraSettings, renderSearchHeader, beforeResults }: {
   embedded?: boolean;
   comparison?: InstrumentIdentity[];
@@ -40,6 +44,9 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
   const key = directorySearch(criteria);
   const [result, setResult] = useState<{ key: string; data: DirectoryPage } | null>(null);
   const [error, setError] = useState<{ key: string; message: string; expired: boolean } | null>(null);
+  const [continuation, setContinuation] = useState<{ base: DirectoryPage; batches: DirectoryPage["items"][] } | null>(null);
+  const [nextFailure, setNextFailure] = useState<{ base: DirectoryPage; message: string; expired: boolean } | null>(null);
+  const [nextPending, setNextPending] = useState<{ base: DirectoryPage; controller: AbortController } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [pendingKey, setPendingKey] = useState("");
   const panelId = useId();
@@ -48,11 +55,23 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
   const coverageTrigger = useRef<HTMLButtonElement>(null);
   const version = useRef<{ group: string; snapshot: string } | null>(null);
   const statusRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const nextButton = useRef<HTMLButtonElement>(null);
+  const nextRequest = useRef<AbortController | null>(null);
+  const focusAppended = useRef<string | null>(null);
   const focusResultKey = useRef<string | null>(null);
   const composing = useRef(false);
   const page = result?.key === key ? result.data : null;
   const failure = error?.key === key ? error : null;
   const loading = !page && !failure;
+  const appended = page && continuation?.base === page ? continuation.batches : null;
+  const visibleItems = page ? appended ? [...page.items, ...appended.flat()] : page.items : [];
+  const continuationError = page && nextFailure?.base === page ? nextFailure : null;
+  const nextBusy = Boolean(page && nextPending?.base === page);
+  const lastVisiblePage = criteria.page + (appended?.length ?? 0);
+  const nextCount = embedded && page && visibleItems.length
+    ? Math.max(0, Math.min(criteria.limit, page.total - page.offset - visibleItems.length))
+    : 0;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -70,8 +89,21 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
         setError({key, message: cause instanceof Error ? cause.message : "종목 목록을 불러오지 못했어요.", expired: cause instanceof ApiRequestError && cause.status === 409});
         setPendingKey("");
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      nextRequest.current?.abort();
+      nextRequest.current = null;
+    };
   }, [key, attempt]);
+
+  useEffect(() => {
+    const id = focusAppended.current;
+    if (!id || !continuation) return;
+    focusAppended.current = null;
+    const row = listRef.current?.querySelector<HTMLAnchorElement>(`[data-catalog-instrument="${CSS.escape(id)}"]`);
+    row?.focus({preventScroll: true});
+    row?.scrollIntoView({block: "nearest", behavior: "instant"});
+  }, [continuation]);
 
   useEffect(() => {
     if (focusResultKey.current === key && (result?.key === key || error?.key === key)) {
@@ -112,12 +144,57 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
     }
   }
   function retry(focusAfterLoad = false) {
+    nextRequest.current?.abort();
+    nextRequest.current = null;
     version.current = null;
     setError(null); setResult(null); setPendingKey(key);
     if (failure?.expired && criteria.page !== 1) navigate({page: 1}, focusAfterLoad);
     else {
       if (focusAfterLoad) focusResultKey.current = key;
       setAttempt(value => value + 1);
+    }
+  }
+  function collapseAppended() {
+    if (!appended && !nextBusy && !continuationError) return;
+    nextRequest.current?.abort();
+    nextRequest.current = null;
+    setContinuation(null);
+    setNextFailure(null);
+    statusRef.current?.focus({preventScroll: true});
+    statusRef.current?.scrollIntoView({block: "nearest", behavior: "instant"});
+  }
+  async function loadNext() {
+    if (!page || !nextCount || nextRequest.current || failure || pendingKey === key) return;
+    if (continuationError?.expired) {
+      version.current = null;
+      if (criteria.page === 1) retry(true);
+      else navigate({page: 1}, true);
+      return;
+    }
+    const controller = new AbortController();
+    nextRequest.current = controller;
+    setNextPending({base: page, controller});
+    setNextFailure(null);
+    const nextCriteria = {...criteria, page: lastVisiblePage + 1};
+    try {
+      const value = await requestJson<unknown>(directoryRequest(nextCriteria, page.snapshot), {signal: controller.signal, cache: "no-store"}, 20000);
+      if (controller.signal.aborted) return;
+      const next = validateDirectoryPage(value, nextCriteria);
+      const shownIds = new Set(visibleItems.map(item => item.id));
+      if (next.snapshot !== page.snapshot || next.total !== page.total || next.partial !== page.partial ||
+          next.offset !== page.offset + visibleItems.length || !next.items.length || next.items.some(item => shownIds.has(item.id))) {
+        throw new DirectorySnapshotChanged();
+      }
+      if (document.activeElement === nextButton.current) focusAppended.current = next.items[0].id;
+      setContinuation({base: page, batches: [...(appended ?? []), next.items]});
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        const expired = cause instanceof DirectorySnapshotChanged || cause instanceof ApiRequestError && cause.status === 409;
+        setNextFailure({base: page, expired, message: expired ? "상장 목록이 갱신됐어요. 불러온 종목은 그대로 두었어요." : "다음 종목을 불러오지 못했어요. 불러온 목록은 그대로 두었어요."});
+      }
+    } finally {
+      if (nextRequest.current === controller) nextRequest.current = null;
+      setNextPending(current => current?.controller === controller ? null : current);
     }
   }
   function submitSearch(event: FormEvent<HTMLFormElement>) {
@@ -136,8 +213,8 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
   const scopeName = `${marketName} · ${criteria.exchange === "ALL" ? "전체 거래소" : exchangeName(criteria.market, criteria.exchange)}`;
   const missingExchanges = page?.coverage.filter(({available}) => !available) ?? [];
   const incompleteEmpty = page?.partial && page.total === 0;
-  const positionLabel = page && page.items.length
-    ? `${number(page.offset + 1)}–${number(page.offset + page.items.length)}번째`
+  const positionLabel = page && visibleItems.length
+    ? `${number(page.offset + 1)}–${number(page.offset + visibleItems.length)}번째`
     : "";
   const orderLabel = criteria.q ? "일치도순" : "종목코드순";
   const standaloneSummary = positionLabel ? `${scopeName} · ${positionLabel} · ${orderLabel}` : scopeName;
@@ -237,7 +314,7 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
         </details> : null}
         {page.items.length > 0 ? <>
         <div className={`directory-columns${onCompare ? " has-comparison" : ""}`} aria-hidden="true"><span>종목 / 티커</span><span>거래소</span><span>시세 · 차트</span>{onCompare ? <span>비교</span> : null}</div>
-        <ul className={`directory-list${onCompare ? " has-comparison" : ""}`}>{page.items.map(item => <li key={item.id}><Link className="directory-instrument" data-catalog-instrument={item.id} href={instrumentDetailHref(item, embedded ? criteria : undefined)} prefetch={false} onClick={embedded ? followInstrumentDetailLink : undefined}>
+        <ul ref={listRef} className={`directory-list${onCompare ? " has-comparison" : ""}`}>{visibleItems.map(item => <li key={item.id}><Link className="directory-instrument" data-catalog-instrument={item.id} href={instrumentDetailHref(item, embedded ? criteria : undefined)} prefetch={false} onClick={embedded ? followInstrumentDetailLink : undefined}>
           <StockLogo name={item.name} symbol={item.symbol} logoUrl={item.logoUrl} color="#5262db" />
           <span className="directory-identity"><strong>{item.name}</strong><span><b>{item.symbol}</b>{item.englishName && item.englishName !== item.name ? <small>{item.englishName}</small> : null}{embedded ? <span className="directory-compact-meta"><span>{item.listingMarket || item.exchange}</span><span>{item.currency}</span></span> : null}</span></span>
           <span className="directory-exchange">{item.listingMarket || item.exchange}<small>{item.currency}</small></span>
@@ -249,10 +326,18 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
           {incompleteEmpty ? <button type="button" onClick={() => retry(true)}>같은 조건 다시 조회</button>
             : page.total > 0 || criteria.q || criteria.exchange !== "ALL" ? <button type="button" onClick={() => navigate({page: 1, ...(page.total === 0 ? {q: "", exchange: "ALL"} : {})})}>목록 다시 보기</button> : null}
         </div>}
+        {embedded && nextCount > 0 ? <div className="directory-continuation">
+          {continuationError ? <p role="alert">{continuationError.message}</p> : null}
+          <button className="directory-more" type="button" ref={nextButton} aria-disabled={nextBusy} onClick={() => void loadNext()}>
+            <ChevronDown size={16} aria-hidden="true" />
+            {nextBusy ? "다음 종목 확인 중…" : continuationError?.expired ? "첫 페이지 다시 조회" : continuationError ? "다음 종목 다시 조회" : `${number(nextCount)}개 더 보기`}
+          </button>
+        </div> : null}
+        {embedded && !nextCount && appended ? <p className="directory-continuation-end" role="status">받은 목록을 끝까지 봤어요.</p> : null}
         {page.total > 0 ? (
         <nav className="directory-pagination" aria-label="종목 목록 페이지">
-          <div className="directory-page-actions"><button type="button" disabled={criteria.page <= 1} onClick={() => navigate({page: 1})}>처음</button><button type="button" aria-label="이전 종목 페이지" disabled={criteria.page <= 1} onClick={() => navigate({page: criteria.page - 1})}><ChevronLeft size={18}/></button><span><b>{number(criteria.page)}</b> / {number(pages)}</span><button type="button" aria-label="다음 종목 페이지" disabled={criteria.page >= pages} onClick={() => navigate({page: criteria.page + 1})}><ChevronRight size={18}/></button><button type="button" aria-label="마지막 종목 페이지" disabled={criteria.page >= pages} onClick={() => navigate({page: pages})}><ChevronsRight size={18}/></button></div>
-          <form key={`${criteria.page}:${pages}`} onSubmit={event => {event.preventDefault(); const value = Number(new FormData(event.currentTarget).get("page")); if (Number.isInteger(value) && value >= 1 && value <= pages) navigate({page: value});}}><label htmlFor="directory-page">페이지 이동</label><input id="directory-page" name="page" type="number" inputMode="numeric" min={1} max={pages} defaultValue={Math.min(criteria.page,pages)} required/><button type="submit">이동</button></form>
+          <div className="directory-page-actions"><button type="button" disabled={criteria.page <= 1 && !appended} onClick={() => criteria.page === 1 ? collapseAppended() : navigate({page: 1})}>처음</button><button type="button" aria-label="이전 종목 페이지" disabled={criteria.page <= 1} onClick={() => navigate({page: criteria.page - 1})}><ChevronLeft size={18}/></button><span><b>{appended ? `${number(criteria.page)}–${number(lastVisiblePage)}` : number(criteria.page)}</b> / {number(pages)}</span><button type="button" aria-label="다음 종목 페이지" disabled={lastVisiblePage >= pages} onClick={() => navigate({page: lastVisiblePage + 1})}><ChevronRight size={18}/></button><button type="button" aria-label="마지막 종목 페이지" disabled={criteria.page >= pages} onClick={() => navigate({page: pages})}><ChevronsRight size={18}/></button></div>
+          <form key={`${criteria.page}:${pages}`} onSubmit={event => {event.preventDefault(); const value = Number(new FormData(event.currentTarget).get("page")); if (!Number.isInteger(value) || value < 1 || value > pages) return; if (value === criteria.page) collapseAppended(); else navigate({page: value});}}><label htmlFor="directory-page">페이지 이동</label><input id="directory-page" name="page" type="number" inputMode="numeric" min={1} max={pages} defaultValue={Math.min(criteria.page,pages)} required/><button type="submit">이동</button></form>
         </nav>) : null}
       </> : null}
     </section>

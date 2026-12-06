@@ -31,6 +31,8 @@ function harness() {
   };
   const context = vm.createContext({ AbortController, URLSearchParams, Intl, Event,
     location, window, history,
+    document: {activeElement: {}, getElementById: () => null},
+    requestAnimationFrame: fn => fn(),
     setTimeout(fn, ms) { const id = ++timerId; timers.set(id, { fn, ms }); return id; }, clearTimeout(id) { timers.delete(id); },
     fetch(url, init) { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); requests.push({ url, init, resolve, reject }); init.signal.addEventListener("abort", () => reject(new Error("abort")), { once: true }); return promise; },
   });
@@ -138,6 +140,7 @@ test("actual ranking selection survives more pages and market changes without ne
   h.click("20개 더 보기 · 2개 조회"); await h.flush();
   assert.equal(new URL(h.requests[1].url, "https://example.test").searchParams.get("snapshot"), stamp);
   h.respond(1, page([kr("035420", "NAVER")])); await h.flush();
+  assert(h.nodes().some(node => node.type === "a" && text(node).includes("전체 종목 이어 보기")));
   h.click("미국"); await h.flush(); h.respond(2, page([us(), us("NVDA", "엔비디아")])); await h.flush();
   assert(h.text().includes("SK하이닉스")); h.click("애플 비교 추가"); await h.flush();
   h.click("엔비디아 비교 추가"); await h.flush(); assert(h.text().includes("최대 3개"));
@@ -156,8 +159,9 @@ test("timeout, malformed response, first-page retry and stale pagination recover
   h.respond(1, null); await h.flush(); assert(h.text().includes("확인 가능한 목록"));
   h.click("다시 조회"); await h.flush(); h.respond(2, page([kr()], { hasMore: true, nextOffset: 20 })); await h.flush();
   h.click("20개 더 보기 · 1개 조회"); await h.flush(); h.respond(3, page([kr("000660")], { asOf: "2026-10-25T02:00:00Z" })); await h.flush();
-  assert(h.text().includes("순위가 바뀌었어요")); assert(h.findButton("삼성전자 상세 보기"));
-  h.click("다시 조회"); await h.flush(); assert.equal(new URL(h.requests[4].url, "https://example.test").searchParams.get("offset"), "0");
+  assert(h.text().includes("순위가 갱신됐어요")); assert(h.findButton("삼성전자 상세 보기"));
+  assert(!h.findButton("20개 더 보기 · 1개 조회"));
+  h.click("첫 순위 다시 조회"); await h.flush(); assert.equal(new URL(h.requests[4].url, "https://example.test").searchParams.get("offset"), "0");
   h.respond(4, page([kr()], { hasMore: true, nextOffset: 20 })); await h.flush();
   h.click("순위 새로고침"); await h.flush(); h.respond(5, { detail: "temporarily unavailable" }, 503); await h.flush();
   h.click("다시 조회"); await h.flush(); assert.equal(new URL(h.requests[6].url, "https://example.test").searchParams.get("offset"), "0");

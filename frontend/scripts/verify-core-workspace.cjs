@@ -81,11 +81,11 @@ function desktop(className = 'workspace-secondary') {
   return compile(`export const render = (workspaceView, environmentOpen, authenticated, accountState='ready') => {
     const portfolio={authenticated}; return ${box.getText(parsed)}; };`, {}, vars).render;
 }
-test('optional financial tools only mount on an explicitly opened visible market/watch panel', () => {
+test('optional market tools only mount on an explicitly opened market panel', () => {
   const render = desktop();
   for (const view of ['MARKET','WATCH','DETAIL','ASSETS','RECORDS']) {
     for (const open of [false, true]) {
-      const visible = open && ['MARKET','WATCH'].includes(view);
+      const visible = open && view === 'MARKET';
       const tree = render(view, open, false);
       for (const type of ['KospiBenchmarkCard','SimulationControlCenter']) assert.equal(has(tree, n => n.type === type), visible, `${type}: ${view}, ${open}`);
     }
