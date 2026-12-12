@@ -142,7 +142,9 @@ export default function MarketIndexChart({
     return { width, height, line, area, min: rawMin, max: rawMax };
   }, [data?.points]);
 
-  const positive = (data?.changePercent ?? 0) >= 0;
+  const rate = data?.changePercent ?? 0;
+  const movement = rate > 0 ? "up" : rate < 0 ? "down" : "flat";
+  const rateLabel = `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`;
   const updated = data?.asOf
     ? new Intl.DateTimeFormat("ko-KR", {
         timeZone: "Asia/Seoul",
@@ -163,10 +165,9 @@ export default function MarketIndexChart({
             <strong>{data?.value ? number.format(data.value) : "—"}</strong>
           </div>
           {data?.value ? (
-            <span className={positive ? "up" : "down"}>
-              {positive ? "+" : ""}
-              {number.format(data.change)} · {positive ? "+" : ""}
-              {data.changePercent.toFixed(2)}%
+            <span className={movement}>
+              {data.change > 0 ? "+" : ""}
+              {number.format(data.change)} · {rateLabel}
             </span>
           ) : null}
         </div>
@@ -187,9 +188,7 @@ export default function MarketIndexChart({
         </div>
         <div className="index-handset-quote">
           <strong>{data?.value ? number.format(data.value) : "—"}</strong>
-          {data?.value ? <small className={data.changePercent > 0 ? "up" : data.changePercent < 0 ? "down" : undefined}>
-            {data.changePercent > 0 ? "+" : ""}{data.changePercent.toFixed(2)}%
-          </small> : null}
+          {data?.value ? <small className={movement}>{rateLabel}</small> : null}
         </div>
       </div> : null}
       <div className="market-index-visual">
@@ -201,6 +200,7 @@ export default function MarketIndexChart({
         ) : chart && data?.points.length ? (
           <>
             <svg
+              className={`index-trend-${movement}`}
               viewBox={`0 0 ${chart.width} ${chart.height}`}
               preserveAspectRatio="none"
               role="img"
@@ -210,12 +210,12 @@ export default function MarketIndexChart({
                 <linearGradient id="kospi-area" x1="0" y1="0" x2="0" y2="1">
                   <stop
                     offset="0%"
-                    stopColor={positive ? "#f04452" : "#3182f6"}
+                    stopColor="currentColor"
                     stopOpacity=".22"
                   />
                   <stop
                     offset="100%"
-                    stopColor={positive ? "#f04452" : "#3182f6"}
+                    stopColor="currentColor"
                     stopOpacity="0"
                   />
                 </linearGradient>
@@ -231,12 +231,7 @@ export default function MarketIndexChart({
                 />
               ))}
               <path d={chart.area} fill="url(#kospi-area)" />
-              <path
-                d={chart.line}
-                className={
-                  positive ? "index-line positive" : "index-line negative"
-                }
-              />
+              <path d={chart.line} className="index-line" />
             </svg>
             <div className="index-axis">
               <span>{shortDate(data.points[0].date)}</span>

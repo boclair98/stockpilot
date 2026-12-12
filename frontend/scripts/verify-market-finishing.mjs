@@ -107,6 +107,60 @@ async function check(width, height, theme) {
       assert(separation, "Index quote and timestamp must not overlap");
     }
     await topScreenshot("market");
+    if (width >= 360) {
+      const aligned = await p.locator(".market-toolbar-grid").evaluate(toolbar => {
+        const box = selector => toolbar.querySelector(selector).getBoundingClientRect();
+        const market = box(".ranked-market-switch"), input = box(".search-input");
+        return box(".market-scope-caption").bottom <= market.top
+          && market.right <= input.left && Math.abs(market.top - input.top) <= 3;
+      });
+      assert(aligned, width + "px: market selector and search must align below their labels");
+    }
+    assert(await rank.first().locator(".rank-identity b").evaluate(el =>
+      el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1
+    ), width + "px: long instrument name must remain fully readable");
+    if (width >= 768) {
+      const aligned = await p.locator(".broker-rankings").evaluate(panel => {
+        const box = selector => panel.querySelector(selector).getBoundingClientRect();
+        const price = box(".rank-price b"), change = box(".rank-price small");
+        return price.right < change.left
+          && Math.abs(box(".rank-price-heading span:first-child").right - price.right) < 2
+          && Math.abs(box(".rank-price-heading span:last-child").right - change.right) < 2
+          && Math.abs(box(".stock-metric-heading").right - box(".stock-row-metric").right) < 2;
+      });
+      assert(aligned, width + "px: price, change and market cap must align with their own headers");
+    }
+    if (width >= 1024) {
+      const chart = await p.locator(".market-index-lead .market-index-visual").boundingBox();
+      const value = await p.locator(".market-index-lead .index-title strong").boundingBox();
+      assert(chart && value && chart.width >= 220 && chart.y >= value.y + value.height,
+        "KOSPI chart should use the rail below the quote");
+    }
+    const buyingPower = p.locator("#market-overview .balance-mobile-disclosure summary");
+    if (width <= 390) {
+      await buyingPower.waitFor();
+      const link = await p.locator("#market-overview .balance-account-link").boundingBox();
+      const toggle = await buyingPower.boundingBox();
+      assert(link && toggle && link.width >= 44 && link.height >= 44 && toggle.height >= 44
+        && link.y + link.height <= toggle.y, width + "px: asset navigation and buying power must not overlap");
+      await buyingPower.press("Enter");
+      await p.locator("#market-overview .balance-mobile-disclosure[open] b").last().waitFor();
+      const amounts = p.locator("#market-overview .balance-mobile-disclosure[open] > div > span");
+      assert.equal(await amounts.count(), 2);
+      assert(await amounts.evaluateAll(rows => rows.every(row => {
+        // Both grid cells touch. Compare their rendered text, not the enclosing cells.
+        const figures = document.createRange();
+        figures.selectNodeContents(row.querySelector("b"));
+        const amount = figures.getBoundingClientRect();
+        const label = document.createRange();
+        label.selectNodeContents(row.firstChild);
+        const bounds = label.getBoundingClientRect();
+        return bounds.right + 8 <= amount.left && bounds.bottom > amount.top && bounds.top < amount.bottom
+          && Math.abs(row.getBoundingClientRect().right - amount.right) < 2;
+      })), width + "px: currency and available balance should share a row with right-aligned figures");
+      await buyingPower.press("Space");
+      await p.locator("#market-overview .balance-mobile-disclosure[open]").waitFor({state:"detached"});
+    }
     const summary = p.locator(".workspace-environment > summary");
     const practice = p.getByRole("link", {name:"로그인 없이 연습하기"});
     await practice.waitFor();

@@ -40,8 +40,8 @@ const longStockName = "격리 검증: 아주 긴 미국 기술주 상장지수�
 const indexFixture = (refreshed) => ({
   name: "KOSPI",
   value: refreshed ? 6088.42 : 5555.55,
-  change: 10,
-  changePercent: 0.2,
+  change: refreshed ? 10 : 0,
+  changePercent: refreshed ? 0.2 : 0,
   asOf: refreshed ? "2026-10-23T01:00:00Z" : "2026-10-22T01:00:00Z",
   source: "격리된 로컬 검증 자료",
   points: [{ date: "2026-10-22", close: 5555.55 }],
@@ -264,10 +264,16 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
     }
     if (verifyIndex) {
       await indexValue.filter({hasText:"5,555.55"}).waitFor();
+      assert.equal(await index.locator(".index-title > span").innerText(), "0.00 · 0.00%");
+      const line = index.locator(".index-line");
+      const flatStroke = await line.evaluate(el => getComputedStyle(el).stroke);
+      assert.notEqual(flatStroke, "none");
       const reload = index.getByRole("button", { name: "KOSPI 지수 다시 조회", exact: true });
       refreshIndex = true;
       await reload.click();
       await indexValue.filter({hasText:"6,088.42"}).waitFor();
+      assert.equal(await index.locator(".index-title > span").innerText(), "+10.00 · +0.20%");
+      assert.notEqual(await line.evaluate(el => getComputedStyle(el).stroke), flatStroke);
     }
 
     if (viewport.width === 390 && theme === "light") {

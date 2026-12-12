@@ -194,6 +194,7 @@ export default function RankedMarketBrowser({
   const renderDiscoveryHeader = (search: ReactNode) => (
       <header className="market-toolbar-grid min-w-0">
         <div className="market-rankings-topline min-w-0">
+          <span className="market-scope-caption" aria-hidden="true">시장 선택</span>
           <div className="ranked-market-switch" role="group" aria-label="시장 선택">
             {(["KR", "US"] as const).map((v) => (
               <button
@@ -307,7 +308,7 @@ export default function RankedMarketBrowser({
         className={`stock-list-heading${metric === "CAP" || metric === "VOLUME" ? " with-metric" : ""}`}
       >
         <span>종목</span>
-        <span>현재가 · 전일 대비</span>
+        <span className="rank-price-heading"><span>현재가</span> <span>전일 대비</span></span>
         {metric === "CAP" || metric === "VOLUME" ? (
           <span className="stock-metric-heading">
             {metric === "CAP" ? "시가총액" : "거래량"}

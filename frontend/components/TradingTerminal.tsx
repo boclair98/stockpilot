@@ -474,6 +474,7 @@ export default function TradingTerminal() {
   const importFavoritesLock = useRef(false);
   const favoriteStocks=useMemo(()=>cloudFavorites.authenticated===true?cloudFavorites.items.filter(row=>!row.deleted&&isInstrument(row.data)).map(row=>({...row.data,englishName:row.data.englishName||""})):cloudFavorites.authenticated===false?browserFavorites:[],[cloudFavorites.items,cloudFavorites.authenticated,browserFavorites]);
   const [confirmingOrder, setConfirmingOrder] = useState(false);
+  const [reviewedTerms, setReviewedTerms] = useState<string | null>(null);
   const [orderSafetyChecks, setOrderSafetyChecks] = useState<OrderSafetyChecks>(
     {
       simulation: false,
@@ -749,13 +750,6 @@ export default function TradingTerminal() {
     };
   }, [refreshPortfolio]);
 
-  useEffect(() => {
-    const update = () => setClock(new Date());
-    update();
-    const timer = window.setInterval(update, 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
   const closeGuide = useCallback(() => {
     setGuideOpen(false);
   }, []);
@@ -935,6 +929,12 @@ export default function TradingTerminal() {
     return latest;
   }, [bootstrapQuoteTimes, clockMs, quotes]);
   const quoteObservedAt = quote?.asOf;
+  useEffect(() => {
+    const update = () => setClock(new Date());
+    update();
+    const timer = window.setInterval(update, 30_000);
+    return () => window.clearInterval(timer);
+  }, [quoteObservedAt]);
   const detailQuoteAsOf = clockMs === undefined ? null : observedQuoteTime(quoteObservedAt, clockMs);
   const quoteFreshness = (() => {
     if (!clockMs || !detailQuoteAsOf)
@@ -988,22 +988,31 @@ export default function TradingTerminal() {
     ["LIMIT", "STOP_LIMIT"].includes(kind) && Number(limitPrice) > 0
       ? Number(limitPrice)
       : quote?.price || 0;
+  const balanceExpired = accountUpdatedAt !== null && expiredAccountAt === accountUpdatedAt;
   const buyCapacityKnown =
     portfolio.authenticated && accountState === "ready" && accountUpdatedAt !== null &&
-    Boolean(quote) && estimatedPrice > 0;
+    !balanceExpired && Boolean(quote) && estimatedPrice > 0;
   const maxBuyQuantity =
     estimatedPrice > 0
-      ? Math.max(
-          0,
-          Math.floor(
-            ((portfolio.cash[quote?.currency ?? "KRW"] || 0) * 0.998) /
-              estimatedPrice,
-          ),
-        )
+      ? Math.min(MAX_ORDER_SHARES, Math.max(0, Math.floor(
+          ((portfolio.cash[quote?.currency ?? "KRW"] || 0) * 0.998) / estimatedPrice,
+        )))
       : 0;
+  // A quote tick alone is not a new decision. Compare the price used by this
+  // order type, not the timestamp or an unrelated market price for a limit.
+  const currentTerms = JSON.stringify([
+    me?.coders_id, quote?.id, quote?.currency, side, kind, requestedQuantity, estimatedPrice,
+    accountState === "ready" && !balanceExpired,
+    kind === "STOP" || kind === "STOP_LIMIT" ? Number(triggerPrice) : null,
+    side === "SELL" ? sellCapacity?.heldQuantity : null,
+    side === "SELL" ? sellCapacity?.availableQuantity : null,
+  ]);
+  const reviewChanged = confirmingOrder && !busy && reviewedTerms !== currentTerms;
+  // Keep the review invalid even if a later tick returns to the old price.
+  if (reviewChanged && reviewedTerms !== null) setReviewedTerms(null);
   const orderSafetyCount =
     Object.values(orderSafetyChecks).filter(Boolean).length;
-  const orderSafetyReady = orderSafetyCount === 4;
+  const orderSafetyReady = !reviewChanged && orderSafetyCount === 4;
   const orderSafetyItems: Array<{
     key: keyof OrderSafetyChecks;
     label: string;
@@ -1033,7 +1042,7 @@ export default function TradingTerminal() {
           : "매수 주문이라 보유 수량 확인이 필요 없어요.",
       detail:
         side === "SELL"
-          ? sellCapacity ? `매도 가능 ${formatShares(sellCapacity.availableQuantity)}` : UNKNOWN_SELL_CAPACITY
+          ? sellCapacity ? `보유 ${formatShares(sellCapacity.heldQuantity)} · 매도 가능 ${formatShares(sellCapacity.availableQuantity)}` : UNKNOWN_SELL_CAPACITY
           : "매수 주문 자동 확인",
       disabled: side !== "SELL",
     },
@@ -1483,6 +1492,7 @@ export default function TradingTerminal() {
       amount: false,
       inventory: side === "SELL" ? false : true,
     });
+    setReviewedTerms(currentTerms);
     setConfirmingOrder(true);
   }
 
@@ -2532,9 +2542,13 @@ export default function TradingTerminal() {
               </p>
             </div>
             <span className="current">
-              <small>{quote ? quoteFreshness.label : "시세 미확인"}</small>
+              <small>참고 가격</small>
               <b>{quote ? money(quote.price, quote.currency) : "—"}</b>
             </span>
+            <div className="ticket-quote-time" data-freshness={quoteFreshness.state}>
+              <span>{quote ? quoteFreshness.label : "시세 미확인"}</span>
+              {detailQuoteAsOf && <time dateTime={detailQuoteAsOf}>{marketTimeFormat.format(new Date(detailQuoteAsOf))} 한국시간</time>}
+            </div>
           </div>
           <div className="side-tabs" role="group" aria-label="매매 방향">
             <button
@@ -2557,6 +2571,13 @@ export default function TradingTerminal() {
           <form onSubmit={submit}>
             {side === "BUY" && buyCapacityKnown && quote ? (
               <p className="ticket-buying-power"><span>주문 가능 금액</span><b className="private-value">{money(portfolio.cash[quote.currency], quote.currency)}</b></p>
+            ) : side === "BUY" && portfolio.authenticated && accountState === "ready" && balanceExpired ? (
+              <div className="ticket-refresh-cash">
+                <span>잔고를 다시 확인해 주세요.</span>
+                <button type="button" disabled={accountRefreshing} onClick={() => void refreshPortfolio()}>
+                  {accountRefreshing ? "조회 중" : "잔고 다시 확인"}
+                </button>
+              </div>
             ) : null}
             {side === "SELL" && portfolio.authenticated && (
               <div
@@ -3010,7 +3031,7 @@ export default function TradingTerminal() {
               <span>실제 돈이 아닌 연습용 자금으로 주문해요.</span>
               <span>{quoteFreshness.label}{detailQuoteAsOf ? <> · <time dateTime={detailQuoteAsOf}>{marketTimeFormat.format(new Date(detailQuoteAsOf))}</time> 한국시간</> : null}</span>
             </div>
-            <div className="confirm-checklist" aria-label="거래 전 안전 확인">
+            {!reviewChanged && <div className="confirm-checklist" aria-label="거래 전 안전 확인">
               <div className="confirm-checklist-head">
                 <span>
                   <ShieldCheck size={15} /> 거래 전 안전 확인
@@ -3044,15 +3065,22 @@ export default function TradingTerminal() {
                   </label>
                 ))}
               </div>
+            </div>}
             </div>
-            </div>
+            {reviewChanged && (
+              <div role="alert" className="review-change-notice">
+                {balanceExpired || accountState !== "ready"
+                  ? "주문창에서 잔고와 가능 수량을 다시 확인해 주세요."
+                  : "가격이나 주문 조건이 바뀌었어요. 입력한 내용은 그대로예요."}
+              </div>
+            )}
             <div className="confirm-actions">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirmingOrder(false)}
               >
-                다시 확인
+                {reviewChanged ? "주문창으로" : "다시 확인"}
               </button>
               <button
                 type="button"

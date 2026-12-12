@@ -254,6 +254,15 @@ async function verify(viewport, originalVariant = "confirmed", theme = "dark") {
     assert.equal(await quantity.inputValue(), "2", "Keyboard fill should use exactly the server's available quantity");
     await assertNoOverflow(page, `${viewport.width}px confirmed`);
     const contrast = await assertAvailabilityContrast(status, theme);
+    if (originalVariant === "confirmed" && [390, 1440].includes(viewport.width)) {
+      await ticket.getByRole("button", { name: "모의 매도 주문 확인", exact: true }).press("Enter");
+      const review = page.getByRole("dialog", { name: "주문 내용을 확인해 주세요" });
+      await review.getByText("보유 10주 · 매도 가능 2주", { exact: true }).waitFor();
+      assert(await review.getByRole("button", {name:"가상매도 확정"}).isDisabled());
+      await page.keyboard.press("Escape");
+      await review.waitFor({state:"hidden"});
+      assert.equal(await quantity.inputValue(), "2");
+    }
     await status.scrollIntoViewIfNeeded();
     if (testBadCancel) {
       await ticket.locator(".orders").getByRole("button", {name:/^주문\s*취소$/}).click();

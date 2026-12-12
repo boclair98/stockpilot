@@ -235,6 +235,42 @@
   font-size: .75rem;
 }
 
+.product-edition.stitch-workspace.view-detail :is(.ticket-quote-time, .ticket-refresh-cash) {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--ws-muted);
+  font-size: .8125rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.product-edition.stitch-workspace.view-detail .ticket-quote-time[data-freshness="stale"] span {
+  color: var(--ws-ink);
+  font-weight: 650;
+}
+
+.product-edition.stitch-workspace.view-detail .ticket-refresh-cash button {
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  color: var(--ws-brand);
+  background: var(--ws-tint);
+}
+
+.product-edition.stitch-workspace .order-confirm .review-change-notice {
+  flex: none;
+  padding: 10px 16px;
+  font-size: .875rem;
+  line-height: 1.45;
+  color: var(--ws-ink);
+  background: var(--ws-tint);
+  word-break: keep-all;
+}
+
 .product-edition.stitch-workspace.view-detail :is(.order-card .estimate, .order-stock .current, .ticket-buying-power) {
   font-variant-numeric: tabular-nums;
 }

@@ -29,7 +29,8 @@ async function verify(lostResponse, width, height, theme) {
       localStorage.setItem("stockpilot:display:v1", JSON.stringify({ dark, compact:false, privateMode:false }));
       localStorage.setItem("stockpilot_onboarding_v2", "done");
     },theme==="dark");
-    await context.routeWebSocket("**/*", socket => socket.close());
+    let feed;
+    await context.routeWebSocket("**/*", socket => { feed = socket; });
     await context.route("**/*", route => {
       const req = route.request();
       const url = new URL(req.url());
@@ -54,14 +55,46 @@ async function verify(lostResponse, width, height, theme) {
     await page.locator(".broker-rankings").getByRole("button", { name: "삼성전자 상세 보기" }).first().click();
     await page.locator(".view-detail .instrument-quote strong").filter({ hasText: "72,000" }).waitFor();
     if (width < 1024) await page.locator(".mobile-ticket-trigger").click();
+    const ticket = page.locator("#order-ticket");
+    const quoteTime = ticket.locator(".ticket-quote-time time");
+    await quoteTime.waitFor();
+    assert.equal(await quoteTime.getAttribute("datetime"),
+      await page.locator(".instrument-meta time").getAttribute("datetime"));
+    const bootstrap = await page.evaluate(() => fetch("/api/trading/bootstrap").then(res => res.json()));
+    const original = bootstrap.quotes.find(item => item.symbol === "005930");
+    const tick = async price => {
+      const at = new Date().toISOString();
+      feed.send(JSON.stringify({type:"quotes", status:bootstrap.status, data:[{...original, price, asOf:at}]}));
+      await ticket.locator(`time[datetime="${at}"]`).waitFor({state:"attached"});
+    };
+    const review = page.getByRole("button", { name: "모의 매수 주문 확인", exact: true });
+    const confirm = page.getByRole("dialog", { name: "주문 내용을 확인해 주세요" });
+    const send = confirm.getByRole("button", { name: "가상매수 확정", exact: true });
+    if (width === 390 || width === 1440) {
+      const quantity = ticket.getByLabel("주문 수량", {exact:true});
+      await quantity.fill("2");
+      await review.click();
+      await confirm.waitFor();
+      for (const box of await confirm.getByRole("checkbox").all()) await box.check();
+      assert(await send.isEnabled());
+      await tick(72000);
+      assert(await send.isEnabled(), "Timestamp alone should not reset the review");
+      await tick(75000);
+      await confirm.getByRole("alert").waitFor();
+      assert.match(await confirm.locator(".confirm-total").innerText(), /150,000/);
+      assert(await send.isDisabled(), "A changed estimate cannot use the previous confirmations");
+      if (output) await page.screenshot({path:join(output,`price-change-${width}.png`), animations:"disabled"});
+      await tick(72000);
+      assert(await send.isDisabled(), "Returning to the old quote must not re-enable submission");
+      await confirm.getByRole("button", { name:"주문창으로" }).click();
+      assert.equal(await quantity.inputValue(), "2");
+      assert.equal(receipts.length, 0);
+    }
     await page.getByLabel("가상주문 방식").selectOption("STOP_LIMIT");
     await page.getByRole("spinbutton", { name: /감시 가격/ }).fill("71000");
     await page.getByRole("spinbutton", { name: /희망 가격/ }).fill("71000");
-    const review = page.getByRole("button", { name: "모의 매수 주문 확인", exact: true });
     await review.click();
-    const confirm = page.getByRole("dialog", { name: "주문 내용을 확인해 주세요" });
     await confirm.waitFor();
-    const send = confirm.getByRole("button", { name: "가상매수 확정", exact: true });
     assert(await send.isDisabled(), "The confirmation action remains inactive before the required checks");
     const buttonBox = await send.boundingBox();
     assert(buttonBox && buttonBox.y >= 0 && buttonBox.y + buttonBox.height <= height && buttonBox.height >= 44,
@@ -80,6 +113,8 @@ async function verify(lostResponse, width, height, theme) {
     const boxes = await confirm.getByRole("checkbox").all();
     assert.equal(boxes.length, 4);
     for (const box of boxes) await box.check();
+    await tick(74000);
+    assert(await send.isEnabled(), "A fixed limit is independent of the current reference quote");
     assert.equal(receipts.length, 0, "Safety checks alone never submit");
     await send.click();
     const result = page.getByRole("region", { name: "최근 주문 처리 결과" });
