@@ -998,17 +998,8 @@
     min-width: 0;
   }
 
-  .product-edition.stitch-workspace.view-records
-    .history-filters:not(:has(.history-advanced[open])) .history-advanced {
-    grid-column: 1;
-  }
-
-  .product-edition.stitch-workspace.view-records
-    .history-filters:not(:has(.history-advanced[open])) .history-filter-actions {
-    grid-column: 2;
-  }
-
   .product-edition.stitch-workspace.view-records .history-filter-actions button {
+    flex: 1 0 auto;
     padding-inline: 6px;
   }
 
@@ -1025,5 +1016,17 @@
     align-items: end;
     justify-items: end;
     text-align: right;
+  }
+}
+
+@media (min-width: 440px) and (max-width: 767px) {
+  .product-edition.stitch-workspace.view-records
+    .history-filters:not(:has(.history-advanced[open])) .history-advanced {
+    grid-column: 1;
+  }
+
+  .product-edition.stitch-workspace.view-records
+    .history-filters:not(:has(.history-advanced[open])) .history-filter-actions {
+    grid-column: 2;
   }
 }
