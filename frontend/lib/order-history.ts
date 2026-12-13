@@ -1,3 +1,5 @@
+// Price (4 decimals) × quantity (6). Keep the API's exact strings until display.
+type ExecutionAmounts = { gross: string; costs: string; net: string; realized: string | null };
 export type HistoryOrder = {
   id: string; symbol: string; name: string | null; exchange: string;
   market: "KR" | "US" | null; currency: "KRW" | "USD" | null;
@@ -6,10 +8,11 @@ export type HistoryOrder = {
   fee: number | null; tax: number | null; realizedPnl: number | null; createdAt: string;
   executionAt?: string | null;
   executionTimeEstimated?: boolean;
+  executionAmounts?: ExecutionAmounts | null;
 };
 export type HistoryPage = { items: HistoryOrder[]; hasMore: boolean; nextCursor: string | null; asOf: string };
 export const orderStatusLabels: Record<string, string> = {
-  FILLED: "체결", OPEN: "조건 대기", TRIGGERED: "조건 충족",
+  FILLED: "체결", OPEN: "조건 대기", TRIGGERED: "조건 충족 · 미체결",
   CANCELED: "취소", CANCELLED: "취소", REJECTED: "거절",
 };
 export const sideLabel = (side: string) => side === "BUY" ? "매수" : side === "SELL" ? "매도" : "방향 확인 중";
@@ -20,24 +23,69 @@ export const orderMoney = (value: number | null, currency: HistoryOrder["currenc
 export function seoulDate(value: string) {
   return new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value));
 }
+const decimal = (value: unknown): value is string =>
+  typeof value === "string" && /^-?\d{1,32}(?:\.\d{1,10})?$/.test(value);
+
+function validAmounts(amounts: ExecutionAmounts | null | undefined) {
+  return amounts == null || (decimal(amounts.gross) && !amounts.gross.startsWith("-")
+    && decimal(amounts.costs) && !amounts.costs.startsWith("-") && decimal(amounts.net)
+    && (amounts.realized === null || decimal(amounts.realized)));
+}
+
+const scale = 10_000_000_000n;
+export function units(value: string) {
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole + fraction.padEnd(10, "0"));
+}
+
+export function exactMoney(amount: bigint | null, currency: HistoryOrder["currency"], signed = false) {
+  if (amount === null || !currency) return "—";
+  const magnitude = amount < 0n ? -amount : amount;
+  const whole = (magnitude / scale).toLocaleString("ko-KR");
+  const fraction = (magnitude % scale).toString().padStart(10,"0").replace(/0+$/, "")
+    .padEnd(currency === "USD" ? 2 : 0, "0");
+  const sign = amount < 0n ? "−" : signed && amount > 0n ? "+" : "";
+  return sign + (currency === "USD" ? "US$" : "₩") + whole + (fraction ? "." + fraction : "");
+}
+
+export function summarizeFills(rows: HistoryOrder[], currency: "KRW" | "USD") {
+  const fills = rows.filter(row => row.status === "FILLED" && row.currency === currency);
+  if (!fills.length) return null;
+  let buy = 0n, sell = 0n, costs = 0n;
+  let realized: bigint | null = 0n;
+  let sales = 0;
+  for (const row of fills) {
+    const amounts = row.executionAmounts;
+    // An older API or incomplete record must never look like a zero-cost fill.
+    if (!amounts || row.fillPrice === null || !["SELL","BUY"].includes(row.side)) return null;
+    costs += units(amounts.costs);
+    if (row.side === "SELL") {
+      sales++;
+      sell += units(amounts.gross);
+      realized = realized === null || amounts.realized === null ? null : realized + units(amounts.realized);
+    } else buy += units(amounts.gross);
+  }
+  return {currency, count:fills.length, buy, sell, costs, realized:sales ? realized : null};
+}
 export function validHistoryPage(value: unknown): value is HistoryPage {
   if (!value || typeof value !== "object") return false;
   const page = value as HistoryPage;
   return Array.isArray(page.items) && page.items.length <= 50 && typeof page.hasMore === "boolean"
     && (page.hasMore ? page.items.length > 0 && typeof page.nextCursor === "string" && page.nextCursor.length > 0 : page.nextCursor === null)
     && typeof page.asOf === "string" && Number.isFinite(Date.parse(page.asOf))
-    && page.items.every(row => row && typeof row === "object"
+    && page.items.every(row => row && typeof row === "object" && validAmounts(row.executionAmounts)
       && [row.id,row.symbol,row.exchange,row.side,row.orderType,row.status].every(v=>typeof v==="string"&&v.length>0)
       && (row.name === null || typeof row.name === "string")
       && [null,"KR","US"].includes(row.market) && [null,"KRW","USD"].includes(row.currency)
       && (row.market === "KR" ? row.currency === "KRW" : row.market === "US" ? row.currency === "USD" : row.currency === null)
-      && Number.isFinite(row.quantity) && row.quantity > 0
+      && Number.isFinite(row.quantity) && (row.quantity > 0 || row.quantity === 0 && row.status === "REJECTED")
       && [row.fillPrice,row.grossAmount,row.fee,row.tax,row.realizedPnl].every(v=>v===null||typeof v==="number"&&Number.isFinite(v))
       && (row.fillPrice === null || row.fillPrice > 0)
       && (row.grossAmount === null || row.grossAmount >= 0)
       && typeof row.createdAt==="string" && Number.isFinite(Date.parse(row.createdAt))
       && (row.executionAt === undefined || row.executionAt === null || typeof row.executionAt === "string" && Number.isFinite(Date.parse(row.executionAt)))
-      && (row.executionTimeEstimated === undefined || typeof row.executionTimeEstimated === "boolean"));
+      && (row.executionTimeEstimated === undefined || typeof row.executionTimeEstimated === "boolean"))
+    && new Set(page.items.map(row => row.id)).size === page.items.length;
 }
 export function appendHistory(previous: HistoryOrder[], incoming: HistoryOrder[]) {
   const seen = new Set(previous.map(row=>row.id));

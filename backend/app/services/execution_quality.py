@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation
 
 
 @dataclass(frozen=True)
@@ -20,6 +20,10 @@ def _decimal(value: object, fallback: str = "0") -> Decimal:
         return Decimal(str(value))
     except (InvalidOperation, ValueError, TypeError):
         return Decimal(fallback)
+
+
+def fill_tick(currency: str) -> Decimal:
+    return Decimal("1") if currency == "KRW" else Decimal("0.01")
 
 
 def simulated_fill(
@@ -60,10 +64,15 @@ def simulated_fill(
     price = reference_price * (
         Decimal("1") + direction * slippage_bps / Decimal("10000")
     )
-    if limit_price is not None:
-        price = min(price, limit_price) if side == "BUY" else max(price, limit_price)
-    tick = Decimal("1") if currency == "KRW" else Decimal("0.01")
+    tick = fill_tick(currency)
     price = price.quantize(tick, rounding=ROUND_HALF_UP)
+    if limit_price is not None:
+        # Existing open orders can have fractional ticks. A nearest-tick
+        # rounding of the limit itself could trade outside the user's bound.
+        if side == "BUY":
+            price = min(price, limit_price.quantize(tick, rounding=ROUND_FLOOR))
+        else:
+            price = max(price, limit_price.quantize(tick, rounding=ROUND_CEILING))
     return SimulatedFill(
         price=price,
         reference_price=reference_price,

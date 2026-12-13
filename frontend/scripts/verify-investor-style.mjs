@@ -39,7 +39,7 @@ const primary = [
   { id: "detail-us", path: detail("AAPL", "US", "NAS"), root: ".view-detail", title: /애플/, ready: ".instrument-quote strong" },
   { id: "watchlist", path: "/?release_case=normal#favorite-board-title", root: ".view-watch", ready: ".favorite-board", action: /.상세 보기|종목 찾아보기/ },
   { id: "assets", path: "/?release_case=normal#holdings", root: ".view-assets", ready: ".holdings-list li", action: /삼성전자 종목 상세 보기/ },
-  { id: "history", path: "/?release_case=normal#decision-review", root: ".view-records", ready: ".history-list", action: /조회하기/ },
+  { id: "history", path: "/?release_case=normal#decision-review", root: ".view-records", ready: ".history-list", action: /검색·필터/ },
 ];
 const secondary = [
   { id: "directory", path: "/stocks?market=US", root: ".market-directory", ready: ".directory-list li", input: /상장 종목 검색/, action: /다음 종목 페이지/ },

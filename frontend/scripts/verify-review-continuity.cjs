@@ -30,6 +30,7 @@ function harness(target = 'notebook', initial = {}) {
     },
   };
   const react = {
+    useMemo(factory, deps) { const index = active.cursor++; if (!active.slots[index] || !same(active.slots[index].deps, deps)) active.slots[index] = { value: factory(), deps }; return active.slots[index].value; },
     useState(initial) { const instance = active, index = instance.cursor++; if (!instance.slots[index]) instance.slots[index] = { value: typeof initial === 'function' ? initial() : initial }; const slot = instance.slots[index]; return [slot.value, value => { const next = typeof value === 'function' ? value(slot.value) : value; if (!Object.is(next, slot.value)) { slot.value = next; if (instance.mounted) dirty = true; } }]; },
     useRef(initial) { const index = active.cursor++; if (!active.slots[index]) active.slots[index] = { current: initial }; return active.slots[index]; },
     useCallback(callback, deps) { const index = active.cursor++; if (!active.slots[index] || !same(active.slots[index].deps, deps)) active.slots[index] = { value: callback, deps }; return active.slots[index].value; },

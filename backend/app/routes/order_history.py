@@ -104,6 +104,20 @@ def _row(row: TradeOrder) -> dict:
     if item is None and row.exchange == "NXT":
         item = instrument_catalog.get_cached(row.symbol, "KR", "KRX")
     filled = row.status == "FILLED" and row.fill_price is not None
+    gross = Decimal(row.fill_price) * Decimal(row.quantity) if filled else None
+    amounts = None
+    if gross is not None and currency and row.side in ("BUY", "SELL"):
+        # Decimal strings keep sub-cent costs and fractional quantities intact
+        # across pages. This is a trade breakdown, not a cash ledger entry.
+        costs = row.fee + row.tax
+        amounts = {
+            "gross": format(gross, "f"),
+            "costs": format(costs, "f"),
+            "net": format(gross + costs if row.side == "BUY" else gross - costs, "f"),
+            "realized": format(row.realized_pnl, "f")
+            if row.side == "SELL" and row.realized_pnl is not None
+            else None,
+        }
     return {
         "id": str(row.id),
         "symbol": row.symbol,
@@ -121,9 +135,8 @@ def _row(row: TradeOrder) -> dict:
         if row.realized_pnl is not None
         else None,
         # Gross execution amount is not settlement cash flow or portfolio return.
-        "grossAmount": float(Decimal(row.fill_price) * Decimal(row.quantity))
-        if filled
-        else None,
+        "grossAmount": float(gross) if gross is not None else None,
+        "executionAmounts": amounts,
         "status": row.status,
         "createdAt": _aware(row.created_at).isoformat(),
         "executionAt": _aware(row.processed_at or row.created_at).isoformat()
@@ -139,7 +152,7 @@ async def order_history(
     cursor: str | None = Query(None, max_length=512),
     q: str = Query("", max_length=100),
     side: Literal["BUY", "SELL"] | None = None,
-    status: Literal["OPEN", "FILLED", "REJECTED", "CANCELED"] | None = None,
+    status: Literal["OPEN", "TRIGGERED", "FILLED", "REJECTED", "CANCELED"] | None = None,
     market: Literal["KR", "US"] | None = None,
     from_day: str | None = Query(None, alias="from", max_length=10),
     to_day: str | None = Query(None, alias="to", max_length=10),

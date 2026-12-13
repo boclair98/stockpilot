@@ -37,7 +37,7 @@ from app.core.traffic import traffic_store
 from app.models import Position, ProtectionPlan, TradeOrder, TradingAccount
 from app.routes.order_history import router as order_history_router
 from app.services.audit import record_audit
-from app.services.execution_quality import simulated_fill
+from app.services.execution_quality import fill_tick, simulated_fill
 from app.services.instrument_catalog import Instrument, instrument_catalog
 from app.services.kis_market import kis_market
 from app.services.portfolio_snapshots import record_daily_snapshot
@@ -339,6 +339,14 @@ async def execute(
     wallet = await account(session, order.owner_id, lock=True)
     from app.services.personal_ledger import split_pending
     order.processed_at = datetime.now(UTC)
+    quantity = Decimal(order.quantity)
+    if quantity <= 0:
+        # Older requests could be rounded to zero on storage. No such order
+        # can create a position or participate in the average-cost calculation.
+        order.status = "REJECTED"
+        order.risk_code = "INVALID_FILL_QUANTITY"
+        order.reject_reason = "저장된 수량이 0주여서 체결할 수 없어요."
+        return
     if await split_pending(session, order.owner_id, order.symbol, order.exchange):
         order.status = "REJECTED"
         order.risk_code = "CORPORATE_ACTION_PENDING"
@@ -355,7 +363,6 @@ async def execute(
             .with_for_update()
         )
     ).scalar_one_or_none()
-    quantity = Decimal(order.quantity)
     quality = simulated_fill(
         reference_price=price,
         side=order.side,
@@ -370,6 +377,13 @@ async def execute(
         ),
     )
     price = quality.price
+    if price <= 0:
+        # A legacy buy limit below one tick has no positive executable price.
+        # Do not let one such order mutate a balance or abort the matcher batch.
+        order.status = "REJECTED"
+        order.risk_code = "INVALID_FILL_PRICE"
+        order.reject_reason = "최소 가격 단위로 체결할 수 없어요. 주문 가격을 확인해 주세요."
+        return
     order.reference_price = quality.reference_price
     order.spread_bps = quality.spread_bps
     order.slippage_bps = quality.slippage_bps
@@ -484,12 +498,29 @@ class ProtectionIn(BaseModel):
     stopLossPrice: Decimal = Field(gt=0)
 
 
+def _check_storage_precision(quantity: Decimal, *prices: Decimal | None) -> None:
+    # Positions and orders store six quantity and four price decimal places.
+    # Never calculate cash using a quantity different from the one persisted.
+    if quantity != quantity.quantize(Decimal("0.000001")):
+        raise HTTPException(422, "수량은 소수점 이하 6자리까지 입력하세요.")
+    for price in prices:
+        if price is not None and (
+            price >= Decimal("1e14") or price != price.quantize(Decimal("0.0001"))
+        ):
+            raise HTTPException(422, "가격은 정수 14자리, 소수점 이하 4자리까지 입력하세요.")
+
+
 def order_receipt(
     row: TradeOrder, currency: str, *, replayed: bool = False
 ) -> dict:
     receipt = {
         "id": str(row.id),
         "status": row.status,
+        "side": row.side,
+        "quantity": float(row.quantity),
+        "executionGross": format(row.fill_price * row.quantity, "f")
+        if row.status == "FILLED" and row.fill_price is not None
+        else None,
         "fillPrice": float(row.fill_price) if row.fill_price else None,
         "currency": currency,
         "replayed": replayed,
@@ -1016,15 +1047,14 @@ async def order(
             "triggerPrice": payload.triggerPrice,
         }
     )
-    existing = (
-        await session.execute(
-            sa.select(TradeOrder).where(
-                TradeOrder.owner_id == owner,
-                TradeOrder.idempotency_key == replay_key,
-            )
-        )
-    ).scalar_one_or_none()
-    if existing:
+    replay_query = sa.select(TradeOrder).where(
+        TradeOrder.owner_id == owner, TradeOrder.idempotency_key == replay_key
+    )
+
+    async def replay_response() -> JSONResponse | None:
+        existing = (await session.execute(replay_query)).scalar_one_or_none()
+        if existing is None:
+            return None
         if existing.request_fingerprint != fingerprint:
             raise HTTPException(409, "같은 요청 키를 다른 주문에 다시 사용할 수 없습니다.")
         receipt = order_receipt(existing, instrument.currency, replayed=True)
@@ -1032,11 +1062,25 @@ async def order(
             receipt["detail"] = existing.reject_reason or "이 주문은 이미 거절 처리되었습니다."
             return JSONResponse(status_code=409, content=receipt)
         return JSONResponse(status_code=200, content=receipt)
+
+    if (replay := await replay_response()) is not None:
+        return replay
+    # Replays of orders accepted before the precision checks keep their receipt.
+    _check_storage_precision(payload.quantity, payload.limitPrice, payload.triggerPrice)
+    if order_type in {"LIMIT", "STOP_LIMIT"} and payload.limitPrice is not None:
+        tick = fill_tick(instrument.currency)
+        if payload.limitPrice != payload.limitPrice.quantize(tick):
+            unit = "1원" if instrument.currency == "KRW" else "0.01달러"
+            raise HTTPException(422, f"지정가는 {unit} 단위로 입력하세요.")
     quote = await kis_market.fetch_quote(instrument)
     if not quote:
         raise HTTPException(503, "KIS 시세를 아직 수신하지 못했습니다.")
     await account(session, owner, lock=True)
     if side == "SELL":
+        # A matching sell may have consumed or reserved the last shares while
+        # this request waited for the wallet lock. Its receipt takes precedence.
+        if (replay := await replay_response()) is not None:
+            return replay
         held, reserved = await sell_capacity(session, owner, symbol, instrument.exchange)
         _, error = sell_quantity_error(held, reserved, payload.quantity)
         if error:
@@ -1081,26 +1125,11 @@ async def order(
     except IntegrityError as error:
         # A concurrent retry can race the optimistic lookup. The unique key
         # resolves that race; return the winner rather than executing twice.
-        existing = (
-            await session.execute(
-                sa.select(TradeOrder).where(
-                    TradeOrder.owner_id == owner,
-                    TradeOrder.idempotency_key == replay_key,
-                )
-            )
-        ).scalar_one_or_none()
-        if not existing:
-            raise HTTPException(
-                409, "동일 주문이 처리 중입니다. 잠시 후 확인하세요."
-            ) from error
-        if existing.request_fingerprint != fingerprint:
-            raise HTTPException(
-                409, "같은 요청 키를 다른 주문에 다시 사용할 수 없습니다."
-            ) from error
-        return JSONResponse(
-            status_code=200,
-            content=order_receipt(existing, instrument.currency, replayed=True),
-        )
+        if (replay := await replay_response()) is not None:
+            return replay
+        raise HTTPException(
+            409, "동일 주문이 처리 중입니다. 잠시 후 확인하세요."
+        ) from error
 
     request_id = request.state.request_id
     if not risk.allowed:
@@ -1188,6 +1217,7 @@ async def create_protection(
     owner: UUID = Depends(require_practice_identity),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    _check_storage_precision(payload.quantity, payload.takeProfitPrice, payload.stopLossPrice)
     symbol = payload.symbol.upper()
     instrument = await instrument_catalog.get(
         symbol, payload.market.upper(), payload.exchange.upper()

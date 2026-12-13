@@ -1506,7 +1506,9 @@ export default function TradingTerminal() {
     const result = describeOrderReceipt(data, name, money);
     clearPendingOrder();
     setOrderResult(result);
-    notify(result.message);
+    // The persistent fill receipt already announces the result. A duplicate
+    // toast would obscure the mobile order controls and expose masked values.
+    if (!result.fill) notify(result.message);
     void refreshAfterReservationChange();
   }
 

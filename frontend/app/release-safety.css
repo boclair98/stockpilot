@@ -12,6 +12,21 @@
 .release-order-result.is-uncertain,.release-account-status.is-error{border-left:4px solid #c88a34}
 .release-order-result.is-error{border-left:4px solid #d23e57}
 .release-order-result.is-success{border-left:4px solid #18a46b}
+.release-order-result[data-fill] {
+  border:1px solid var(--ws-line);
+  background:linear-gradient(115deg,var(--ws-tint),var(--ws-surface) 70%);
+  border-radius:18px;
+}
+.release-order-result[data-fill] > div:first-child { color:var(--ws-brand); }
+.release-order-result[data-fill] p { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 12px; font-variant-numeric:tabular-nums; }
+.release-order-result[data-fill] strong { font-size:18px; color:var(--ws-ink); }
+.release-order-result .receipt-gross { font-size:14px; font-weight:550; color:var(--ws-muted); margin:4px 0; }
+.receipt-gross span { font-weight:700; color:var(--ws-ink); font-variant-numeric:tabular-nums; }
+.release-order-result[data-fill] a:first-child { background:var(--ws-brand-solid); color:var(--ws-on-brand); border-color:transparent; }
+@media(min-width:800px) {
+  .release-order-result[data-fill] { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+  .release-order-result[data-fill] .release-actions { margin:0; flex-shrink:0; }
+}
 .release-order-result.is-pending{border-left:4px solid var(--ws-brand,#596ce7)}
 .consumer-app .order-confirm .confirm-check-copy b{color:var(--ws-ink,#172333)}
 .consumer-app .order-confirm .confirm-check-copy small{color:var(--ws-muted,#647184)}

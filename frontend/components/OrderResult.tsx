@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Clock3, RefreshCw, TriangleAlert } from "lucide-react";
 import type { OrderResultState } from "@/lib/order-receipt";
+import { exactMoney, units } from "@/lib/order-history";
 
 const statusDisplay = {
   uncertain: { title: "주문 결과를 확인해 주세요", icon: TriangleAlert },
@@ -14,10 +15,18 @@ export default function OrderResult({ result, checking, onCheck, onRetry, retryA
   result: OrderResultState; checking: boolean; onCheck: () => void; onRetry: () => void; retryAvailable: boolean; onDismiss: () => void;
 }) {
   const { title, icon: StatusIcon } = statusDisplay[result.kind];
-  return <section className={`release-order-result is-${result.kind}`} aria-label="최근 주문 처리 결과">
+  const fill = result.fill;
+  return <section className={`release-order-result is-${result.kind}`} data-fill={fill?.side} aria-label="최근 주문 처리 결과">
     <div role="status" aria-live="polite">
       <StatusIcon size={20} aria-hidden="true"/>
-      <div><b>{title}</b><p>{result.message}</p>{result.id ? <small>주문 번호 끝 8자리 · {result.id.slice(-8)}</small> : null}</div>
+      <div>
+        {fill ? <>
+          <b>모의 {fill.side === "BUY" ? "매수" : "매도"} 체결</b>
+          <p><strong>{fill.name} <span className="private-value">· {fill.quantity}</span></strong> <span className="private-value">1주당 {fill.price}</span></p>
+          {fill.gross && <div className="receipt-gross">체결금액 <span className="private-value">{exactMoney(units(fill.gross),fill.currency)}</span> · 비용 제외</div>}
+        </> : <><b>{title}</b><p>{result.message}</p></>}
+        {result.id ? <small>주문 번호 끝 8자리 · {result.id.slice(-8)}</small> : null}
+      </div>
     </div>
     <div className="release-actions">
       {result.kind === "uncertain" ? <button type="button" disabled={checking} onClick={onCheck}><RefreshCw size={16} className={checking ? "spin" : ""}/>{checking ? "확인 중" : "처리 결과 조회"}</button> : null}

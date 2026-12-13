@@ -33,6 +33,9 @@ const receiptStatuses = ["FILLED", "OPEN", "TRIGGERED", "REJECTED", "CANCELLED",
 type ReceiptStatus = (typeof receiptStatuses)[number];
 export type OrderReceipt = {
   id: string;
+  side?: "BUY" | "SELL";
+  quantity?: number;
+  executionGross?: string | null;
   currency: "KRW" | "USD";
   detail?: string;
 } & (
@@ -48,5 +51,9 @@ export function isOrderReceipt(value: unknown): value is OrderReceipt {
     && receiptStatuses.some(status => status === item.status)
     && (item.currency === "KRW" || item.currency === "USD")
     && (item.detail === undefined || typeof item.detail === "string")
+    && (item.side === undefined || item.side === "BUY" || item.side === "SELL")
+    && (item.executionGross == null || typeof item.executionGross === "string" && /^\d{1,32}(?:\.\d{1,10})?$/.test(item.executionGross))
+    && (item.quantity === undefined || typeof item.quantity === "number" && Number.isFinite(item.quantity)
+      && (item.quantity > 0 || item.status === "REJECTED" && item.quantity === 0))
     && (item.status === "FILLED" ? validPrice : item.fillPrice === null || validPrice);
 }

@@ -41,6 +41,8 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/order-history.ts','ut
 const row={id:'1',symbol:'005930',name:'삼성전자',exchange:'KRX',market:'KR',currency:'KRW',side:'BUY',orderType:'MARKET',quantity:2,status:'FILLED',fillPrice:72000,grossAmount:144000,fee:0,tax:0,realizedPnl:null,createdAt:'2026-10-21T16:00:00Z'};
 const page={items:[row],hasMore:false,nextCursor:null,asOf:'2026-10-22T00:00:00Z'};
 assert(history.validHistoryPage(page));
+assert(history.validHistoryPage({...page,items:[{...row,status:"REJECTED",quantity:0,fillPrice:null,grossAmount:null}]}));
+assert(!history.validHistoryPage({...page,items:[{...row,status:"FILLED",quantity:0}]}));
 for (const bad of [{...page,items:[null]},{...page,hasMore:true},{...page,items:[{...row,quantity:NaN}]},{...page,items:[{...row,fillPrice:-1}]},{...page,items:[{...row,createdAt:'bad'}]}]) assert.equal(history.validHistoryPage(bad),false);
 assert.equal(history.seoulDate(row.createdAt),'2026-10-22');
 assert.equal(history.appendHistory([row],[row,{...row,id:'2'}]).length,2);
@@ -54,4 +56,19 @@ assert(!history.historyCsv([{...row,status:'OPEN',grossAmount:144000}]).includes
 assert.equal(history.orderMoney(1.23,'USD'),'US$1.23');
 assert.equal(history.orderMoney(22.05,'KRW'),'₩22.05');
 assert.equal(history.orderMoney(.0005,'USD'),'US$0.0005');
+const buy = {...row, executionAmounts:{gross:"144000.0000000000",costs:"21.6000",net:"144021.6000",realized:null}};
+const sell = {...row,id:"2",side:"SELL",executionAmounts:{gross:"71986",costs:"154.7699",net:"71831.2301",realized:"-193.5720"}};
+const usd = {...row,id:"3",market:"US",currency:"USD",executionAmounts:{gross:"0.0000000001",costs:"0",net:"0.0000000001",realized:null}};
+const trades = [buy, sell, usd, {...buy,id:"4",status:"TRIGGERED"}];
+assert(history.validHistoryPage({...page,items:trades}));
+assert(!history.validHistoryPage({...page,items:[buy,buy]}));
+assert(!history.validHistoryPage({...page,items:[{...buy,executionAmounts:{...buy.executionAmounts,net:"NaN"}}]}));
+const totals = history.summarizeFills(trades,"KRW");
+assert.equal(totals.count,2);
+assert.equal(history.exactMoney(totals.costs,"KRW"),"₩176.3699");
+assert.equal(history.exactMoney(totals.realized,"KRW",true),"−₩193.572");
+assert.equal(history.exactMoney(history.summarizeFills(trades,"USD").buy,"USD"),"US$0.0000000001");
+assert.equal(history.summarizeFills([buy],"KRW").realized,null);
+assert.equal(history.summarizeFills([buy,row],"KRW"),null);
+assert.equal(history.exactMoney(history.units("-0.0001"),"USD"),"−US$0.0001");
 console.log('PASS: watchlist search/sort, immutable inputs, response validation, KST dates, page dedupe, separate currencies, CSV safety and unfilled amounts');

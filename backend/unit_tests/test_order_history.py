@@ -121,6 +121,9 @@ async def test_auth_owner_isolation_no_cache_and_read_only(fixture):
         assert body["items"][0]["name"] == "삼성전자"
         assert body["items"][0]["currency"] == "KRW"
         assert body["items"][0]["grossAmount"] == 147000
+        amounts = body["items"][0]["executionAmounts"]
+        assert Decimal(amounts["net"]) == Decimal("147022.05")
+        assert amounts["realized"] is None
         assert body["items"][0]["realizedPnl"] is None
         assert len(session.statements) == 1
     assert before == [
@@ -217,10 +220,20 @@ async def test_search_side_status_market_and_exact_gross(fixture):
         assert len(sell) == 1 and sell[0]["id"] == str(us.id)
         assert sell[0]["currency"] == "USD" and sell[0]["name"] == "Apple"
         assert sell[0]["grossAmount"] == pytest.approx(154.320875)
+        amounts = sell[0]["executionAmounts"]
+        assert Decimal(amounts["gross"]) == Decimal("154.320875")
+        assert Decimal(amounts["net"]) == Decimal("154.070875")
+        assert Decimal(amounts["costs"]) == Decimal("0.25")
+        assert Decimal(amounts["realized"]) == 0
         assert sell[0]["realizedPnl"] == 0
         open_rows = await rows(status="OPEN")
         assert open_rows[0]["id"] == str(pending.id)
         assert open_rows[0]["grossAmount"] is None and open_rows[0]["fillPrice"] is None
+        assert open_rows[0]["executionAmounts"] is None
+        triggered = add(sync, owner, status="TRIGGERED", fill_price=None)
+        waiting = await rows(status="TRIGGERED")
+        assert [item["id"] for item in waiting] == [str(triggered.id)]
+        assert waiting[0]["executionAmounts"] is None
         canceled = await rows(q="OLDCO")
         assert canceled[0]["id"] == str(unknown.id)
         assert canceled[0]["name"] is None and canceled[0]["grossAmount"] is None

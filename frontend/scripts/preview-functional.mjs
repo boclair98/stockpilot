@@ -8,6 +8,13 @@ const historyRows = Array.from({length:43},(_,i)=>{
   const quote=quotes[i%3], filled=i%5!==0, quantity=i%4+1;
   return {id:`local-history-${i}`,symbol:quote.symbol,name:quote.name,exchange:quote.exchange,market:quote.market,currency:quote.currency,side:i%2?'SELL':'BUY',orderType:filled?'MARKET':'LIMIT',quantity,status:filled?'FILLED':'OPEN',fillPrice:filled?quote.price:null,grossAmount:filled?quote.price*quantity:null,fee:filled?10:0,tax:0,realizedPnl:i%2&&filled?100:null,createdAt:new Date(Date.UTC(2026,9,22-Math.floor(i/6),3,i%6)).toISOString()};
 }).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+for (const row of historyRows) {
+  if (row.status !== "FILLED") continue;
+  const costs = row.fee + row.tax;
+  row.executionAmounts = {gross:String(row.grossAmount),costs:String(costs),
+    net:String(row.grossAmount + (row.side === "BUY" ? costs : -costs)),
+    realized:row.realizedPnl === null ? null : String(row.realizedPnl)};
+}
 historyRows.forEach((row,index)=>{row.executionAt=row.status==='FILLED'?new Date(Date.parse(row.createdAt)+(index===1?86_400_000:0)).toISOString():null;row.executionTimeEstimated=false;});
 function activityFixture(month) {
   const empty=currency=>({currency,count:0,buyCount:0,sellCount:0,buyAmount:0,sellAmount:0,fees:0,taxes:0,realizedPnl:0});

@@ -11,6 +11,10 @@
 .broker-chart-modes button[aria-pressed="true"] { background: var(--ws-soft); color: var(--ws-brand); border-color: var(--ws-brand); }
 .broker-chart-state { min-height: 290px; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 12px; color: var(--ws-muted); font-size: 14px; line-height: 1.6; }
 .broker-chart-state p { margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 1023px) {
+  .broker-chart-state:has(button) { min-height: 116px; padding-block: 16px; }
+  .broker-chart-state button { scroll-margin-bottom: calc(168px + env(safe-area-inset-bottom)); }
+}
 .broker-chart-period { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; margin: 12px 0; font-size: 13px; color: var(--ws-muted); font-variant-numeric: tabular-nums; }
 .broker-chart-period b { font-size: 18px; color: var(--ws-ink); }
 .broker-chart-period b small { font-size: 12px; color: var(--ws-muted); font-weight: 500; }

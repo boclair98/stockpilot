@@ -34,6 +34,13 @@ const request=compile('lib/reliable-request.ts');
   assert.equal(pending.id,triggered.id);
   assert.match(pending.message,/조건 충족 · 체결 대기/);
   assert.equal(describeOrderReceipt({...triggered,status:'OPEN'},'삼성전자',neverFormat).kind,'pending');
+  const filled = {...triggered,status:'FILLED',side:'SELL',quantity:2,fillPrice:71986};
+  assert.equal(validation.isOrderReceipt(filled),true);
+  assert.equal(validation.isOrderReceipt({...filled,side:"UNKNOWN"}),false);
+  assert.equal(validation.isOrderReceipt({...filled,quantity:0}),false);
+  assert.equal(validation.isOrderReceipt({...filled,executionGross:"143972.0000000000"}),true);
+  assert.equal(validation.isOrderReceipt({...filled,executionGross:"1e7"}),false);
+  assert.equal(describeOrderReceipt(filled,'삼성전자',p=>p+"원").message,"삼성전자 2주 모의 매도 체결 · 1주당 71986원");
   assert.equal(describeOrderReceipt({...triggered,status:'REJECTED'},'삼성전자',neverFormat).kind,'error');
   assert.equal(describeOrderReceipt({...triggered,status:'FILLED',fillPrice:123},'삼성전자',p=>`${p}원`).message,'삼성전자 모의주문이 123원에 체결됐어요.');
   for(const invalid of [{...triggered,status:['TRIGGERED']},{...triggered,detail:{bad:true}},{...triggered,fillPrice:'0'},{...triggered,id:'   '}]) {

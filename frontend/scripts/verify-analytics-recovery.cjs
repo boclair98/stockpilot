@@ -70,7 +70,7 @@ function harness(componentFile, props = {}) {
       if (id === "@/lib/reliable-request") return load("lib/reliable-request.ts");
       if (id === "@/lib/analytics-response") return load("lib/analytics-response.ts");
       if (id === "@/lib/order-history") return load("lib/order-history.ts");
-      if (["next/link","./OrderTimeline","./TradeCalendar"].includes(id)) return {default:id};
+      if (["next/link","./OrderTimeline","./TradeCalendar","./ExecutionSummary"].includes(id)) return {default:id};
       throw new Error(`Unexpected dependency ${id}`);
     }, output);
     return output;

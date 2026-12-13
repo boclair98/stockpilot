@@ -725,7 +725,7 @@
 }
 
 .product-edition.stitch-workspace.view-records .history-view-switch {
-  margin-bottom: 12px;
+  margin-bottom: 0;
   border-bottom: 1px solid var(--ws-line);
 }
 
@@ -776,7 +776,7 @@
 }
 
 .product-edition.stitch-workspace.view-records .history-day {
-  margin: 0 -12px;
+  margin: 0;
   padding: 7px 12px;
   border-radius: 6px;
   background: var(--ws-soft);
@@ -902,7 +902,7 @@
   .product-edition.stitch-workspace.view-records .history-heading {
     align-items: center;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: 12px;
   }
 
   .product-edition.stitch-workspace.view-records .history-heading p {
@@ -911,12 +911,13 @@
 
   .product-edition.stitch-workspace.view-records .history-actions {
     flex-flow: row wrap;
-    width: auto;
-    gap: 4px;
+    flex: 1 1 295px;
+    justify-content: end;
+    gap: 6px;
   }
 
   .product-edition.stitch-workspace.view-records .history-actions button {
-    flex: 0 0 auto;
+    flex: 1 0 auto;
     min-width: 0;
     padding-inline: 8px;
     font-size: .8125rem;

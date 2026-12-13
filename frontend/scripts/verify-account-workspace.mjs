@@ -148,6 +148,7 @@ async function run(width, height, theme) {
       assert.match(await rows.locator(".history-row").filter({hasText:"체결금액"}).first().innerText(), /1주당 [₩$]/);
       if (output) await page.screenshot({path:join(output,`records-normal-${width}-${theme}.png`)});
       const filters = records.locator(".history-filters");
+      await records.getByRole("button", {name:"검색·필터"}).click();
       await filters.getByRole("combobox", {name:/시장/}).selectOption("US");
       await filters.getByText("기간·상태 필터", {exact:true}).click();
       await filters.getByRole("combobox", {name:/상태/}).selectOption("OPEN");
