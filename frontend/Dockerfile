@@ -12,7 +12,7 @@ COPY . .
 # `output: "export"` in next.config.ts → static site in ./out
 RUN pnpm build
 
-FROM nginx:1.27-alpine AS runner
+FROM docker.io/library/nginx:1.27-alpine AS runner
 # Substitute these two variables and nothing else (so nginx's own
 # $host / $proxy_add_x_forwarded_for / $scheme stay literal).
 ENV NGINX_ENVSUBST_FILTER="BACKEND_URL|NGINX_RESOLVER"
