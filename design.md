@@ -1,5 +1,17 @@
 # StockPilot 디자인 기록
 
+## 2026-12-15 · 확대 차트의 숫자 잘림
+
+운영 웹의 삼성전자 상세 → ‘넓게 보기’를 390×844에서 두 번 열었을 때 가격과 거래량 축 맨 위 숫자가 경계에 잘렸다. [토스증권 종목 화면](https://www.tossinvest.com/stocks/A005930/order) 1440px에서는 관심종목의 온전한 가격과 부호를 확인했고 차트는 로딩 중이었다. [TDS 글자](https://tossmini-docs.toss.im/tds-mobile/foundation/typography/) 모바일과 아래 [awesome-design-md](https://github.com/VoltAgent/awesome-design-md)의 [Coinbase 분석](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md), [Vercel 점검표](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md)를 다시 비교했다. 숫자의 크기와 열 정렬은 유지하고 Wise의 홍보용 타입은 제외한다.
+
+`InteractiveChart`에서 [Lightweight Charts의 entireTextOnly](https://tradingview.github.io/lightweight-charts/docs/api/interfaces/PriceScaleOptions#entiretextonly)를 켜서 오른쪽 축에 온전한 눈금만 그린다. 12px 글꼴과 축 너비, 선택일의 가격 정보, 기간·선·일봉·확대 조작, 시세와 주문 계약은 유지한다. 모바일·PC 두 테마에서 같은 일별 자료를 열어 위아래 눈금, 차트 전환·닫기와 초점 복귀를 확인한다.
+
+**워크트리 검토**  첫 390px 비교에서 맨 위 가격·거래량 눈금이 각각 4.8px·1.2px 잘리던 현상은 사라졌지만 아래 안내의 ‘날짜’가 두 줄에 걸쳤다. 이번에 다시 연 토스증권 PC의 가격·거래량 축에서는 단위를 붙여 읽을 수 있었다. 자릿수 축약은 가져오지 않고 안내 문장에서만 한글 어절을 지킨다. 작은 패널에서는 온전한 눈금이 하나도 남지 않을 위험이 있어 가로 화면에서 RSI·MACD, 선·일봉을 바꿔 각 축과 선택일 수치를 따로 검사한다. 글자 크기를 줄이거나 선택일 정보를 생략하지 않는다.
+
+**가로 화면 재현**  844×390에서 RSI를 켜고 일봉으로 전환하자 기존 비율로는 거래량 영역이 27px까지 줄어 눈금이 사라졌다. 고정 비율을 늘린 시안도 높이 320px에서 실패했다. 충분히 큰 차트는 기존 비율을 유지한다. 작은 차트에서는 거래량에 50px을 배정하되 그래프 높이의 35%를 넘지 않게 하고, 거래량 눈금의 간격은 최소 18px로 둔다. 시세·거래량은 보존하고 날짜 선택과 화면 회전 후의 축을 함께 검증한다.
+
+**재검증**  격리 Chromium의 360·390·768·1440px 양 테마에서 같은 삼성전자 일별 자료를 넣고 확대 차트를 열었다. 390px에서 맨 위 가격 205,000원과 거래량 40,000,000주가 온전히 보였다. 이 수치는 검증 시점의 축 눈금이다. 별도 모의 자료로 상세 화면 6건을 통과했다. 390→844px 회전과 1440px에서 선·일봉·RSI·MACD를 바꾸며 가격·거래량·보조지표를 분리해 그려진 글자 경계와 선택일 수치, 닫은 뒤의 초점을 확인했다. 잠시 누락됐던 미국 달러 표기와 MACD를 가격으로 오인할 수 있는 검사도 보완했다.
+
 ## 2026-12-15 · 종목명과 시세의 서체
 
 **사용자 선택**  기기에 설치되어 브라우저가 읽을 수 있는 Toss Product Sans를 우선한다. 없거나 일부 문자가 없으면 기존 Pretendard Variable로 한글·영문·가격의 굵기와 자간을 맞춘다. [토스의 외부 제공 안내](https://techchat-apps-in-toss.toss.im/t/webview-font-family/5267)와 [산돌의 서체 소개](https://www.sandoll.co.kr/TossProductSans)를 확인했다. 웹에 원본을 넣거나 토스 서버에 요청하지 않는다. 시스템 대체 글꼴도 남긴다.

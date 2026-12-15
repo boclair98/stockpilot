@@ -17,6 +17,75 @@ const browser = await chromium.launch({
   args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
 });
 
+// Inspect the final paint of each axis, including very short volume panes.
+// A DOM overflow check cannot see glyphs clipped inside a canvas.
+async function checkChartAxes(page, shot) {
+  await page.evaluate(() => {
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    const axes = new Map();
+    window.chartAxes = axes;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...args) {
+      // The chart has a separate canvas for the crosshair on top of each scale.
+      if (this.canvas.matches(".interactive-chart-host td:last-child canvas:first-child")) {
+        const frame = document.timeline.currentTime;
+        if (axes.get(this.canvas)?.frame !== frame) axes.set(this.canvas, { frame, ticks: [] });
+        const bounds = this.measureText(text);
+        const matrix = this.getTransform();
+        const margins = [
+          (x - bounds.actualBoundingBoxLeft) * matrix.a + matrix.e,
+          (y - bounds.actualBoundingBoxAscent) * matrix.d + matrix.f,
+          this.canvas.width - (x + bounds.actualBoundingBoxRight) * matrix.a - matrix.e,
+          this.canvas.height - (y + bounds.actualBoundingBoxDescent) * matrix.d - matrix.f,
+        ];
+        axes.get(this.canvas).ticks.push({ text, margins });
+      }
+      return fillText.call(this, text, x, y, ...args);
+    };
+  });
+  const expand = page.locator(".chart-expand");
+  await expand.press("Enter");
+  const dialog = page.locator(".chart-explorer");
+  await dialog.locator(".interactive-chart-host canvas").first().waitFor();
+  const slider = dialog.getByRole("slider");
+  const date = dialog.locator(".explorer-close-price time");
+  const latest = await date.getAttribute("datetime");
+  await slider.press("ArrowLeft");
+  const selected = await date.getAttribute("datetime");
+  assert(selected < latest && (await slider.getAttribute("aria-valuetext")).includes(selected));
+  const facts = await dialog.locator(".explorer-facts").innerText();
+  const price = await dialog.locator(".explorer-close-price strong").innerText();
+
+  async function check(label) {
+    await page.waitForFunction(() => window.chartAxes.size >= 2);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    const axes = await page.evaluate(() => [...document.querySelectorAll(".interactive-chart-host td:last-child canvas:first-child")]
+      .filter(canvas => canvas.clientHeight && window.chartAxes.has(canvas))
+      .map(canvas => window.chartAxes.get(canvas).ticks));
+    assert.equal(axes.length, label === "line" ? 2 : 3, label + " missing axis");
+    assert(axes[0].some(t => /[₩$]/.test(t.text)), label + " price axis is empty");
+    assert(axes[1].some(t => /[1-9].*주$/.test(t.text)), label + " volume axis has no positive tick");
+    for (const { text, margins } of axes.flat()) {
+      assert(Math.min(...margins) >= 0, label + " clipped " + text + " at " + margins);
+    }
+    assert.equal(await date.getAttribute("datetime"), selected);
+    assert.equal(await dialog.locator(".explorer-facts").innerText(), facts);
+    assert.equal(await dialog.locator(".explorer-close-price strong").innerText(), price);
+    await shot("-axes-" + label);
+  }
+  await check("line");
+  if (page.viewportSize().width === 390) await page.setViewportSize({ width: 844, height: 390 });
+  for (const name of ["RSI", "일봉", "MACD", "선"]) {
+    await page.evaluate(() => window.chartAxes.clear());
+    const button = dialog.getByRole("button", { name, exact: true });
+    await button.press("Enter");
+    assert.equal(await button.getAttribute("aria-pressed"), "true");
+    await check(name);
+  }
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert(await expand.evaluate(el => el === document.activeElement));
+}
+
 async function verify({ width, height, theme, failure }) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, locale: "ko-KR", reducedMotion: "reduce", serviceWorkers: "block" });
   const US = failure === "quote";
@@ -143,6 +212,7 @@ async function verify({ width, height, theme, failure }) {
       await ticket.waitFor({ state: "hidden" });
       await page.waitForFunction(() => document.activeElement?.classList.contains("mobile-ticket-trigger"));
     }
+    if (width === 390 || width === 1440) await checkChartAxes(page, shot);
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(writes, []);
     return { width, height, theme, failure: failure ?? null, chartTop: Math.round(chartBox.y), writes: 0 };

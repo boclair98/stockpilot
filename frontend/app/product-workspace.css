@@ -242,7 +242,7 @@ button,select,input,textarea { font:inherit; }
 .explorer-date { display:flex; align-items:center; gap:12px; margin:10px 24px; color:var(--ws-muted); font-size:12px; flex-shrink:0; }
 .explorer-date input { flex:1; min-width:0; height:36px; accent-color:var(--ws-brand-solid); }
 .chart-explorer .explorer-footer { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin:0; padding:10px 24px 16px; border-top:1px solid var(--ws-line); color:var(--ws-muted); font-size:11px; line-height:1.6; }
-.explorer-footer > span { flex:1 1 350px; }
+.explorer-footer > span { flex:1 1 350px; word-break:keep-all; overflow-wrap:anywhere; }
 .chart-explorer .explorer-footer a { font-size:11px; color:var(--ws-brand); min-height:28px; display:inline-flex; align-items:center; margin:0; }
 
 /* Secondary destinations share the same brand rhythm, not a template hero. */

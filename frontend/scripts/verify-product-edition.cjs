@@ -20,11 +20,11 @@ function harness(file, initialProps = {}, failCanvas = false) {
   dialog.open=false;dialog.showModal=()=>{dialog.open=true;observations.shown++;};dialog.close=()=>{dialog.open=false;observations.closed++;};
   const library={ColorType:{Solid:"solid"},LineStyle:{Dotted:2,Dashed:1},CrosshairMode:{Normal:0},AreaSeries:"Area",CandlestickSeries:"Candlestick",LineSeries:"Line",HistogramSeries:"Histogram",
     createChart(node,options){if(failCanvas)throw new Error("canvas unavailable");const record={node,options,series:[],removed:0,fit:0,ranges:[],crosshair:null};
-      const api={addSeries(type,options,pane=0){const value={type,options:{...options},pane,data:[],applyOptions(next){Object.assign(value.options,next);},setData(next){value.data=next;}};record.series.push(value);return value;},
+      const api={addSeries(type,options,pane=0){const value={type,options:{...options},pane,data:[],priceScale:()=>({applyOptions(){}}),applyOptions(next){Object.assign(value.options,next);},setData(next){value.data=next;}};record.series.push(value);return value;},
         clearCrosshairPosition(){record.inspected=null;},
         removeSeries(series){assert(record.series.includes(series));record.series.splice(record.series.indexOf(series),1);},
         panes:()=>Array.from(new Set(record.series.map(series=>series.pane)),()=>({setStretchFactor(){},priceScale:()=>({setAutoScale(){}})})),
-        timeScale:()=>({fitContent(){record.fit++;},getVisibleLogicalRange:()=>record.ranges.at(-1)??({from:0,to:19}),setVisibleLogicalRange(range){record.ranges.push(range);}}),subscribeCrosshairMove(fn){record.crosshair=fn;},unsubscribeCrosshairMove(){record.crosshair=null;},resize(w,h){record.size=[w,h];},applyOptions(next){record.theme=next;},remove(){record.removed++;},setCrosshairPosition(price,date){record.inspected={price,date};}};charts.push(record);return api;}
+        timeScale:()=>({height:()=>30,fitContent(){record.fit++;},getVisibleLogicalRange:()=>record.ranges.at(-1)??({from:0,to:19}),setVisibleLogicalRange(range){record.ranges.push(range);}}),subscribeCrosshairMove(fn){record.crosshair=fn;},unsubscribeCrosshairMove(){record.crosshair=null;},resize(w,h){record.size=[w,h];},applyOptions(next){record.theme=next;},remove(){record.removed++;},setCrosshairPosition(price,date){record.inspected={price,date};}};charts.push(record);return api;}
   };
   const context=vm.createContext({AbortController,URLSearchParams,Intl,HTMLElement:Element,
     requestAnimationFrame:fn=>{const id=++timer;timers.set(id,{fn,ms:16});return id;},cancelAnimationFrame:id=>timers.delete(id),

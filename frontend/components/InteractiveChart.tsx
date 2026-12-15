@@ -42,7 +42,7 @@ export default function InteractiveChart(props: Props) {
         autoSize: false, width: Math.max(1, node.clientWidth), height: Math.max(1, node.clientHeight),
         layout: { background: { type: lib.ColorType.Solid, color: "transparent" }, textColor: palette.text, fontSize: 12, fontFamily: getComputedStyle(node).fontFamily, attributionLogo: true },
         grid: { vertLines: { visible: false }, horzLines: { color: palette.line, style: lib.LineStyle.Dotted } },
-        rightPriceScale: { borderVisible: false, minimumWidth: 68 },
+        rightPriceScale: { borderVisible: false, minimumWidth: 68, entireTextOnly: true },
         timeScale: { borderVisible: false, rightOffset: 1, timeVisible: false, fixLeftEdge: true, fixRightEdge: true, lockVisibleTimeRangeOnResize: true },
         crosshair: { mode: lib.CrosshairMode.Normal, vertLine: { color: palette.brand, labelBackgroundColor: "#5262db" }, horzLine: { color: palette.brand, labelBackgroundColor: "#5262db" } },
         handleScroll: { mouseWheel: false, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
@@ -61,6 +61,17 @@ export default function InteractiveChart(props: Props) {
       const candles = api.addSeries(lib.CandlestickSeries, { ...common, upColor: palette.up, downColor: palette.down, borderVisible: false, wickUpColor: palette.up, wickDownColor: palette.down, visible: false });
       const average = api.addSeries(lib.LineSeries, { ...common, color: palette.brand, lineWidth: 1, lineStyle: lib.LineStyle.Dashed, lastValueVisible: false, visible: false });
       const volume = api.addSeries(lib.HistogramSeries, { priceFormat: { type: "custom", minMove: 1, formatter: (value: number) => `${value.toLocaleString("ko-KR", { maximumFractionDigits: 0 })}주` }, priceLineVisible: false, lastValueVisible: false }, 1);
+      volume.priceScale().applyOptions({ scaleMargins: { top: .2, bottom: .16 }, tickMarkDensity: 1.5 });
+      const sizePanes = () => {
+        const [pricePane, volumePane, indicatorPane] = api.panes();
+        // Leave room for a complete volume tick when rotating a short chart.
+        const height = Math.max(1, node.clientHeight - api.timeScale().height());
+        const volumeShare = Math.max(indicatorPane ? 1 / 7 : 1 / 5, Math.min(.35, 50 / height));
+        const rest = 1 - volumeShare;
+        pricePane.setStretchFactor(indicatorPane ? rest * 2 / 3 : rest);
+        volumePane.setStretchFactor(volumeShare);
+        indicatorPane?.setStretchFactor(rest / 3);
+      };
       let bands: { upper: ISeriesApi<"Line">; lower: ISeriesApi<"Line"> } | null = null;
       let oscillator: { kind: "rsi"; line: ISeriesApi<"Line"> } | {
         kind: "macd"; line: ISeriesApi<"Line">; signal: ISeriesApi<"Line">; histogram: ISeriesApi<"Histogram">;
@@ -126,10 +137,7 @@ export default function InteractiveChart(props: Props) {
             oscillator.histogram.setData(data.histogram);
           }
         }
-        const panes = api.panes();
-        panes[0].setStretchFactor(5);
-        panes[1].setStretchFactor(1.25);
-        panes[2]?.setStretchFactor(2.5);
+        sizePanes();
         if (fit) api.timeScale().fitContent();
       };
       renderer.current = {
@@ -195,6 +203,7 @@ export default function InteractiveChart(props: Props) {
         pointerActive.current = false;
         clearInspection();
         api.resize(Math.max(1, node.clientWidth), Math.max(1, node.clientHeight));
+        sizePanes();
       });
       resize.observe(node);
       theme = new MutationObserver(() => { const p = colors(); api.applyOptions({ layout: { textColor: p.text }, grid: { horzLines: { color: p.line } } }); draw(); });
