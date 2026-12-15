@@ -71,6 +71,17 @@
   padding: 20px;
   margin-bottom: 28px;
 }
+.company-insight--readable .company-name-row { flex-wrap: wrap; }
+.consumer-app .company-insight--readable .company-profile :is(h3, p) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.consumer-app .company-insight--readable .company-profile :is(p, .market-chip) {
+  font-size: .8125rem;
+  color: var(--ws-muted);
+}
+.company-insight--readable .company-name-row .market-chip { background: var(--ws-tint); }
 .consumer-app .company-insight.company-insight--readable .financial-title {
   margin-bottom: 14px;
 }

@@ -49,7 +49,7 @@ const secondary = [
   { id: "account-tools", path: "/account-tools", root: ".personal-page", title: /계좌 관리/ },
   { id: "practice", path: "/practice", root: ".practice-app", title: /과거 시세로 판단 연습/, action: /시장으로/ },
   { id: "learn", path: "/learn", root: ".learn-page", title: /주식이 뭔지부터/, action: /첫 코스 시작/ },
-  { id: "growth", path: "/growth", root: ".growth-app", title: /수익보다 오래 남는/ },
+  { id: "growth", path: "/growth", root: ".growth-app", title: /수익보다 오래 남는/, ready: ".license-missions a" },
   { id: "league", path: "/league", root: ".league-app", title: /종목은 비밀/ },
   { id: "lounge", path: "/lounge", root: ".lounge-app", title: /투자 생각을 가볍게/ },
   { id: "support", path: "/support", root: ".personal-page", title: /고객지원/, ready: "summary" },
@@ -74,6 +74,35 @@ const recentSnapshot = {
   ...primary[1], id: "recent-offline-quote", cacheOnly: true,
   stale: ".detail-quote-status[data-freshness=stale]",
 };
+
+// A heading alone also matches the loading and failure screens.
+const growthOverview = {
+  authenticated: false, challenge: { available: false }, streak: 0, journals: [], recentOrders: [], badges: [],
+  license: {
+    tier: "비행 전 준비생", progress: 0, completedMissions: 0, totalMissions: 1, currentStage: "first",
+    stages: [{
+      key: "first", level: 1, status: "ACTIVE", title: "시장 탐색 면허",
+      summary: "시세를 읽고 첫 계획과 첫 가상주문을 남겨요.",
+      missions: [{ key: "practice", title: "차트 판단", description: "가격 흐름을 보고 다음 거래일의 방향을 판단해요.",
+        current: 0, target: 1, unit: "회", completed: false, href: "/practice" }],
+    }],
+    disclaimer: "격리된 검증 자료입니다.",
+  },
+};
+
+async function checkMission(surface) {
+  const readable = await surface.locator(".license-stage summary small, .license-missions p").evaluateAll((nodes) =>
+    nodes.length === 2 && nodes.every((e) => {
+      const style = getComputedStyle(e);
+      return parseFloat(style.fontSize) >= .8125 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+        && e.clientWidth > 0 && e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1;
+    }));
+  assert(readable, "Stage and mission descriptions must scale and wrap without clipping");
+  const link = surface.locator(".license-missions a");
+  await visible(link, "Practice mission");
+  const box = await link.boundingBox();
+  assert(box.width >= 44 && box.height >= 44, "Mission link is too small");
+}
 
 const results = [];
 const failures = [];
@@ -301,6 +330,9 @@ async function scenario(width, theme, specs, { fontFallback = false, textScale =
       return route.abort();
     }
     if (url.pathname.startsWith("/api/auth/")) return route.abort();
+    if (activeSpec?.id === "growth" && url.pathname === "/api/growth/overview") {
+      return route.fulfill({ json: growthOverview });
+    }
     if (fontFallback && request.resourceType() === "font") return route.abort();
     if ((activeSpec?.guest || activeSpec?.operator) && url.pathname === "/api/me") {
       return route.fulfill({ status: 401, json: { detail: "로그인이 필요해요 (격리 검증)" } });
@@ -365,6 +397,7 @@ async function scenario(width, theme, specs, { fontFallback = false, textScale =
         }
         if (spec === market) Object.assign(current, await marketChecks(page, surface, width, releaseImages, armImageProbe));
         await page.evaluate(() => document.fonts.ready);
+        if (spec.id === "growth" && !baseline) await checkMission(surface);
         await page.evaluate(() => window.scrollTo(0, 0));
         Object.assign(current, await layout(page, surface));
         assert.equal(current.theme, theme);

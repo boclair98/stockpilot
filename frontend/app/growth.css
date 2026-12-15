@@ -218,7 +218,7 @@
 
 .license-roadmap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }
 .license-stage { overflow: hidden; border: 1px solid rgba(151, 177, 211, .15); border-radius: 16px; background: rgba(255, 255, 255, .04); }
-.license-stage.locked { opacity: .68; }
+.license-stage.locked { border-style: dashed; }
 .license-stage.active { border-color: rgba(115, 163, 255, .46); background: rgba(70, 112, 191, .12); }
 .license-stage.completed { border-color: rgba(95, 194, 151, .28); }
 .license-stage > summary {
@@ -237,7 +237,7 @@
 .license-stage.completed .license-level { color: #75d3ab; background: rgba(65, 168, 123, .14); }
 .license-stage > summary > span:nth-child(2) { min-width: 0; display: grid; gap: 3px; }
 .license-stage > summary b { font-size: 11px; }
-.license-stage > summary small { overflow: hidden; color: #8fa0b5; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.license-stage > summary small { color: #c3d2e9; }
 .license-stage > summary em { color: #8ba8d1; font-size: 8px; font-style: normal; font-weight: 850; }
 .license-chevron { color: #7f92aa; transition: transform .2s ease; }
 .license-stage[open] .license-chevron { transform: rotate(90deg); }
@@ -258,12 +258,13 @@
 .license-missions article.complete .license-mission-status { color: #7bd4ad; background: rgba(87, 183, 139, .13); }
 .license-missions article > div { min-width: 0; display: grid; gap: 3px; }
 .license-missions article b { font-size: 9px; }
-.license-missions article p { overflow: hidden; margin: 0; color: #8f9fb3; font-size: 7px; text-overflow: ellipsis; white-space: nowrap; }
+.license-missions article p { margin: 0; color: #c3d2e9; }
 .license-missions article i { height: 3px; display: block; overflow: hidden; border-radius: 99px; background: rgba(255, 255, 255, .08); }
 .license-missions article i span { height: 100%; display: block; border-radius: inherit; background: #6d9df5; }
 .license-missions article.complete i span { background: #68c79d; }
 .license-mission-count { color: #92a6c0; font-size: 7px; font-weight: 800; white-space: nowrap; }
-.license-missions article > a { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 8px; color: #fff; background: #386fce; }
+.license-missions article > a { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; color: #fff; background: var(--pilot-action); }
+.license-missions article > a span { display: none; }
 .license-disclaimer { display: flex; align-items: center; gap: 5px; margin: 11px 2px 0; color: #768ba5; font-size: 7px; }
 
 .financial-safety {
@@ -291,13 +292,15 @@
 .safety-score > b { padding: 5px 9px; border-radius: 999px; background: #ffe45d; color: #3b3200; font-size: 8px; }
 .safety-caution .safety-score > b, .safety-prepare .safety-score > b { background: #ffddc5; color: #823b12; }
 
-.safety-indicators { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.safety-indicators { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 8px; }
 .safety-indicators article { min-width: 0; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 12px; border: 1px solid #edf0f3; border-radius: 14px; background: #fafbfc; }
 .safety-indicators article:last-child { grid-column: 1 / -1; }
 .safety-indicators article > span { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; background: #fff5c2; color: #6d5900; }
 .safety-indicators article > div { min-width: 0; display: grid; gap: 6px; }
 .safety-indicators article b { font-size: 9px; }
 .safety-indicators i { height: 5px; display: block; overflow: hidden; border-radius: 99px; background: #e7ebef; }
+html[data-theme="dark"] .safety-indicators i { background: #445471; }
+html[data-theme="dark"] .safety-guardrails > div { border-color: var(--ws-line); color: #ffe189; }
 .safety-indicators i em { height: 100%; display: block; border-radius: inherit; background: linear-gradient(90deg, #f5d328, #d8ab00); }
 .safety-indicators strong { color: #28384d; font-size: 12px; }
 .safety-indicators strong small { color: #9aa4af; font-size: 7px; }
@@ -313,10 +316,10 @@
 .safety-guardrails span { display: grid; gap: 3px; }
 .safety-guardrails b { color: #303c4b; font-size: 9px; }
 .safety-guardrails small { color: #89939e; font-size: 7px; }
-.safety-policy { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #f8f9fb; color: #536171; font-size: 8px; }
-.safety-policy summary { cursor: pointer; font-weight: 850; }
+.safety-policy { margin-top: 10px; padding: 0 12px; border-radius: 12px; background: #f8f9fb; color: var(--ws-ink); font-size: .875rem; line-height: 1.55; }
+.safety-policy summary { cursor: pointer; font-weight: 700; min-height: 44px; padding-block: 12px; }
 .safety-policy summary:focus-visible { outline: 2px solid #315e9e; outline-offset: 3px; }
-.safety-policy ul { display: grid; gap: 5px; margin: 9px 0 1px; padding-left: 17px; color: #6f7c8a; }
+.safety-policy ul { display: grid; gap: 8px; margin: 0; padding: 0 0 12px 17px; color: var(--ws-muted); }
 .safety-disclaimer { margin: 9px 2px 0; color: #929ca7; font-size: 7px; line-height: 1.5; }
 
 #license-analytics, #license-challenge, #license-journal, #holdings, #safety-weekly-card { scroll-margin-top: 84px; }
@@ -365,7 +368,7 @@
 .challenge-chart svg { width: 100%; height: 170px; overflow: visible; }
 .challenge-chart path { fill: none; stroke: #e4eaf1; stroke-width: .5; }
 .challenge-chart polyline { fill: none; stroke: #3182f6; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.challenge-chart > span { position: absolute; right: 14px; bottom: 10px; color: #96a0ab; font-size: 8px; }
+.challenge-chart > span { position: absolute; right: 14px; bottom: 10px; color: var(--ws-muted); font-size: .8125rem; }
 .challenge-actions { margin-top: 15px; text-align: center; }
 .challenge-actions p { margin: 0 0 10px; font-size: 11px; font-weight: 800; }
 .challenge-actions > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
@@ -561,7 +564,8 @@
   .license-next a { grid-column: 1; grid-row: auto; justify-content: center; margin-top: 6px; }
   .license-stage > summary { grid-template-columns: 31px minmax(0, 1fr) auto auto; }
   .license-missions article { grid-template-columns: 24px minmax(0, 1fr) auto; }
-  .license-missions article > a { grid-column: 2 / -1; width: 100%; }
+  .license-missions article > a { grid-column: 2 / -1; width: 100%; display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .license-missions article > a span { display: inline; font-size: .875rem; font-weight: 700; }
   .portfolio-analytics { padding: 17px; border-radius: 19px; }
   .analytics-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
   .analytics-heading > small { max-width: none; text-align: left; }

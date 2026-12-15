@@ -152,7 +152,9 @@ export default function InvestmentLicense({
                       {Math.min(mission.current, mission.target)}/{mission.target}{mission.unit}
                     </span>
                     {!mission.completed && stage.status !== "LOCKED" && (
-                      <Link aria-label={`${mission.title} 진행하기`} href={mission.href}><ChevronRight size={14} /></Link>
+                      <Link aria-label={`${mission.title} 진행하기`} href={mission.href}>
+                        <span>진행하기</span><ChevronRight size={16} aria-hidden="true" />
+                      </Link>
                     )}
                   </article>
                 );

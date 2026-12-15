@@ -512,6 +512,89 @@ html[data-theme] .growth-app :is(.duel-cta a, .challenge-actions button, .journa
 html[data-theme] .growth-app .challenge-actions button { background: var(--ws-soft); color: var(--ws-ink); }
 html[data-theme] .growth-app .challenge-actions button:hover { background: var(--ws-tint); color: var(--ws-brand); }
 html[data-theme] .growth-app .challenge-actions small { font-size: .8125rem; color: var(--ws-muted); }
+
+/* The license stays on navy in both themes. Keep its captions independent of the canvas. */
+html[data-theme] .growth-app :is(.license-heading p, .license-heading small, .license-verified, .license-tier > span,
+  .license-tier p, .license-tier small, .license-progress-ring small, .license-next > span, .license-next p,
+  .license-level, .license-stage summary small, .license-stage summary em, .license-missions article p,
+  .license-mission-count, .license-disclaimer, .safety-heading p, .safety-heading small, .safety-private,
+  .safety-score > span, .safety-score > b, .safety-score small, .safety-indicators strong, .safety-indicators small,
+  .safety-next > span, .safety-next p, .safety-guardrails small, .safety-disclaimer) {
+  font-size: .8125rem;
+  line-height: 1.55;
+}
+.growth-app :is(.license-heading p, .safety-heading p) { letter-spacing: .06em; }
+.growth-app :is(.investment-license, .safety-score) { --readable-muted: #c3d2e9; }
+.growth-app :is(.license-tier > span, .license-mission-count, .license-stage summary em, .license-disclaimer) {
+  color: var(--readable-muted);
+}
+.growth-app :is(.license-heading p, .license-tier p) { color: #adcfff; }
+.growth-app :is(.license-level, .license-mission-count, .license-stage summary em, .safety-indicators strong) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.growth-app :is(.license-tier h3, .license-heading h2, .safety-heading h2) {
+  font-size: 1.1875rem;
+  line-height: 1.4;
+}
+.growth-app :is(.license-next b, .license-stage summary b, .license-missions article b, .safety-next b,
+  .safety-guardrails b, .safety-indicators article b) { font-size: .875rem; line-height: 1.45; }
+.growth-app .license-next { background: var(--ws-surface); color: var(--ws-ink); container-type: inline-size; }
+.growth-app .license-next > span { color: var(--ws-brand); }
+html[data-theme] .growth-app :is(.license-next p, .safety-heading small, .safety-next > span, .safety-next p,
+  .safety-disclaimer, .safety-guardrails small, .safety-indicators strong small) { color: var(--ws-muted); }
+html[data-theme] .growth-app :is(.license-next a, .safety-next a, .analytics-login a) {
+  min-height: 44px;
+  background: var(--pilot-action);
+  color: #fff;
+  font-size: .875rem;
+  line-height: 1.45;
+  font-weight: 700;
+}
+.growth-app .investment-license :is(a, summary):focus-visible { outline: 3px solid #89cdff; outline-offset: 2px; }
+.growth-app .investment-license .license-stage > summary:focus-visible { outline-offset: -3px; }
+.growth-app .investment-license .license-next a:focus-visible { outline-color: var(--ws-brand); }
+.growth-app .safety-policy summary:focus-visible { outline-color: var(--ws-brand); }
+.growth-app :is(.license-disclaimer, .safety-guardrails > div) > svg { flex: none; }
+.growth-app .license-missions article > div { gap: 6px; }
+.growth-app .license-roadmap { align-items: start; }
+@container (max-width: 24rem) {
+  .growth-app .license-next > * { grid-column: 1 / -1; }
+  .growth-app .license-next a { grid-row: auto; justify-content: center; margin-top: 6px; }
+}
+@media (max-width: 480px) {
+  .growth-app .license-overview { grid-template-columns: 74px minmax(0, 1fr); padding: 10px; }
+  .growth-app .license-progress-ring { width: 74px; height: 74px; }
+  .growth-app .license-progress-ring > span { padding-top: 23px; }
+  .growth-app .license-stage > summary { gap: 6px; padding: 12px 9px; }
+  .growth-app .license-missions article { grid-template-columns: 24px minmax(0, 1fr); }
+  .growth-app .license-mission-count { grid-column: 2; }
+}
+
+html[data-theme] .league-app :is(.podium-card > b, .rank-name b, .rank-change, .rank-name small) {
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+.league-app :is(.podium-card > b, .rank-name b) { white-space: normal; overflow-wrap: anywhere; }
+.league-app .podium-card > b { text-align: center; }
+.league-app .podium-card > strong { margin-top: auto; }
+.league-app :is(.podium-card, .ranking-list) strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.league-app .ranking-column { container-type: inline-size; }
+html[data-theme="light"] .league-app :is(.positive, .up-rank) { color: var(--ws-up) !important; }
+html[data-theme="light"] .league-app :is(.negative, .down-rank) { color: var(--ws-down) !important; }
+@container (max-width: 33rem) {
+  .league-app .podium { grid-template-columns: minmax(0, 1fr); }
+  .league-app .podium-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding: 12px;
+  }
+  .league-app .podium-icon { grid-row: 1 / 3; margin: 0; }
+  .league-app .podium-card > b { grid-column: 2; margin: 0; text-align: left; }
+  .league-app .podium-card > strong { grid-area: 1 / 3; margin: 0; }
+  .league-app .podium-card .rank-change { margin: 0; justify-self: end; }
+}
 html[data-theme] .league-app :is(.league-side, .join-card, .room-maker, .room-list, .league-side form, .join-card input) { min-width: 0; }
 .league-app .league-side, .league-app .join-card form { grid-template-columns: minmax(0, 1fr); }
 html[data-theme] .league-app :is(.room-tabs button, .room-maker label, .room-empty b, .privacy-card li,
@@ -547,6 +630,23 @@ html[data-theme] .lounge-app .lounge-notice {
   background: var(--ws-tint) !important;
 }
 html[data-theme] .lounge-app .lounge-author > span { color: white; background-color: #4343bd; font-size: .8125rem; }
+.lounge-app .lounge-post-meta { flex-wrap: wrap; gap: 4px 8px; }
+.lounge-app .lounge-post-meta b { font-size: .875rem; line-height: 1.5; }
+.lounge-app .lounge-post-avatar { font-size: .8125rem; }
+html[data-theme] .lounge-app :is(.lounge-post-meta span, .lounge-feed-head > div > span) {
+  color: var(--ws-muted);
+  font-size: .8125rem;
+}
+.lounge-app .lounge-post-content p { font-size: .9375rem; }
+.lounge-app .lounge-feed { container-type: inline-size; }
+.lounge-app .lounge-feed-head > div { flex-wrap: wrap; gap: 2px 8px; }
+.lounge-app .lounge-feed-head button { white-space: nowrap; }
+@container (max-width: 23rem) {
+  .lounge-app .lounge-post { grid-template-columns: 38px minmax(0, 1fr); gap: 8px 12px; }
+  .lounge-app .lounge-post-content { display: contents; }
+  .lounge-app .lounge-post-content p { grid-column: 1 / -1; margin: 0; }
+  .lounge-app :is(.lounge-post-actions, .lounge-delete) { grid-column: 1 / -1; flex-direction: row; justify-self: end; }
+}
 html[data-theme] .lounge-app :is(.lounge-feed-head button, .lounge-notice a, .composer-actions span) {
   font-size: .8125rem;
   color: var(--ws-brand);
