@@ -82,8 +82,43 @@
   color: var(--ws-muted);
 }
 .company-insight--readable .company-name-row .market-chip { background: var(--ws-tint); }
+.consumer-app .company-insight--readable :is(.company-facts small, .company-address, .financial-title small,
+  .financial-title .data-period, .financial-grid small, .financial-grid article > span) {
+  color: var(--ws-muted);
+  font-size: .8125rem;
+  line-height: 1.55;
+}
+.consumer-app .company-insight--readable .company-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: stretch;
+}
+.consumer-app .company-insight--readable .company-facts b {
+  font-size: .875rem;
+  line-height: 1.45;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.consumer-app .company-insight--readable .company-homepage {
+  grid-column: auto;
+  min-height: 46px;
+  font-size: .875rem;
+}
+.company-insight--readable .company-address svg { flex: none; }
 .consumer-app .company-insight.company-insight--readable .financial-title {
+  flex-wrap: wrap;
+  gap: 8px 16px;
   margin-bottom: 14px;
+}
+.consumer-app .company-insight--readable .financial-title b { font-size: 1rem; line-height: 1.4; }
+.consumer-app .company-insight--readable .financial-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 30%)), 1fr));
+}
+.consumer-app .company-insight--readable .financial-grid strong {
+  font-size: clamp(1rem, 1.25vw, 1.25rem);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .consumer-app .company-insight.company-insight--readable .disclosure-list {
   display: block;

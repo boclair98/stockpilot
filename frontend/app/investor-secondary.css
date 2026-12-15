@@ -155,13 +155,16 @@
 }
 
 .product-edition.stitch-workspace.view-detail .workspace-detail-tabs {
+  top: calc(var(--sp-topbar-height) + env(safe-area-inset-top));
   flex-wrap: wrap;
   gap: 3px 10px;
   padding: 0;
   border: 0;
   border-bottom: 1px solid var(--ws-line);
   border-radius: 0;
-  background: transparent;
+  /* The filing rows scroll underneath, including when backdrop filters are unavailable. */
+  background: var(--ws-canvas);
+  backdrop-filter: none;
 }
 
 .product-edition.stitch-workspace.view-detail .workspace-detail-tabs button {

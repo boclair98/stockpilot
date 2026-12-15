@@ -370,9 +370,13 @@ async function scenario(width, theme, specs, { fontFallback = false, textScale =
       try {
         const response = await page.goto(origin + spec.path, { waitUntil: "domcontentloaded", timeout: 12000 });
         assert(response?.ok(), label + " did not load");
-        if (textScale > 1) await page.addStyleTag({ content: `html { font-size: ${textScale * 100}% !important; }` });
         const surface = page.locator(spec.root).first();
         await surface.waitFor();
+        // /stocks redirects into the market workspace. Scale the destination document.
+        if (textScale > 1) {
+          await page.addStyleTag({ content: `html { font-size: ${textScale * 100}% !important; }` });
+          await page.waitForFunction((size) => parseFloat(getComputedStyle(document.documentElement).fontSize) === size, 16 * textScale);
+        }
         if (spec.title) await surface.getByRole("heading", { name: spec.title }).first().waitFor();
         if (spec.ready) await surface.locator(spec.ready).first().waitFor();
         if (spec.stale) {
