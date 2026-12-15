@@ -126,7 +126,7 @@ export default function PricingPage() {
     <main className="pricing-page">
       <header className="pricing-topbar">
         <Link className="brand" href="/"><span><BadgeCheck size={18} /></span>StockPilot</Link>
-        <Link className="service-back" href="/"><ArrowLeft size={15} /> 시장으로 돌아가기</Link>
+        <Link className="service-back" href="/#market-rankings"><ArrowLeft size={15} /> 시장으로 돌아가기</Link>
       </header>
 
       <section className="pricing-hero">

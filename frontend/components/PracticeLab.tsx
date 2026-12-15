@@ -204,7 +204,7 @@ export default function PracticeLab() {
     <main className="practice-app">
       <header className="practice-topbar">
         <Link className="practice-brand" href="/"><span><ChartNoAxesColumnIncreasing size={18} aria-hidden="true" /></span>StockPilot</Link>
-        <Link className="practice-market-link" href="/"><ArrowLeft size={16} aria-hidden="true" /> 시장으로</Link>
+        <Link className="practice-market-link" href="/#market-rankings"><ArrowLeft size={16} aria-hidden="true" /> 시장으로</Link>
         <WorkspaceControls />
       </header>
 
@@ -228,7 +228,7 @@ export default function PracticeLab() {
           <p role={loadError ? "alert" : "status"}>{loadError || "이 종목의 과거 시세가 아직 없어요."}</p>
           <div className="practice-recovery-actions">
             <button type="button" className="reset-replay" onClick={() => setAttempt(value => value + 1)}>다시 불러오기</button>
-            <Link href="/">시장으로 돌아가기</Link>
+            <Link href="/#market-rankings">시장으로 돌아가기</Link>
           </div>
         </div>
       ) : (

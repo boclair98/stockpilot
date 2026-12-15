@@ -279,14 +279,36 @@ test("saved item guards accept legacy versions and compare periods but reject in
   assert.equal(guard.validCloudItem({ ...comparison, key: KR.id, data: { ...comparison.data, id: KR.id } }, "COMPARE"), false);
 });
 
-test("watchlist distinguishes initial loading and error from an actually empty saved list", () => {
+test("quote board verifies the original listing, clock and price before combining public sources", () => {
+  const { boardQuote, latestBoardQuote } = harness().load("lib/company-quotes.ts");
+  const now = Date.parse(stamp);
+  const quote = { ...KR, change: -700, asOf: "2026-10-25T01:00:02.123456+00:00" };
+  const current = boardQuote(quote, KR, now);
+  assert.equal(current.asOf, quote.asOf, "Keep provider time across a small device clock difference");
+  for (const fields of [
+    { ...US, id: KR.id }, { symbol: "006800" }, { exchange: "NXT" }, { currency: "USD" },
+    { asOf: "2026-02-30T01:00:00Z" }, { asOf: "2026-10-25T01:00:00" },
+    { asOf: "2026-10-25T01:00:06Z" }, { price: 0 }, { changePercent: null },
+  ]) assert.equal(boardQuote({ ...quote, ...fields }, KR, now), undefined);
+  const older = boardQuote({ ...quote, price: 45000, asOf: stamp }, KR, now);
+  assert.equal(latestBoardQuote(current, older).price, 70000);
+  assert.equal(latestBoardQuote(older, { ...current, marketState: "CACHED" }).price, 45000);
+});
+
+test("watchlist distinguishes initial loading and error from an actually empty saved list", t => {
   let retried = 0;
   const props = { items: [], selectedId: "", onSelect() {}, onRemove() {}, onRetry() { retried++; }, dedicated: true };
   const h = harness("components/MarketWatchlist.tsx", { ...props, loadState: "loading" }); h.render();
   assert(h.text().includes("확인 중")); assert(!h.text().includes("0/12")); assert(!h.text().includes("모아보세요"));
   h.props({ ...props, loadState: "error" }); assert(h.text().includes("확인하지 못했어요")); assert(!h.text().includes("0/12"));
   h.props({ ...props, items: [KR], loadState: "error", errorMessage: "격리 검증: 저장 목록 응답 실패" });
-  assert(h.nodes().some(node => node.props?.stock?.id === KR.id), "Keep confirmed rows visible when refresh fails");
+  const boardProps = h.nodes().find(node => node.props?.watchSort)?.props;
+  assert(boardProps, "Keep the quote board mounted when refresh fails");
+  const board = harness("components/CompanyQuoteBoard.tsx", boardProps);
+  t.after(board.unmount);
+  board.render();
+  assert(board.button("삼성전자 상세 보기"), "Keep confirmed rows visible when refresh fails");
+  assert(board.button("삼성전자 관심종목 제거").props.disabled, "Do not overwrite an unconfirmed saved list");
   assert(h.nodes().some(node => node.props?.role === "alert" && text(node).includes("저장 목록 응답 실패")));
   h.click("다시 조회"); assert.equal(retried, 1);
   assert(h.nodes().some(node => node.type === "a" && node.props?.href === "#search-card"));

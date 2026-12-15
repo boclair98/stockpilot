@@ -40,12 +40,14 @@ function mobile(pathname = '/', hash = '') {
   });
   return {render, followed};
 }
-const core = ['/', '/#favorite-board-title', '/#holdings', '/#decision-review'];
+const core = ['/#market-rankings', '/#favorite-board-title', '/#holdings', '/#decision-review'];
 const extras = ['/learn', '/practice', '/league', '/growth', '/lounge', '/pricing'];
 test('mobile keeps four primary destinations visible and the actual secondary sheet reachable', () => {
   const h = mobile('/', '#holdings');
   let tree = h.render();
   assert.deepEqual(links(tree).map(n => n.props.href), core);
+  assert.equal(links(mobile('/', '').render()).find(n => n.props['aria-current'] === 'page').props.href, core[0]);
+  assert.equal(links(mobile('/compare', '').render())[0].props.href, core[0], 'Explicit market link takes priority over a saved watchlist home');
   assert.equal(links(tree).find(n => n.props['aria-current'] === 'page').props.href, '/#holdings');
   nodes(tree).find(n => n.props['aria-controls'] === 'mobile-menu-sheet').props.onClick();
   tree = h.render();

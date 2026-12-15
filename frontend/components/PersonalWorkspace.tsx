@@ -171,7 +171,7 @@ export default function PersonalWorkspace({ mode }: { mode: Mode }) {
           StockPilot
         </Link>
         <nav className="workspace-primary" aria-label="주요 메뉴">
-          <Link href="/">시장</Link>
+          <Link href="/#market-rankings">시장</Link>
           <Link
             href="/notifications"
             aria-current={mode === "notifications" ? "page" : undefined}
@@ -195,7 +195,7 @@ export default function PersonalWorkspace({ mode }: { mode: Mode }) {
           <WorkspaceControls />
           <Link
             className="comparison-back"
-            href="/"
+            href="/#market-rankings"
             aria-label="시장으로 돌아가기"
           >
             <ArrowLeft size={18} />

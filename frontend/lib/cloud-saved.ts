@@ -24,6 +24,12 @@ export function useCloudSaved<T>(kind: "FAVORITE" | "NOTE" | "COMPARE") {
   const readGeneration = useRef(0);
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((v) => v + 1), []);
+  const recheck = useCallback(() => {
+    // An automatic reload must keep the ownership warning visible. Only the
+    // explicit read can clear it on success; never repeat the previous write.
+    ownerChanged.current = false;
+    refresh();
+  }, [refresh]);
   useEffect(() => {
     mounted.current = true;
     // This is a request generation counter, not a ref to a rendered element.
@@ -156,5 +162,5 @@ export function useCloudSaved<T>(kind: "FAVORITE" | "NOTE" | "COMPARE") {
     },
     [authenticated, items, kind, owner, refresh],
   );
-  return { items, authenticated, owner, error, busy, refresh, save: mutate };
+  return { items, authenticated, owner, error, busy, refresh: recheck, save: mutate };
 }

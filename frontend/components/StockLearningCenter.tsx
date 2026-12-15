@@ -308,7 +308,7 @@ export default function StockLearningCenter() {
         <nav aria-label="학습센터 바로가기">
           <Link href="/guide">이용 가이드</Link>
           <Link href="/practice">시세 연습</Link>
-          <Link className="market-link" href="/">시장 보기 <ArrowRight size={14} /></Link>
+          <Link className="market-link" href="/#market-rankings">시장 보기 <ArrowRight size={14} /></Link>
         </nav>
       </header>
 

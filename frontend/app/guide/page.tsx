@@ -24,7 +24,7 @@ export default function GuidePage() {
     <a className="guide-skip" href="#guide-content">본문으로 건너뛰기</a>
     <header className="guide-header">
       <Link className="guide-brand" href="/" aria-label="StockPilot 시장 홈"><span><BarChart3 size={21}/></span>StockPilot</Link>
-      <div className="guide-header-actions"><Link className="guide-back" href="/" aria-label="시장으로 돌아가기" title="시장으로 돌아가기"><ArrowLeft size={16} aria-hidden="true"/><span>시장으로 돌아가기</span></Link><WorkspaceControls themeOnly/></div>
+      <div className="guide-header-actions"><Link className="guide-back" href="/#market-rankings" aria-label="시장으로 돌아가기" title="시장으로 돌아가기"><ArrowLeft size={16} aria-hidden="true"/><span>시장으로 돌아가기</span></Link><WorkspaceControls themeOnly/></div>
     </header>
 
     <section className="guide-hero" id="guide-content">

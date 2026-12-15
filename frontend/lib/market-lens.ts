@@ -20,7 +20,7 @@ export function priceRange(value: MarketLensValue, currency: "KRW" | "USD") {
   if (min !== null && max !== null && min > max) return { min, max, error: "최고 가격을 최저 가격 이상으로 입력해 주세요." };
   return { min, max, error: "" };
 }
-export function marketDistribution(items: RankedStock[]) {
+export function marketDistribution(items: { changePercent?: number | null }[]) {
   const result = { up: 0, down: 0, flat: 0, unknown: 0, total: items.length };
   for (const item of items) {
     const change = item.changePercent;

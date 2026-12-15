@@ -4,6 +4,8 @@ import Link from "next/link";
 import { RefreshCw, ChevronDown, X, ArrowUpRight, Search, SlidersHorizontal } from "lucide-react";
 import StockRow from "./StockRow";
 import MarketLens from "./MarketLens";
+import CompanyQuoteBoard from "./CompanyQuoteBoard";
+import { BROKER_COMPANIES, type BoardQuote } from "@/lib/company-quotes";
 import StockDirectory from "./StockDirectory";
 import { BROWSE_METRICS, followMarketBrowseLink, marketBrowseHref, navigateMarketBrowse, parseMarketBrowse, readMarketBrowse, serverMarketBrowse, subscribeMarketBrowse } from "@/lib/market-browse";
 import { EMPTY_MARKET_LENS, filterRankedStocks, marketLensActive, type MarketLensValue } from "@/lib/market-lens";
@@ -45,24 +47,32 @@ async function load(
   }
 }
 export default function RankedMarketBrowser({
+  visible = true,
   selectedId,
   onSelect,
   savedIds,
+  savePending,
+  saveError,
+  onBrokerQuote,
   onSave,
   children,
   recentInstruments,
 }: {
+  visible?: boolean;
   selectedId: string;
-  onSelect: (item: Stock) => Promise<void>;
+  onSelect: (item: InstrumentIdentity & { englishName: string }) => Promise<void>;
   savedIds: Set<string>;
-  onSave: (item: Stock) => void;
+  savePending?: boolean;
+  saveError?: boolean;
+  onBrokerQuote?: (quote: BoardQuote) => void;
+  onSave: (item: InstrumentIdentity & { englishName: string }) => void;
   children?: ReactNode;
   recentInstruments?: ReactNode;
 }) {
   const browseLocation = useSyncExternalStore(subscribeMarketBrowse, readMarketBrowse, serverMarketBrowse);
   const {market, metric, exchange} = parseMarketBrowse(browseLocation);
   const queryKey = `${market}:${metric}:${exchange}`;
-  const [loadedData, setData] = useState<(Page & {queryKey: string}) | null>(null),
+  const [loadedData, setData] = useState<(Page & {queryKey: string; attempt: number}) | null>(null),
     [busy, setBusy] = useState(true),
     [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -70,6 +80,7 @@ export default function RankedMarketBrowser({
   const [comparisonMode, setComparisonMode] = useState(false);
   const [selectionNotice, setSelectionNotice] = useState("");
   const data = loadedData?.queryKey === queryKey ? loadedData : null;
+  const loaded = data?.attempt === attempt;
   const [lensState, setLensState] = useState<{market: "KR" | "US"; value: MarketLensValue}>({market: "KR", value: {...EMPTY_MARKET_LENS}});
   const lens = lensState.market === market ? lensState.value : EMPTY_MARKET_LENS;
   const setLens = (value: MarketLensValue) => setLensState({market, value});
@@ -125,11 +136,13 @@ export default function RankedMarketBrowser({
     target?.focus({preventScroll: true});
     if (target !== moreButton.current) target?.scrollIntoView({block: "nearest", behavior: "instant"});
   }, [data]);
+  // Pagination may still be in flight after the first page has been loaded.
+  useEffect(() => () => request.current?.abort(), [visible, queryKey]);
   useEffect(() => {
     const active = parseMarketBrowse(readMarketBrowse());
     // On hydration a bookmarked market/exchange can briefly differ from the
     // static default. Do not start a provider request for that discarded view.
-    if (metric === "ALL" || market !== active.market || metric !== active.metric || exchange !== active.exchange) return;
+    if (!visible || loaded || metric === "ALL" || metric === "BROKERS" || market !== active.market || metric !== active.metric || exchange !== active.exchange) return;
     const c = new AbortController();
     request.current?.abort();
     request.current = c;
@@ -140,7 +153,7 @@ export default function RankedMarketBrowser({
     setFailedPage(null);
     void load(market, metric, exchange, 0, undefined, c.signal)
       .then((d) => {
-        if (!c.signal.aborted) setData({...d, queryKey});
+        if (!c.signal.aborted) setData({...d, queryKey, attempt});
       })
       .catch((e) => {
         if (!c.signal.aborted) { setError(e instanceof Error ? e.message : "목록을 확인하지 못했어요."); setFailedPage("first"); }
@@ -151,10 +164,10 @@ export default function RankedMarketBrowser({
           setBusy(false);
         }
       });
-    return () => request.current?.abort();
-  }, [market, metric, exchange, attempt, queryKey]);
+    return () => c.abort();
+  }, [visible, loaded, market, metric, exchange, attempt, queryKey]);
   async function more() {
-    if (metric === "ALL" || !data?.hasMore || data.nextOffset === null || request.current) return;
+    if (metric === "ALL" || metric === "BROKERS" || !data?.hasMore || data.nextOffset === null || request.current) return;
     const c = new AbortController();
     request.current = c;
     setBusy(true);
@@ -173,7 +186,7 @@ export default function RankedMarketBrowser({
       const seen = new Set(data.items.map(item => item.id));
       if (next.asOf !== data.asOf || next.items.some(item => seen.has(item.id)) || (next.partial && !next.items.length)) throw new RankingSnapshotChanged();
       if (document.activeElement === moreButton.current) focusNewRanks.current = next.items.map(item => item.id);
-      setData({ ...next, items: [...data.items, ...next.items], queryKey });
+      setData({ ...next, items: [...data.items, ...next.items], queryKey, attempt });
     } catch (e) {
       if (!c.signal.aborted) {
         setError(e instanceof Error ? e.message : "다시 시도해 주세요.");
@@ -261,6 +274,20 @@ export default function RankedMarketBrowser({
           renderSearchHeader={renderDiscoveryHeader} beforeResults={comparisonSelection} />
       ) : <>
       {renderDiscoveryHeader(children)}
+      {metric === "BROKERS" ? visible && (
+        <>
+          <CompanyQuoteBoard
+            key={market}
+            items={BROKER_COMPANIES[market]}
+            brokers={{market, savedIds, saveError, onQuote: onBrokerQuote, comparing: comparisonMode, comparison, toggleMode: toggleComparisonMode, toggleItem: selectForComparison}}
+            onOpen={item => void onSelect({ ...item, englishName: "" })}
+            onSave={item => onSave({ ...item, englishName: "" })}
+            savePending={savePending}
+          />
+          {/* The selection grows below the short list so it cannot move the focused row. */}
+          {comparisonSelection}
+        </>
+      ) : <>
       {comparisonSelection}
       <div className="ranked-list-tools">
         <p className="ranked-basis">{exchangeLabel ? `${exchangeLabel} · ` : ""}{metricLabel}{data?.asOf ? <> · <time dateTime={data.asOf} title="한국시간 기준">{rankTime.format(new Date(data.asOf))}</time></> : null}{data?.partial ? <span className="ranking-basis-note"> · 일부 자료 지연</span> : null}</p>
@@ -409,7 +436,8 @@ export default function RankedMarketBrowser({
         </p>
       ) : null}
       </>}
-      {comparisonHref ? <div className="ranking-comparison-bottom"><span>{comparison.length}개 종목 선택</span><Link href={comparisonHref}>나란히 비교하기 <ArrowUpRight size={16} aria-hidden="true" /></Link><button type="button" aria-label="비교 선택 모두 해제" onClick={clearComparison}><X size={17} aria-hidden="true"/></button></div> : null}
+      </>}
+      {comparisonHref && metric !== "BROKERS" ? <div className="ranking-comparison-bottom"><span>{comparison.length}개 종목 선택</span><Link href={comparisonHref}>나란히 비교하기 <ArrowUpRight size={16} aria-hidden="true" /></Link><button type="button" aria-label="비교 선택 모두 해제" onClick={clearComparison}><X size={17} aria-hidden="true"/></button></div> : null}
     </section>
   );
 }

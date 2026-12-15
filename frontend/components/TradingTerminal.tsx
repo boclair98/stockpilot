@@ -43,6 +43,9 @@ import { StockPilotAccountAction, StockPilotAccountIdentity, StockPilotFooter, S
 import CommandSearch from "./CommandSearch";
 import DecisionNotebook from "./DecisionNotebook";
 import RankedMarketBrowser from "./RankedMarketBrowser";
+import MarketHomeSettings from "./MarketHomeSettings";
+import { homeHref, readHome } from "@/lib/market-home";
+import { boardQuote, latestBoardQuote, type BoardQuote } from "@/lib/company-quotes";
 import { MARKET_BROWSE_EVENT, marketBrowseHref, marketReturnHref, navigateMarketBrowse, parseMarketBrowse, readMarketBrowse } from "@/lib/market-browse";
 import { embeddedDirectoryCriteria, embeddedDirectoryHref } from "@/lib/stock-directory";
 import { useDialogFocus } from "@/lib/dialog-focus";
@@ -491,6 +494,7 @@ export default function TradingTerminal() {
   const [environmentOpen, setEnvironmentOpen] = useState(false);
   const [mobileOrderOpen, setMobileOrderOpen] = useState(false);
   const [detailFromWatch, setDetailFromWatch] = useState(false);
+  const [marketStarted, setMarketStarted] = useState(false);
   useWorkspaceStart(workspaceView);
   const showMarket = useCallback(() => {
     selectionRequest.current++;
@@ -532,9 +536,19 @@ export default function TradingTerminal() {
   useDialogFocus(mobileOrderOpen, ".order-card", closeMobileOrder);
   useDialogFocus(confirmingOrder, ".order-confirm", closeConfirmation);
   useEffect(() => {
+    // Only an unqualified visit to the root may use the browser preference.
+    // Resolve it before beginning the first ranking or company quote request.
+    if (location.pathname === "/" && !location.search && !location.hash) {
+      const home = readHome();
+      if (home) {
+        history.replaceState(history.state, "", homeHref(home));
+        window.dispatchEvent(new Event(MARKET_BROWSE_EVENT));
+      }
+    }
     const sync = () => {
       const hash = location.hash;
       const {view, instrument} = readTerminalRoute(location.search, hash);
+      if (view === "MARKET") setMarketStarted(true);
       setDetailFromWatch(history.state?.stockpilotReturn === "WATCH");
       if (instrument && selectedIdentity.current !== instrument.id) activateInstrument(instrument.id);
       setWorkspaceView(view, instrument?.id);
@@ -552,14 +566,19 @@ export default function TradingTerminal() {
         setMobileOrderOpen(true);
     };
     const timer = window.setTimeout(sync, 0);
+    const changeBrowse = () => {
+      selectionRequest.current++;
+      setSearching(false);
+      sync();
+    };
     window.addEventListener("popstate", sync);
     window.addEventListener("hashchange", sync);
-    window.addEventListener(MARKET_BROWSE_EVENT, sync);
+    window.addEventListener(MARKET_BROWSE_EVENT, changeBrowse);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("popstate", sync);
       window.removeEventListener("hashchange", sync);
-      window.removeEventListener(MARKET_BROWSE_EVENT, sync);
+      window.removeEventListener(MARKET_BROWSE_EVENT, changeBrowse);
     };
   }, [activateInstrument,setWorkspaceView]);
   const toastTimer = useRef<number | null>(null);
@@ -782,7 +801,7 @@ export default function TradingTerminal() {
     const handleShortcut = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.defaultPrevented || event.repeat || event.isComposing ||
           event.metaKey || event.ctrlKey || event.altKey ||
-          document.querySelector('[role="dialog"][aria-modal="true"]'))
+          document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]'))
         return;
       const activeElement = document.activeElement as HTMLElement | null;
       if (
@@ -900,18 +919,27 @@ export default function TradingTerminal() {
     () => new Set(favoriteStocks.map((item) => item.id)),
     [favoriteStocks],
   );
+  // Share the ten public company readings with the watchlist only, so a newly
+  // starred broker has a price in the adjacent panel without another request.
+  const [brokerQuotes, setBrokerQuotes] = useState<Record<string, BoardQuote>>({});
+  const onBrokerQuote = useCallback((quote: BoardQuote) => {
+    setBrokerQuotes(current => latestBoardQuote(current[quote.id], quote) === quote
+      ? { ...current, [quote.id]: quote } : current);
+  }, []);
   const favoriteItems = useMemo<WatchlistItem[]>(
     () =>
       favoriteStocks.map((item) => {
-        const liveQuote = quoteById.get(item.id);
+        // Check the source identity before combining it with saved metadata.
+        const liveQuote = latestBoardQuote(boardQuote(quoteById.get(item.id), item), boardQuote(brokerQuotes[item.id], item));
         return {
           ...item,
+          snapshot: liveQuote,
           price: liveQuote?.price,
           changePercent: liveQuote?.changePercent,
           logoUrl: liveQuote?.logoUrl ?? item.logoUrl,
         };
       }),
-    [favoriteStocks, quoteById],
+    [favoriteStocks, quoteById, brokerQuotes],
   );
   const clockMs = clock?.getTime();
   const marketQuoteTimes = useMemo(() => {
@@ -1198,7 +1226,7 @@ export default function TradingTerminal() {
       { cache: "no-store" },
     )
       .then((data) => {
-        if (!isValidQuote(data) || data.symbol !== item.symbol || data.market !== item.market || data.exchange !== item.exchange)
+        if (!isValidQuote(data) || data.id !== key || data.symbol !== item.symbol || data.market !== item.market || data.exchange !== item.exchange)
           throw new Error("선택한 종목의 시세를 확인하지 못했어요.");
         return data as Quote;
       })
@@ -1964,6 +1992,9 @@ export default function TradingTerminal() {
           ASSETS: "내 자산",
           RECORDS: "매매 기록",
         }[workspaceView]} />
+        {workspaceView === "MARKET" || workspaceView === "WATCH" ? (
+          <MarketHomeSettings watching={workspaceView === "WATCH"} notify={notify} />
+        ) : null}
         {workspaceView === "MARKET" ? (
           <details className="market-context-menu">
             <summary>시세 기준 <ChevronDown size={13} aria-hidden="true" /></summary>
@@ -2019,9 +2050,13 @@ export default function TradingTerminal() {
         <div className="market-column instrument-browser market-discovery-stage">
           <div className="market-rankings-panel">
           <RankedMarketBrowser
+            visible={marketStarted && workspaceView === "MARKET"}
             selectedId={selected}
             onSelect={chooseSearchResult}
             savedIds={favoriteIds}
+            onBrokerQuote={onBrokerQuote}
+            saveError={Boolean(cloudFavorites.error)}
+            savePending={cloudFavorites.authenticated === null || cloudFavorites.busy || importingFavorites || Boolean(cloudFavorites.error)}
             onSave={toggleFavorite}
             recentInstruments={recentInstruments}
           >
@@ -2274,6 +2309,7 @@ export default function TradingTerminal() {
           <aside className={workspaceView === "MARKET" ? "consumer-personal market-auxiliary" : "consumer-personal"}>
             {workspaceView === "MARKET" ? marketOverview : null}
             <MarketWatchlist
+              key={cloudFavorites.owner ?? "browser"}
               accountSaved={cloudFavorites.authenticated===true}
               loadState={cloudFavorites.error ? "error" : cloudFavorites.authenticated === null ? "loading" : "ready"}
               errorMessage={cloudFavorites.error}

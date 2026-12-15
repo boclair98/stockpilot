@@ -199,7 +199,7 @@ export default function WorkerStatusPanel() {
               Google로 로그인
             </a>
           ) : (
-            <Link href="/">시장으로 돌아가기</Link>
+            <Link href="/#market-rankings">시장으로 돌아가기</Link>
           )}
         </section>
       ) : (

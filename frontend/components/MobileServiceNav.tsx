@@ -37,7 +37,7 @@ const subscribeHash = (callback: () => void) => {
 const readHash = () => window.location.hash;
 
 const primaryItems = [
-  { href: "/", label: "시장", icon: Home },
+  { href: "/#market-rankings", label: "시장", icon: Home },
   { href: "/#favorite-board-title", label: "관심", icon: Star },
   { href: "/#holdings", label: "내 자산", icon: Wallet },
   { href: "/#decision-review", label: "매매 기록", icon: History },
@@ -170,11 +170,9 @@ export default function MobileServiceNav() {
 
       <nav className="mobile-service-nav investor-mobile-nav" aria-label="모바일 주요 메뉴">
         {primaryItems.map(({ href, label, icon: Icon }) => {
-          const active = href.includes("#")
-            ? pathname + hash === href
-            : href === "/"
-              ? pathname === "/" && (!hash || ["#market-rankings", "#search-card", "#kr-top", "#us-top"].includes(hash))
-              : isCurrent(pathname, href);
+          const active = href === "/#market-rankings"
+            ? pathname === "/" && (!hash || ["#market-rankings", "#search-card", "#kr-top", "#us-top"].includes(hash))
+            : pathname + hash === href;
           return (
             <Link
               href={href}
@@ -184,7 +182,7 @@ export default function MobileServiceNav() {
               onClick={(event)=>{
                 if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || pathname !== "/") return;
                 event.preventDefault();
-                window.location.hash=href.includes("#")?href.split("#")[1]:"market-rankings";
+                window.location.hash=href.split("#")[1];
                 window.dispatchEvent(new Event("hashchange"));
               }}
             >

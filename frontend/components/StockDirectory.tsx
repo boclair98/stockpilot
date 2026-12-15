@@ -264,7 +264,7 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
   return <Root className={`stock-directory${embedded ? " market-directory" : ""}`}>
     {!embedded ? <><header className="directory-topbar">
       <Link className="directory-brand" href="/"><span><ChartNoAxesColumnIncreasing size={19} aria-hidden="true" /></span>StockPilot</Link>
-      <nav aria-label="시장 탐색"><Link href="/"><ArrowLeft size={16} />시장 순위</Link><span aria-current="page">전체 종목</span></nav>
+      <nav aria-label="시장 탐색"><Link href="/#market-rankings"><ArrowLeft size={16} />시장 순위</Link><span aria-current="page">전체 종목</span></nav>
       <WorkspaceControls themeOnly />
     </header>
     <section className="directory-intro">

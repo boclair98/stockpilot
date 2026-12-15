@@ -27,6 +27,11 @@ for(const deletion of [false,true]) test(`${deletion?'DELETE':'PUT'} sends expec
   h.respond(2,{owner:'owner-B',items:[row('private-B')]});await h.flush();
   assert.equal(h.tree().owner,'owner-B');assert.equal(h.tree().items[0].data.note,'private-B');
   assert(h.tree().error.includes('변경을 적용하지 않았어요'));assert.equal(h.requests.length,3);
+  h.tree().refresh();await h.flush();
+  assert(!h.requests[3].init.method);
+  h.respond(3,{owner:'owner-B',items:[row('private-B')]});await h.flush();
+  assert.equal(h.tree().error,'');assert.equal(h.tree().owner,'owner-B');
+  assert.equal(await staleSave(key,{note:'old-closure'}),false);assert.equal(h.requests.length,4);
 });
 
 test('late callback bound to prior owner cannot initiate a new write after an identity refresh',async t=>{

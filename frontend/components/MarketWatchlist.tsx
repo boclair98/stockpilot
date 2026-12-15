@@ -4,18 +4,10 @@ import { memo, useMemo, useState } from "react";
 import { ArrowUpRight, ChevronDown, RotateCw, SlidersHorizontal, Star } from "lucide-react";
 
 import StockRow from "./StockRow";
+import CompanyQuoteBoard from "./CompanyQuoteBoard";
+import type { BoardItem } from "@/lib/company-quotes";
 
-export type WatchlistItem = {
-  id: string;
-  symbol: string;
-  name: string;
-  market: "KR" | "US";
-  currency: "KRW" | "USD";
-  exchange: string;
-  logoUrl?: string | null;
-  price?: number;
-  changePercent?: number;
-};
+export type WatchlistItem = BoardItem & { price?: number; changePercent?: number };
 
 type Props = {
   items: WatchlistItem[];
@@ -82,7 +74,15 @@ function MarketWatchlist({ items, selectedId, onSelect, onRemove, accountSaved, 
         {hasFilters && <button type="button" onClick={()=>{setQuery("");setMarket("ALL");setSort("saved");}}>조건 초기화</button>}
         </div>
       </div>}
-      {items.length ? (
+      {items.length && dedicated ? (
+        <CompanyQuoteBoard
+          items={visible}
+          watchSort={sort}
+          onOpen={onSelect}
+          onSave={onRemove}
+          savePending={retryDisabled || loadState !== "ready"}
+        />
+      ) : items.length ? (
         <div className="favorite-strip watchlist-rows">
           {visible.length === 0 && <p role="status">조건에 맞는 관심종목이 없어요. 검색어나 시장을 바꿔보세요.</p>}
           {visible.map((item) => (

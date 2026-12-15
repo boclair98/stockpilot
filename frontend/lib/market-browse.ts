@@ -3,7 +3,7 @@ import { DIRECTORY_EXCHANGES, embeddedDirectoryCriteria, embeddedDirectorySearch
 
 export const MARKET_BROWSE_EVENT = "stockpilot:market-browse";
 export const ALL_INSTRUMENTS_HREF = "/?browse=all#market-rankings";
-export const BROWSE_METRICS = [["ALL", "전체 종목"], ["CAP", "시가총액"], ["VOLUME", "거래량"], ["UP", "상승률"], ["DOWN", "하락률"]] as const;
+export const BROWSE_METRICS = [["ALL", "전체 종목"], ["CAP", "시가총액"], ["VOLUME", "거래량"], ["UP", "상승률"], ["DOWN", "하락률"], ["BROKERS", "증권사"]] as const;
 export type BrowseMetric = typeof BROWSE_METRICS[number][0];
 export type BrowseSelection = { market: "KR" | "US"; metric: BrowseMetric; exchange: string };
 

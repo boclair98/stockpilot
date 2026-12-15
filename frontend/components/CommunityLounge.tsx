@@ -151,7 +151,7 @@ export default function CommunityLounge() {
       <header className="lounge-topbar">
         <Link className="brand" href="/"><span><Sparkles size={18} /></span>StockPilot</Link>
         <nav aria-label="주요 메뉴">
-          <Link href="/"><ArrowLeft size={15} /> 시장으로</Link>
+          <Link href="/#market-rankings"><ArrowLeft size={15} /> 시장으로</Link>
           <Link href="/growth">성장 허브</Link>
           <Link href="/league">수익률 리그</Link>
         </nav>
