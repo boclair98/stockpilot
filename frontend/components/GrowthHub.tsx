@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
   BookOpenCheck,
   BrainCircuit,
   CheckCircle2,
@@ -16,9 +15,10 @@ import {
   Swords,
   Target,
   Trash2,
-  Trophy,
 } from "lucide-react";
 import Link from "next/link";
+import PilotArt from "./PilotArt";
+import PilotNavigation from "./PilotNavigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { signInHref } from "@/lib/identity";
@@ -287,24 +287,18 @@ export default function GrowthHub() {
 
   return (
     <main className="growth-app">
-      <header className="growth-topbar">
-        <Link className="growth-brand" href="/"><span><BrainCircuit size={18} /></span>StockPilot</Link>
-        <nav>
-          <Link href="/"><ArrowLeft size={14} /> 가상투자</Link>
-          <Link href="/league"><Trophy size={14} /> 수익률 리그</Link>
-          <b><Gauge size={14} /> 성장 허브</b>
-        </nav>
-      </header>
+      <PilotNavigation current="/growth" />
 
-      <section className="growth-hero">
+      <section className="growth-hero pilot-hero">
         <div>
-          <p><span /> DAILY PRACTICE</p>
+          <PilotArt scene="growth" />
+          <p>모의투자 · 성장 허브</p>
           <h1>수익보다 오래 남는<br />나만의 투자 습관</h1>
           <small>매일 5분 예측하고, 거래 전 계획하고, 거래 후 복기해 보세요.</small>
         </div>
         <aside>
           <Flame size={26} />
-          <span><b>{data?.streak ?? 0}일 연속 참여</b><small>오늘의 챌린지와 투자일지로 기록을 이어가세요</small></span>
+          <span><b>{data ? `${data.streak}일 연속 참여` : "연속 참여 기록"}</b><small>오늘의 챌린지와 투자일지로 기록을 이어가세요</small></span>
         </aside>
       </section>
 
@@ -330,7 +324,7 @@ export default function GrowthHub() {
           <div className="growth-section-head">
             <span><BrainCircuit size={18} /></span>
             <div><p>TODAY&apos;S 5 MIN</p><h2>오늘의 익명 차트</h2></div>
-            <em>{data?.challenge.market === "US" ? "미국 시장" : "한국 시장"}</em>
+            {data?.challenge.market && <em>{data.challenge.market === "US" ? "미국 시장" : "한국 시장"}</em>}
           </div>
           {!data && !readError ? (
             <div className="growth-loading"><RefreshCw className="spin" size={19} /> 문제를 준비하고 있어요</div>

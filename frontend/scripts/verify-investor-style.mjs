@@ -121,6 +121,33 @@ async function visible(target, title) {
   assert(await canHit(), title + " is obscured or outside the viewport");
 }
 
+async function lessonChecks(page) {
+  await page.getByRole("button", { name: "첫 코스 시작" }).click();
+  await page.waitForFunction(() => document.activeElement?.classList.contains("learn-content"));
+  const heading = page.locator(".course-section h2");
+  const box = await heading.boundingBox();
+  assert(box && box.y >= 0 && box.y + box.height < page.viewportSize().height, "Course heading outside viewport");
+  const opener = page.locator(".lesson-open").first();
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await page.waitForFunction(() => document.querySelector(".lesson-modal")?.contains(document.activeElement));
+  await page.keyboard.press("Shift+Tab");
+  assert(await dialog.getByRole("button", { name: "학습 완료" }).evaluate(node => node === document.activeElement));
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.activeElement?.classList.contains("lesson-open"));
+  await opener.press("Enter");
+  await dialog.getByRole("button", { name: "학습 완료" }).click();
+  await opener.getByText("다시 보기").waitFor();
+  await page.locator(".learn-tabs").getByRole("button", { name: "용어사전" }).click();
+  const filters = page.locator(".glossary-filters button");
+  await filters.first().waitFor();
+  assert(await filters.evaluateAll(buttons => buttons.every(button => {
+    const rect = button.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= document.documentElement.clientWidth && rect.height >= 44;
+  })), "Glossary filters must wrap inside the viewport");
+}
+
 async function marketChecks(page, surface, width, releaseImages, armImageProbe) {
   const search = surface.locator("#search-card").getByRole("textbox").or(surface.locator("#search-card").getByRole("searchbox")).first();
   const ranked = surface.locator(".market-rankings-panel .ranked-list li").first();
@@ -301,6 +328,11 @@ async function scenario(width, theme, specs, { fontFallback = false, textScale =
         assert.deepEqual(current.errors, [], "Uncaught page errors");
         assert.deepEqual(current.writes, [], "Unexpected HTTP writes");
         if (stress || width === 390 || width === 1440) await capture(page, label);
+        if (spec.id === "learn") {
+          await lessonChecks(page);
+          assert.deepEqual(current.errors, []);
+          assert.deepEqual(current.writes, []);
+        }
         results.push(current);
         if (spec === market) console.log(`${label}: first stock at y=${current.firstRowTop}px, pending logo fallback=${current.initialWhilePending}`);
       } catch (error) {
@@ -327,7 +359,9 @@ try {
     // Equivalent reflow stress, not a desktop browser zoom/Chrome UI test.
     await scenario(720, "light", important, { zoomEquivalent: 2 });
     await scenario(390, "dark", important, { textScale: 1.25 });
-    await scenario(320, "light", important, { textScale: 1.25 });
+    await scenario(320, "light", [
+      ...important, ...secondary.filter(({id}) => ["learn", "league", "profile", "worker"].includes(id)),
+    ], { textScale: 1.25 });
     await scenario(390, "light", [recentSnapshot]);
   } else {
     for (const width of widths) {

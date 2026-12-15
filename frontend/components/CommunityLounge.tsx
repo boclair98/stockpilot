@@ -1,6 +1,8 @@
 "use client";
 
-import { ArrowLeft, Ban, Clock3, Flag, LogIn, MessageCircle, RefreshCw, Send, ShieldCheck, Sparkles, Trash2, Users } from "lucide-react";
+import { Ban, Clock3, Flag, LogIn, MessageCircle, RefreshCw, Send, ShieldCheck, Trash2, Users } from "lucide-react";
+import PilotArt from "./PilotArt";
+import PilotNavigation from "./PilotNavigation";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -148,22 +150,16 @@ export default function CommunityLounge() {
 
   return (
     <main className="lounge-app">
-      <header className="lounge-topbar">
-        <Link className="brand" href="/"><span><Sparkles size={18} /></span>StockPilot</Link>
-        <nav aria-label="주요 메뉴">
-          <Link href="/#market-rankings"><ArrowLeft size={15} /> 시장으로</Link>
-          <Link href="/growth">성장 허브</Link>
-          <Link href="/league">수익률 리그</Link>
-        </nav>
-      </header>
+      <PilotNavigation current="/lounge" />
 
-      <section className="lounge-hero">
+      <section className="lounge-hero pilot-hero">
         <div>
-          <p className="service-eyebrow"><MessageCircle size={15} /> STOCKPILOT LOUNGE</p>
+          <PilotArt scene="lounge" />
+          <p className="service-eyebrow"><MessageCircle size={15} /> 모의투자 · 라운지</p>
           <h1>투자 생각을 가볍게 나눠요</h1>
           <p>보유 종목과 자산은 공개하지 않고, 오늘의 배움과 투자 습관만 한 줄로 공유하는 공간이에요.</p>
         </div>
-        <div className="lounge-stat"><Users size={21} /><span><b>{writers}</b><small>최근 참여자</small></span></div>
+        <div className="lounge-stat"><Users size={21} /><span><b>{!posts.length && (loading || readError) ? "—" : writers}</b><small>최근 참여자</small></span></div>
       </section>
 
       <div className="lounge-grid">
@@ -199,7 +195,7 @@ export default function CommunityLounge() {
           )}
 
           <div className="lounge-feed-head">
-            <div><b>최신 이야기</b><span>{posts.length}개의 생각</span></div>
+            <div><b>최신 이야기</b>{(posts.length > 0 || (!loading && !readError)) && <span>{posts.length}개의 생각</span>}</div>
             <button type="button" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""} /> 새로고침</button>
           </div>
           {message && <p className="lounge-message" role="status">{message}</p>}

@@ -1,25 +1,26 @@
-import { ArrowLeft, ChartNoAxesColumnIncreasing } from "lucide-react";
+import PilotNavigation from "./PilotNavigation";
+import PilotArt from "./PilotArt";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 type Props = {
-  eyebrow: string;
+  scene: "profile" | "privacy" | "terms" | "deletion";
   title: string;
   description: string;
   children: ReactNode;
 };
 
-export default function ServicePageShell({ eyebrow, title, description, children }: Props) {
+export default function ServicePageShell({ scene, title, description, children }: Props) {
   return (
     <main className="service-page">
-      <header className="service-topbar">
-        <Link className="brand" href="/"><span><ChartNoAxesColumnIncreasing size={18} aria-hidden="true"/></span>StockPilot</Link>
-        <Link className="service-back" href="/#market-rankings"><ArrowLeft size={15} /> 시장으로 돌아가기</Link>
-      </header>
-      <section className="service-page-hero">
-        <p>{eyebrow}</p>
-        <h1>{title}</h1>
-        <span>{description}</span>
+      <PilotNavigation />
+      <section className="service-page-hero pilot-hero">
+        <div>
+          <PilotArt scene={scene} />
+          <p>{scene === "profile" || scene === "deletion" ? "내 계정" : "서비스 정책"}</p>
+          <h1>{title}</h1>
+          <span>{description}</span>
+        </div>
       </section>
       <article className="service-document">{children}</article>
       <footer className="service-page-footer">

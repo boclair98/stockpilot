@@ -164,9 +164,9 @@ export default function WorkerStatusPanel() {
       <Link className="worker-back" href="/operations">
         <ArrowLeft size={16} aria-hidden /> 운영센터로
       </Link>
-      <header className="worker-header">
+      <header className="worker-header pilot-hero">
         <div className="worker-intro">
-          <span className="worker-eyebrow">STOCKPILOT OPERATIONS</span>
+          <span className="worker-eyebrow">StockPilot · 운영 점검</span>
           <h1>워커 운영 상태</h1>
           <p>서버의 응답과 작업 점검 기록을 구분해 확인해요.</p>
         </div>

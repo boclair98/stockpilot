@@ -1,9 +1,39 @@
 "use client";
 
 import { ArrowDownRight, ArrowUpRight, Minus, Search, SlidersHorizontal, Star, X } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { EMPTY_MARKET_LENS, marketDistribution, marketLensActive, type MarketLensValue } from "@/lib/market-lens";
 import type { RankedStock } from "@/lib/ranking-comparison";
+
+export function RankingPulse({ items, movement, onChange }: {
+  items: RankedStock[];
+  movement: MarketLensValue["movement"];
+  onChange: (next: MarketLensValue["movement"]) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  const { total, up, flat, down, unknown } = marketDistribution(items);
+  const segments = [["UP", "상승", up], ["FLAT", "보합", flat], ["DOWN", "하락", down]] as const;
+  return <>
+    <button type="button" className="pulse-toggle" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
+      {segments.find(([key]) => key === movement)?.[1] ?? "등락"}
+      <span className="pulse-track" aria-hidden="true">
+        {segments.map(([key, , count]) => count ? <i key={key} data-move={key} style={{ flex: count }} /> : null)}
+        {unknown ? <i style={{ flex: unknown }} /> : null}
+      </span>
+    </button>
+    <div id={id} className="ranking-pulse" data-expanded={expanded} role="group" aria-label={`불러온 ${total}종목 등락 필터`}>
+      <span>불러온 {total}종목</span>
+      {segments.map(([key, label, count]) => (
+        <button key={key} type="button" aria-pressed={movement === key} data-move={key}
+          onClick={() => onChange(movement === key ? "ALL" : key)}>
+          {label} <b>{count}</b>
+        </button>
+      ))}
+      {unknown ? <span>미확인 {unknown}</span> : null}
+    </div>
+  </>;
+}
 
 export default function MarketLens({ items, value, currency, matched, error, onChange }: {
   items: RankedStock[]; value: MarketLensValue; currency: "KRW" | "USD"; matched: number; error: string;

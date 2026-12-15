@@ -51,6 +51,7 @@ function harness(url = initial, options = {}) {
       if(name==='next/link')return {default:'a'};if(name==='lucide-react')return new Proxy({},{get:()=> 'icon'});
       if(name==='@/lib/cloud-saved')return {useCloudSaved:()=>cloud};
       if(name.includes('ComparisonInspector'))return {default:'inspector'};
+      if(name==='./StockPilotShellParts'||name==='./PilotArt')return load('components/'+name.slice(2)+'.tsx');
       if(/StockLogo|WorkspaceControls/.test(name))return {default:'stub'};
       if(name.startsWith('@/lib/'))return load(name.slice(2)+'.ts');
       throw new Error(`Unexpected import ${name}`);

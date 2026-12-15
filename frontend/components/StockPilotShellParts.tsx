@@ -1,4 +1,21 @@
 import type { MouseEventHandler, ReactNode } from "react";
+import { ShieldCheck } from "lucide-react";
+
+export function PilotMark() {
+  return (
+    <span className="pilot-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+        <path d="M4 14 27 5 18 28l-4-10z" fill="white" />
+        <path d="m14 18 13-13-16 11.8V24l4.3-3.1z" fill="#91f5e3" />
+        <path d="m14 18-3 6 4.3-3.1z" fill="#3148bf" />
+      </svg>
+    </span>
+  );
+}
+
+export function PaperLabel() {
+  return <span className="market-paper-label"><ShieldCheck size={15} aria-hidden="true" />모의투자</span>;
+}
 
 const accountActionClass =
   "stockpilot-account-action flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium";
@@ -31,7 +48,7 @@ export function StockPilotPageHeading({ title }: { title: string }) {
   return (
     <div className="workspace-section-title flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
       <h1>{title}</h1>
-      <span className="market-paper-label">모의투자</span>
+      <PaperLabel />
     </div>
   );
 }

@@ -140,7 +140,7 @@ async function run(width, failedFirstRead = false) {
     const marketLink = page.locator(".practice-market-link");
     await marketLink.waitFor({ state: "visible" });
     const marketTarget = new URL(await marketLink.getAttribute("href"), origin);
-    assert.equal(marketTarget.href, `${origin}/`, "The exit link must return to the StockPilot market");
+    assert.equal(marketTarget.href, `${origin}/#market-rankings`, "The exit link must explicitly return to the market even if a different home is saved");
 
     if (failedFirstRead) {
       const failure = page.locator(".practice-app .practice-loading");

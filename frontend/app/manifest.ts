@@ -11,8 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/?source=pwa",
     scope: "/",
     display: "standalone",
-    background_color: "#f7f9fb",
-    theme_color: "#18c899",
+    background_color: "#090f1c",
+    theme_color: "#4349d6",
     lang: "ko-KR",
     categories: ["finance", "education"],
     icons: [

@@ -1,7 +1,8 @@
-import { ArrowLeft, ArrowUpRight, BarChart3, Bell, ChevronRight, Compass, History, Layers2, Search, ShieldCheck, Trophy, WalletCards } from "lucide-react";
+import { ArrowUpRight, Bell, ChevronRight, Compass, History, Layers2, Search, ShieldCheck, Trophy, WalletCards } from "lucide-react";
 import Link from "next/link";
 import ShareSiteButton from "@/components/ShareSiteButton";
-import WorkspaceControls from "@/components/WorkspaceControls";
+import PilotNavigation from "@/components/PilotNavigation";
+import PilotArt from "@/components/PilotArt";
 import { publicPageMetadata } from "@/lib/site-metadata";
 
 export const metadata = publicPageMetadata("/guide", "모의투자 시작 가이드", "실제 한국·미국 주식 시세로 종목을 찾고, 연습 자금으로 주문하고, 나만의 투자 판단을 복기해 보세요.");
@@ -22,13 +23,11 @@ const features = [
 export default function GuidePage() {
   return <main className="guide-page">
     <a className="guide-skip" href="#guide-content">본문으로 건너뛰기</a>
-    <header className="guide-header">
-      <Link className="guide-brand" href="/" aria-label="StockPilot 시장 홈"><span><BarChart3 size={21}/></span>StockPilot</Link>
-      <div className="guide-header-actions"><Link className="guide-back" href="/#market-rankings" aria-label="시장으로 돌아가기" title="시장으로 돌아가기"><ArrowLeft size={16} aria-hidden="true"/><span>시장으로 돌아가기</span></Link><WorkspaceControls themeOnly/></div>
-    </header>
+    <PilotNavigation current="/guide" />
 
-    <section className="guide-hero" id="guide-content">
+    <section className="guide-hero pilot-hero" id="guide-content">
       <div className="guide-hero-copy">
+        <PilotArt scene="guide" />
         <p className="guide-eyebrow"><span aria-hidden="true"/> 처음 만나는 StockPilot</p>
         <h1>투자, 내 돈 없이<br/><em>먼저 연습해요.</em></h1>
         <p className="guide-lead">실제 시세로 한국·미국 주식을 살펴보고,<br className="guide-desktop-break"/> 연습 자금으로 나만의 판단을 확인해 보세요.</p>

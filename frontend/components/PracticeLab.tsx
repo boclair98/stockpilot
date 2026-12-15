@@ -3,13 +3,13 @@
 import {
   ArrowLeft,
   ArrowRight,
-  ChartNoAxesColumnIncreasing,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
 import WorkspaceControls from "@/components/WorkspaceControls";
+import { PilotMark } from "@/components/StockPilotShellParts";
 import { useEffect, useMemo, useState } from "react";
 import { requestJson } from "@/lib/reliable-request";
 import { parseStockHistory, type StockHistoryPoint } from "@/lib/stock-chart";
@@ -136,6 +136,7 @@ export default function PracticeLab() {
   const returnRate = (equity / initialCash - 1) * 100;
   const displayedReturn = Number(returnRate.toFixed(2));
   const finished = Boolean(items.length && index >= items.length - 1);
+  const rounds = items.length - startingIndex(items.length) - 1;
 
   function trade(side: "BUY" | "SELL") {
     if (!current || pending || finished) return;
@@ -203,17 +204,27 @@ export default function PracticeLab() {
   return (
     <main className="practice-app">
       <header className="practice-topbar">
-        <Link className="practice-brand" href="/"><span><ChartNoAxesColumnIncreasing size={18} aria-hidden="true" /></span>StockPilot</Link>
+        <Link className="practice-brand" href="/"><PilotMark />StockPilot</Link>
         <Link className="practice-market-link" href="/#market-rankings"><ArrowLeft size={16} aria-hidden="true" /> 시장으로</Link>
         <WorkspaceControls />
       </header>
 
       <section className="practice-hero">
         <div>
-          <p>과거 시세 연습</p>
+          <p>모의투자 · 과거 시세</p>
           <h1>과거 시세로 판단 연습</h1>
-          <span>매수·매도하거나 기다려 보세요. 다음 가격을 열면 그날의 판단과 종가를 나란히 볼 수 있어요.</span>
-          <span className="practice-session-note">로그인 없이 이용해요. 종목을 바꾸거나 다시 시작하거나 화면을 나가면 기록은 저장되지 않아요.</span>
+          <span>매수·매도하거나 기다려 보세요. 다음 거래일을 열면 내 판단과 종가를 비교할 수 있어요.</span>
+          <span className="practice-session-note">로그인 없이 모의계좌와 별도로 연습해요. 종목을 바꾸거나 다시 시작하거나 화면을 나가면 기록은 저장되지 않아요.</span>
+        </div>
+        <div className="replay-flight" aria-hidden="true">
+          <svg viewBox="0 0 340 140" fill="none">
+            <path d="M3 97c69 12 102-40 78-46-30-7-32 87 80 51l61-22" stroke="currentColor" strokeWidth="2" strokeDasharray="5 6" strokeLinecap="round" />
+            <path d="m169 62 127-43-51 107-23-46z" fill="#5369ed" />
+            <path d="m169 62 127-43-91 55z" fill="#aabfff" />
+            <path d="m205 74 91-55-74 61-16 28z" fill="#5ee5d1" />
+            <path d="m206 108 16-28 9 18z" fill="#3441bc" />
+            <path d="m128 16 3 10 10 3-10 3-3 10-3-10-10-3 10-3zm168 69 2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="currentColor" />
+          </svg>
         </div>
       </section>
 
@@ -234,12 +245,26 @@ export default function PracticeLab() {
       ) : (
         <section className="practice-grid">
           <div className="replay-market">
+            {rounds > 0 ? <div className="replay-progress">
+              <b>{finished ? "연습 완료" : "거래일 공개"}</b>
+              <progress value={reflections.length} max={rounds} aria-label="다음 거래일 공개 횟수" />
+              <span>{reflections.length} / {rounds}회</span>
+            </div> : null}
             <div className="replay-head">
               <span><small>현재 공개된 날짜</small><b><time dateTime={current.date} aria-live="polite">{current.date.replaceAll("-", ".")}</time></b></span>
               <span><small>종가</small><strong>{money(current.close, preset.currency)}</strong></span>
             </div>
             <div className="replay-chart">
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points={chartPoints} /></svg>
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="replay-fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop stopColor="currentColor" stopOpacity=".28" />
+                    <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                {visible.length > 1 && <polygon points={`0,100 ${chartPoints} 100,100`} fill="url(#replay-fill)" />}
+                <polyline points={chartPoints} />
+              </svg>
               <span>{finished ? "마지막 거래일까지 확인했어요" : "이후 가격은 아직 공개되지 않았어요"}</span>
             </div>
             <div className="ohlc">

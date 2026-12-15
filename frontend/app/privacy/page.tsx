@@ -4,7 +4,7 @@ import ServicePageShell from "@/components/ServicePageShell";
 export const metadata: Metadata = { title: "개인정보처리방침" };
 
 export default function PrivacyPage() {
-  return <ServicePageShell eyebrow="PRIVACY" title="개인정보처리방침" description="StockPilot이 어떤 정보를 왜 처리하는지 알기 쉽게 안내합니다.">
+  return <ServicePageShell scene="privacy" title="개인정보처리방침" description="StockPilot이 어떤 정보를 왜 처리하는지 알기 쉽게 안내합니다.">
     <p className="document-date">개인 투자 기능 안내 추가: 2026년 10월 14일</p>
     <section><h2>1. 처리하는 정보</h2><p>Google 로그인 시 식별자, 이름, 이메일, 프로필 사진을 처리합니다. 서비스 이용 과정에서 가상 주문·보유자산·관심종목·투자 일지·리그 참여 기록·라운지 작성글이 저장될 수 있습니다. Pro·Team 출시 알림을 신청하면 별도 연락처를 추가로 받지 않고, 로그인 계정 식별자와 관심 플랜만 저장합니다. 푸시 알림을 허용하면 알림 전송용 기기 토큰과 알림 설정을 처리합니다.</p></section>
     <section><h2>2. 이용 목적</h2><p>로그인 상태 유지, 가상 포트폴리오 제공, 주문 및 활동 기록 보존, 수익률 계산, 맞춤형 알림 발송, 부정 이용 방지와 서비스 안정성 개선을 위해 사용합니다.</p></section>

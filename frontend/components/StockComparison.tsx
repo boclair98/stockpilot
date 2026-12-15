@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, BarChart3, Bookmark, Check, Copy, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { PilotMark } from "./StockPilotShellParts";
+import PilotArt from "./PilotArt";
 import StockLogo from "./StockLogo";
 import WorkspaceControls from "./WorkspaceControls";
 import ComparisonInspector from "./ComparisonInspector";
@@ -221,9 +223,17 @@ export default function StockComparison() {
 
   return <main className="app workspace-app consumer-app comparison-page">
     <a className="skip-link" href="#comparison-content">본문으로 건너뛰기</a>
-    <header className="topbar"><Link className="brand" href="/"><span><BarChart3 size={18}/></span>StockPilot</Link><nav className="workspace-primary" aria-label="주요 메뉴"><Link href="/#market-rankings">시장</Link><Link href="/#favorite-board-title">관심종목</Link><Link href="/#holdings">내 자산</Link><Link href="/compare" aria-current="page">종목 비교</Link></nav><div className="top-actions"><WorkspaceControls/><Link className="comparison-back" aria-label="시장으로 돌아가기" href="/#market-rankings"><ArrowLeft size={18}/><span>시장으로</span></Link></div></header>
+    <header className="topbar"><Link className="brand" href="/"><PilotMark />StockPilot</Link><nav className="workspace-primary" aria-label="주요 메뉴"><Link href="/#market-rankings">시장</Link><Link href="/#favorite-board-title">관심종목</Link><Link href="/#holdings">내 자산</Link><Link href="/compare" aria-current="page">종목 비교</Link></nav><div className="top-actions"><WorkspaceControls/><Link className="comparison-back" aria-label="시장으로 돌아가기" href="/#market-rankings"><ArrowLeft size={18}/><span>시장으로</span></Link></div></header>
     <div id="comparison-content" className="comparison-content">
-      <div className="comparison-heading"><div><p className="workspace-eyebrow">STOCKPILOT · 종목 비교</p><h1>함께 놓고 살펴보세요</h1><p>가격 숫자보다, 같은 기간의 움직임을 비교해 보세요.</p></div><button type="button" disabled={!items.length||loading} onClick={()=>retry()}><RefreshCw size={17}/> 다시 조회</button></div>
+      <div className="comparison-heading pilot-hero">
+        <div>
+          <PilotArt scene="compare" />
+          <p className="workspace-eyebrow">모의투자 · 종목 비교</p>
+          <h1>함께 놓고 살펴보세요</h1>
+          <p>같은 기간의 가격 변화와 최대 하락폭을 비교해요.</p>
+        </div>
+        {items.length > 0 && <button type="button" disabled={loading} onClick={()=>retry()}><RefreshCw size={17}/> 다시 조회</button>}
+      </div>
       <section className="comparison-panel" aria-labelledby="compare-search-title"><header><h2 id="compare-search-title"><Search size={20}/> 비교할 종목 찾기</h2><span>{items.length}/3개 선택</span></header><label className="comparison-search">회사명·코드·티커<input ref={searchInput} type="search" value={query} placeholder="삼성전자, 005930, AAPL" onChange={e=>{searchVersion.current++;searchRequest.current?.abort();setQuery(e.target.value);setSearching(Boolean(e.target.value.trim()));setResults([]);setSearchError('');}}/></label>
         <div className="comparison-presets">{presets.map(item=><button type="button" key={item.id} onClick={()=>add(item)} disabled={items.some(value=>value.id===item.id)}>{item.name}{items.some(value=>value.id===item.id)?<Check size={14}/>:null}</button>)}</div>
         {restoring?<p role="status">공유한 종목을 불러오고 있어요…</p>:items.length>=2?<a className="comparison-jump" href="#compare-chart-title">비교 결과로 이동 <ArrowUpRight size={16}/></a>:null}
@@ -249,7 +259,14 @@ export default function StockComparison() {
         <header><h2 id="compare-save-title"><Bookmark size={20}/> 다음에 이어보기</h2><span>{cloud.authenticated===true?"내 계정에 저장":cloud.authenticated===false?"이 브라우저에 저장":"계정 확인 중"}</span></header>
         <label className="comparison-note">비교하며 발견한 점<textarea value={note} disabled={privateOwner==='pending'} maxLength={1200} onChange={e=>{const value=e.target.value;setNotice('');setPrivateDraft(current=>current.scope===privateDraft.scope?{...current,note:value,notice:'',revision:current.revision+1}:current);}} placeholder="어떤 차이를 발견했나요?"/></label>
         <div className="comparison-actions"><small>{note.length}/1,200자</small><button type="button" onClick={()=>void save()} disabled={items.length<2||cloud.busy||privateOwner==='pending'}><Bookmark size={16}/> 비교 저장</button><button type="button" onClick={()=>void copyLink()} disabled={items.length<2}><Copy size={16}/> 종목 링크 복사</button></div>
-        <div className="comparison-saved">{saved.length?saved.map(entry=><div key={entry.id}><button type="button" onClick={()=>openSaved(entry)}><b>{entry.name}</b><small>{{5:'1주',20:'1개월',60:'3개월'}[entry.days]} · 비교와 개인 메모 열기</small></button><button type="button" disabled={cloud.busy} aria-label={`${entry.name} 저장 목록 삭제`} onClick={()=>{if(cloud.authenticated===true)void cloud.save(entry.id,null);else if(cloud.authenticated===false)persist(saved.filter(value=>value.id!==entry.id));}}><Trash2 size={17}/></button></div>):<p>아직 저장한 비교가 없어요.</p>}</div>
+        <div className="comparison-saved">
+          {saved.map(entry=><div key={entry.id}><button type="button" onClick={()=>openSaved(entry)}><b>{entry.name}</b><small>{{5:'1주',20:'1개월',60:'3개월'}[entry.days]} · 비교와 개인 메모 열기</small></button><button type="button" disabled={cloud.busy} aria-label={`${entry.name} 저장 목록 삭제`} onClick={()=>{if(cloud.authenticated===true)void cloud.save(entry.id,null);else if(cloud.authenticated===false)persist(saved.filter(value=>value.id!==entry.id));}}><Trash2 size={17}/></button></div>)}
+          {!saved.length && !cloud.error && (
+            cloud.busy || privateOwner === "pending"
+              ? <p role="status">저장한 비교를 확인하고 있어요.</p>
+              : <p>아직 저장한 비교가 없어요.</p>
+          )}
+        </div>
         {cloud.error?<div role="alert"><p>{cloud.error}</p><button type="button" onClick={cloud.refresh}>계정 기록 다시 조회</button></div>:null}
       </section>
       {shareLink?<label className="comparison-search comparison-panel">공유할 종목 링크<input type="url" readOnly value={shareLink} onFocus={e=>e.currentTarget.select()}/></label>:null}

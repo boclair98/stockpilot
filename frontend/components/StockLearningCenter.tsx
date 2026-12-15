@@ -23,13 +23,15 @@ import {
   Sparkles,
   Star,
   Target,
-  TrendingUp,
   Trophy,
   WalletCards,
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import PilotNavigation from "./PilotNavigation";
+import PilotArt from "./PilotArt";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDialogFocus } from "@/lib/dialog-focus";
 
 import {
   glossary,
@@ -85,6 +87,11 @@ function formatMoney(value: number, currency: Quote["currency"]) {
   }).format(value);
 }
 
+function QuoteChange({ value }: { value: number }) {
+  if (!Number.isFinite(value)) return <small>—</small>;
+  return <small className={value > 0 ? "up" : value < 0 ? "down" : ""}>{value > 0 ? "+" : ""}{value.toFixed(2)}%</small>;
+}
+
 function LessonCard({
   lesson,
   completed,
@@ -124,6 +131,7 @@ function LessonCard({
 
 export default function StockLearningCenter() {
   const [activeTab, setActiveTab] = useState<Tab>("home");
+  const content = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState<SavedProgress>(emptyProgress);
   const [loaded, setLoaded] = useState(false);
   const [selectedLesson, setSelectedLesson] = useState<LearningLesson | null>(null);
@@ -224,19 +232,8 @@ export default function StockLearningCenter() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!selectedLesson) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelectedLesson(null);
-    };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [selectedLesson]);
+  const closeLesson = useCallback(() => setSelectedLesson(null), []);
+  useDialogFocus(Boolean(selectedLesson), ".lesson-modal", closeLesson);
 
   const completedCount = progress.completed.length;
   const completionRate = Math.round((completedCount / lessons.length) * 100);
@@ -294,7 +291,10 @@ export default function StockLearningCenter() {
 
   function goToTab(tab: Tab) {
     setActiveTab(tab);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    requestAnimationFrame(() => {
+      content.current?.focus({ preventScroll: true });
+      content.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    });
   }
 
   const quiz = quizQuestions[quizIndex];
@@ -303,18 +303,12 @@ export default function StockLearningCenter() {
 
   return (
     <main className="learn-page">
-      <header className="learn-topbar">
-        <Link className="learn-brand" href="/"><span><TrendingUp size={18} /></span>StockPilot</Link>
-        <nav aria-label="학습센터 바로가기">
-          <Link href="/guide">이용 가이드</Link>
-          <Link href="/practice">시세 연습</Link>
-          <Link className="market-link" href="/#market-rankings">시장 보기 <ArrowRight size={14} /></Link>
-        </nav>
-      </header>
+      <PilotNavigation current="/learn" />
 
-      <section className="learn-hero">
+      <section className="learn-hero pilot-hero">
         <div className="learn-hero-copy">
-          <p><Sparkles size={14} /> STOCKPILOT ACADEMY</p>
+          <PilotArt scene="learn" />
+          <p><Sparkles size={14} /> 모의투자 · 주식 학습</p>
           <h1>주식이 뭔지부터<br /><em>내 판단을 만드는 법</em>까지</h1>
           <span>어려운 용어를 외우는 대신, 실제 시세를 읽고 가상투자로 확인하면서 배워요.</span>
           <div className="learn-hero-actions">
@@ -337,11 +331,11 @@ export default function StockLearningCenter() {
       </section>
 
       {quotes.length > 0 && (
-        <div className="learn-live-ribbon" aria-label="실시간 학습 시세">
-          <span className="ribbon-live"><i /> LIVE <small>5초 갱신</small></span>
-          <div>
-            {[...quotes.slice(0, 8), ...quotes.slice(0, 8)].map((item, index) => (
-              <span key={`${item.id}-${index}`}><b>{item.name}</b><em>{formatMoney(item.price, item.currency)}</em><small className={item.changePercent >= 0 ? "up" : "down"}>{item.changePercent >= 0 ? "+" : ""}{item.changePercent.toFixed(2)}%</small></span>
+        <div className="learn-live-ribbon" aria-label="학습 시세">
+          <span className="ribbon-live">학습 시세</span>
+          <div tabIndex={0} role="region" aria-label="조회한 시세 목록">
+            {quotes.slice(0, 8).map((item) => (
+              <span key={item.id}><b>{item.name}</b><em>{formatMoney(item.price, item.currency)}</em><QuoteChange value={item.changePercent} /></span>
             ))}
           </div>
         </div>
@@ -355,7 +349,7 @@ export default function StockLearningCenter() {
         ))}
       </nav>
 
-      <div className="learn-content">
+      <div className="learn-content" ref={content} tabIndex={-1} role="region" aria-label={tabs.find(({ id }) => id === activeTab)?.label}>
         {activeTab === "home" && (
           <>
             <section className="learn-section">
@@ -391,13 +385,13 @@ export default function StockLearningCenter() {
                     <div><span>{currentQuote.market === "KR" ? "한국" : "미국"} · {currentQuote.exchange}</span><small>{currentQuote.source}</small></div>
                     <h3>{currentQuote.name}</h3><p>{currentQuote.symbol}</p>
                     <strong>{formatMoney(currentQuote.price, currentQuote.currency)}</strong>
-                    <em className={currentQuote.changePercent >= 0 ? "up" : "down"}>{currentQuote.changePercent >= 0 ? "+" : ""}{currentQuote.changePercent.toFixed(2)}%</em>
+                    <QuoteChange value={currentQuote.changePercent} />
                   </article>
                   <div className="quote-explanations">
                     <article><span>01</span><div><b>현재가</b><p>가장 최근 거래가 성사된 가격이에요. 다음 주문 가격을 보장하지는 않아요.</p></div></article>
                     <article><span>02</span><div><b>등락률</b><p>전 거래일 기준 가격과 비교한 변화율이에요. 기업 가치 전체가 그만큼 변했다는 뜻은 아니에요.</p></div></article>
                     <article><span>03</span><div><b>거래소·통화</b><p>{currentQuote.market === "KR" ? "원화로 거래하며 KRX·NXT 세션과 가격을 확인해요." : "달러로 거래하며 환율에 따라 원화 수익이 달라질 수 있어요."}</p></div></article>
-                    <article><span>04</span><div><b>데이터 시각</b><p>{new Date(currentQuote.asOf).toLocaleString("ko-KR")} 기준이에요. 투자 전 최신 여부를 확인해요.</p></div></article>
+                    <article><span>04</span><div><b>데이터 시각</b><p>{Number.isFinite(Date.parse(currentQuote.asOf)) ? `${new Date(currentQuote.asOf).toLocaleString("ko-KR")} 기준이에요.` : "시세 시각 미확인."} 투자 전 최신 여부를 확인해요.</p></div></article>
                   </div>
                 </div>
               ) : (
@@ -436,7 +430,7 @@ export default function StockLearningCenter() {
         {activeTab === "glossary" && (
           <section className="learn-section glossary-section">
             <div className="section-heading"><div><p>PLAIN KOREAN</p><h2>어려운 주식 용어를 쉽게</h2><span>{glossary.length}개 핵심 용어를 예시와 함께 정리했어요.</span></div></div>
-            <label className="glossary-search"><Search size={18} /><input value={glossaryQuery} onChange={(event) => setGlossaryQuery(event.target.value)} placeholder="PER, 시장가, 평가손익처럼 검색해 보세요" /><kbd>{filteredGlossary.length}개</kbd></label>
+            <label className="glossary-search"><Search size={18} /><input aria-label="주식 용어 검색" value={glossaryQuery} onChange={(event) => setGlossaryQuery(event.target.value)} placeholder="PER, 시장가, 평가손익" /><kbd>{filteredGlossary.length}개</kbd></label>
             <div className="glossary-filters" role="group" aria-label="용어 분류">
               {glossaryCategories.map((category) => <button type="button" className={glossaryCategory === category ? "active" : ""} onClick={() => setGlossaryCategory(category)} key={category}>{category}</button>)}
             </div>
@@ -512,7 +506,7 @@ export default function StockLearningCenter() {
 
       {selectedLesson && (
         <div className="lesson-modal-layer" role="presentation">
-          <button className="lesson-modal-backdrop" type="button" aria-label="학습 내용 닫기" onClick={() => setSelectedLesson(null)} />
+          <button className="lesson-modal-backdrop" tabIndex={-1} type="button" aria-label="학습 내용 닫기" onClick={closeLesson} />
           <section className="lesson-modal" role="dialog" aria-modal="true" aria-labelledby="lesson-modal-title">
             <header><div><span>{selectedLesson.level} · {selectedLesson.minutes}분</span><h2 id="lesson-modal-title">{selectedLesson.title}</h2></div><button type="button" aria-label="학습 내용 닫기" onClick={() => setSelectedLesson(null)}><X size={20} /></button></header>
             <div className="lesson-modal-body"><p className="lesson-lead">{selectedLesson.summary}</p><h3>이것만은 기억해요</h3><ul>{selectedLesson.takeaways.map((item) => <li key={item}><CheckCircle2 size={17} /><span>{item}</span></li>)}</ul><div className="lesson-warning"><ShieldAlert size={18} /><div><b>판단 전 잠깐</b><p>{selectedLesson.caution}</p></div></div></div>

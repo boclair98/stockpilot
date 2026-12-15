@@ -3,8 +3,79 @@
 .practice-app .practice-topbar .workspace-controls { display: flex; gap: 2px; border: 0; background: transparent; padding: 0; }
 .practice-app .practice-topbar .workspace-controls button { width: 44px; min-height: 44px; padding: 0; }
 .practice-app .practice-topbar .practice-market-link { margin-inline-start: auto; }
-.practice-app .replay-chart > span { background: var(--ws-surface); border: 1px solid var(--ws-line); color: var(--ws-ink); font-size: 13px; }
-.practice-app .practice-hero { display: block; padding-block: clamp(16px, 2vw, 26px); }
+.practice-app .replay-chart {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 6px;
+  padding: 12px;
+}
+.practice-app .replay-chart > span {
+  position: static;
+  justify-self: end;
+  background: var(--ws-surface);
+  border: 1px solid var(--ws-line);
+  color: var(--ws-ink);
+  font-size: 13px;
+}
+html[data-theme] .practice-app .practice-hero {
+  display: block;
+  padding-block: clamp(16px, 2vw, 26px);
+  margin-top: 12px;
+  border: 1px solid var(--ws-line);
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 100% 0, var(--pilot-halo), transparent 65%),
+    linear-gradient(115deg, var(--pilot-glow), transparent), var(--ws-surface);
+  word-break: keep-all;
+}
+.practice-hero .replay-flight { display: none; }
+@media (min-width: 1024px) {
+  html[data-theme] .practice-app .practice-hero {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) min(30%, 340px);
+    gap: 16px;
+  }
+  .practice-hero .replay-flight {
+    display: block;
+    color: var(--ws-brand);
+    filter: drop-shadow(0 8px 12px var(--pilot-glow));
+  }
+}
+.practice-app .replay-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ws-muted);
+}
+.practice-app .replay-progress progress {
+  min-width: 0;
+  height: 6px;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--ws-soft);
+  accent-color: var(--ws-brand);
+  flex: 1;
+}
+.replay-progress progress::-webkit-progress-bar { background: var(--ws-soft); }
+.replay-progress progress::-webkit-progress-value { background: linear-gradient(90deg, #6752ea, #24b9bd); }
+.practice-app .replay-chart::before { display: none; }
+html[data-theme] .practice-app .replay-market .replay-chart svg {
+  position: static;
+  width: 100%;
+  height: 100%;
+  color: var(--ws-brand);
+  background: repeating-linear-gradient(transparent 0 calc(25% - 1px), var(--ws-line) calc(25% - 1px) 25%);
+}
+.practice-app .replay-market .replay-chart polyline { stroke: currentColor; }
+html[data-theme] .practice-app .practice-presets button[aria-pressed="true"] {
+  background: linear-gradient(115deg, var(--pilot-glow), var(--pilot-halo)), var(--ws-surface);
+  border-color: var(--ws-brand);
+  box-shadow: inset 0 -3px var(--ws-brand);
+}
 .practice-app .practice-hero > div > span { max-width: 72ch; }
 .practice-app .practice-hero h1 { margin: 4px 0 8px; font-size: clamp(24px, 3vw, 36px); }
 .practice-app .replay-review { padding: clamp(16px, 2.4vw, 28px); min-width: 0; background: var(--ws-surface); color: var(--ws-ink); border: 1px solid var(--ws-line); border-radius: 16px; }

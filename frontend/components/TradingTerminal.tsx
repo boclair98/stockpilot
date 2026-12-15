@@ -18,6 +18,7 @@ import {
   BookOpen,
   Bell,
   BrainCircuit,
+  ChartCandlestick,
   ChevronRight,
   ChevronDown,
   Compass,
@@ -27,6 +28,7 @@ import {
   LogIn,
   LogOut,
   PieChart,
+  Play,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -39,7 +41,7 @@ import {
 import DeferredMount from "./DeferredMount";
 import MarketIndexChart, { type IndexData } from "./MarketIndexChart";
 import WorkspaceControls from "./WorkspaceControls";
-import { StockPilotAccountAction, StockPilotAccountIdentity, StockPilotFooter, StockPilotPageHeading } from "./StockPilotShellParts";
+import { PaperLabel, PilotMark, StockPilotAccountAction, StockPilotAccountIdentity, StockPilotFooter, StockPilotPageHeading } from "./StockPilotShellParts";
 import CommandSearch from "./CommandSearch";
 import DecisionNotebook from "./DecisionNotebook";
 import RankedMarketBrowser from "./RankedMarketBrowser";
@@ -1889,9 +1891,7 @@ export default function TradingTerminal() {
       </a>
       <header className="topbar">
         <Link className="brand" href="/">
-          <span>
-            <BarChart3 size={18} />
-          </span>
+          <PilotMark />
           StockPilot
         </Link>
         <nav className="workspace-primary" aria-label="주요 메뉴">
@@ -1899,28 +1899,34 @@ export default function TradingTerminal() {
             href="#market-rankings"
             aria-current={workspaceView === "MARKET" ? "page" : undefined}
           >
-            시장
+            <ChartCandlestick size={17} aria-hidden="true" /> 시장
           </a>
           <a
             href="#favorite-board-title"
             aria-current={workspaceView === "WATCH" ? "page" : undefined}
           >
-            관심종목
+            <Star size={17} aria-hidden="true" /> 관심종목
           </a>
           <a
             href="#holdings"
             aria-current={workspaceView === "ASSETS" ? "page" : undefined}
           >
-            내 자산
+            <Wallet size={17} aria-hidden="true" /> 내 자산
           </a>
           <a
             href="#decision-review"
             aria-current={workspaceView === "RECORDS" ? "page" : undefined}
           >
-            매매 기록
+            <History size={17} aria-hidden="true" /> 매매 기록
           </a>
         </nav>
         <div className="top-actions">
+          {workspaceView === "MARKET" ? (
+            <Link className="replay-entry" href="/practice" aria-label="로그인 없이 과거 시세로 연습">
+              <Play size={14} fill="currentColor" aria-hidden="true" />
+              <span><span>로그인 없이 </span><span>과거 시세로 </span>연습</span>
+            </Link>
+          ) : null}
           <CommandSearch onChoose={chooseSearchResult} showTrigger={workspaceView !== "MARKET"} />
           {workspaceView !== "MARKET" ? <button
             type="button"
@@ -1992,6 +1998,7 @@ export default function TradingTerminal() {
           ASSETS: "내 자산",
           RECORDS: "매매 기록",
         }[workspaceView]} />
+        {workspaceView === "MARKET" ? <p className="paper-intro">종목을 고르고 연습 자금으로 매수·매도해 보세요.</p> : null}
         {workspaceView === "MARKET" || workspaceView === "WATCH" ? (
           <MarketHomeSettings watching={workspaceView === "WATCH"} notify={notify} />
         ) : null}
@@ -2034,7 +2041,7 @@ export default function TradingTerminal() {
           <button type="button" className="back-to-market" onClick={detailFromWatch ? () => history.back() : showMarket}>
             {detailFromWatch ? "← 관심종목으로 돌아가기" : "← 시장으로 돌아가기"}
           </button>
-          <span>모의투자</span>
+          <PaperLabel />
         </div>
       ) : null}
       {workspaceView === "ASSETS" ? <AssetBalanceOverview
@@ -2556,6 +2563,7 @@ export default function TradingTerminal() {
         >
           <div className="ticket-title">
             <h2 id="order-ticket-title">모의 주문</h2>
+            <span className="ticket-funds"><ShieldCheck size={15} aria-hidden="true" />연습 자금 전용</span>
             <button
               type="button"
               onClick={closeMobileOrder}

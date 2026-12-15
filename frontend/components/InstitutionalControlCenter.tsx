@@ -1,7 +1,8 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, LockKeyhole, RefreshCw, ShieldCheck } from "lucide-react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
+import PilotArt from "./PilotArt";
 import Link from "next/link";
 
 type Control = {
@@ -61,29 +62,44 @@ export default function InstitutionalControlCenter() {
   const [access, setAccess] = useState<AccessState | null>(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<Control | null>(null);
+  const revision = useRef(0);
+
+  const clearProtected = useCallback((code: number) => {
+    revision.current++;
+    setStatus(code);
+    setAccess(null);
+    setOverview(null);
+    setEvents([]);
+    setForm(null);
+  }, []);
 
   const load = useCallback(async () => {
+    const request = ++revision.current;
     try {
       setError("");
+      setStatus(null);
+      setAccess(null);
       const [nextOverview, nextEvents] = await Promise.all([
         api<Overview>("/api/operations/overview"),
         api<AuditEvent[]>("/api/operations/audit-events?limit=20"),
       ]);
+      if (request !== revision.current) return;
       setOverview(nextOverview);
       setForm(nextOverview.control);
       setEvents(nextEvents);
       setStatus(200);
     } catch (reason) {
+      if (request !== revision.current) return;
       const caught = reason as Error & { status?: number };
       setError(caught.message);
-      setStatus(caught.status || 500);
+      clearProtected(caught.status || 500);
+      const check = revision.current;
       try {
-        setAccess(await api<AccessState>("/api/operations/access"));
-      } catch {
-        setAccess(null);
-      }
+        const current = await api<AccessState>("/api/operations/access");
+        if (check === revision.current) setAccess(current);
+      } catch { /* The access hint is optional; keep the original error. */ }
     }
-  }, []);
+  }, [clearProtected]);
 
   useEffect(() => {
     // Loading server state is the synchronization this effect owns.
@@ -103,6 +119,8 @@ export default function InstitutionalControlCenter() {
       });
       await load();
     } catch (reason) {
+      const code = (reason as { status?: number }).status;
+      if (code === 401 || code === 403) clearProtected(code);
       setError(reason instanceof Error ? reason.message : "저장하지 못했습니다.");
     } finally {
       setBusy(false);
@@ -115,6 +133,8 @@ export default function InstitutionalControlCenter() {
       await api("/api/operations/reconciliations", { method: "POST" });
       await load();
     } catch (reason) {
+      const code = (reason as { status?: number }).status;
+      if (code === 401 || code === 403) clearProtected(code);
       setError(reason instanceof Error ? reason.message : "대사를 실행하지 못했습니다.");
     } finally {
       setBusy(false);
@@ -129,14 +149,15 @@ export default function InstitutionalControlCenter() {
   if (!overview) {
     return (
       <main className="ops-shell ops-gate">
-        <LockKeyhole size={38} />
+        <PilotArt scene="operations" />
         <h1>기관 운영센터</h1>
-        <p>{error || "권한과 운영 상태를 확인하고 있습니다."}</p>
+        <p role={error ? "alert" : "status"}>{error || "권한과 운영 상태를 확인하고 있습니다."}</p>
         {access?.email && <p className="ops-account">현재 로그인: <strong>{access.email}</strong></p>}
         {access && !access.configurationReady && <p className="ops-error">운영자 권한 설정이 배포 환경에 적용되지 않았습니다.</p>}
         {status === 401 && <a className="ops-primary" href="/api/auth/google/login?return_to=%2Foperations">Google로 로그인</a>}
         {status === 403 && <button className="ops-primary" type="button" onClick={() => void switchGoogleAccount()}>다른 Google 계정으로 다시 로그인</button>}
-        {status === 403 && <Link className="ops-secondary" href="/">서비스 홈으로</Link>}
+        {error && status !== 401 && status !== 403 && <button className="ops-primary" type="button" onClick={() => void load()}>다시 확인</button>}
+        <Link className="ops-secondary" href="/">서비스 홈으로</Link>
       </main>
     );
   }
@@ -144,9 +165,10 @@ export default function InstitutionalControlCenter() {
   const healthy = overview.marketData.connected && !overview.control.halted;
   return (
     <main className="ops-shell">
-      <header className="ops-header">
+      <header className="ops-header pilot-hero">
         <div>
-          <span className="ops-eyebrow">INSTITUTIONAL SIMULATION CONTROL</span>
+          <PilotArt scene="operations" />
+          <span className="ops-eyebrow">StockPilot · 모의투자 운영</span>
           <h1>기관 운영센터</h1>
           <p>실주문 전송 없이 모의 원장과 주문 위험통제를 관리합니다.</p>
         </div>

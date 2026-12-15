@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
-  BrainCircuit,
   ChevronDown,
   ChevronUp,
   Crown,
@@ -12,14 +10,14 @@ import {
   Minus,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Target,
   Trophy,
   Users,
-  Gauge,
 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import PilotArt from "./PilotArt";
+import PilotNavigation from "./PilotNavigation";
 
 import { signInHref, useMe } from "@/lib/identity";
 import { ApiRequestError, requestJson } from "@/lib/reliable-request";
@@ -182,29 +180,14 @@ export default function LeagueBoard() {
 
   return (
     <main className="league-app">
-      <header className="league-topbar">
-        <Link className="league-brand" href="/">
-          <span><Sparkles size={18} /></span>
-          StockPilot
-        </Link>
-        <nav>
-          <Link href="/"><ArrowLeft size={15} /> 가상투자</Link>
-          <Link href="/growth"><Gauge size={15} /> 성장 허브</Link>
-          <Link href="/practice"><BrainCircuit size={15} /> 시세 연습</Link>
-          <span className="active"><Trophy size={15} /> 수익률 리그</span>
-        </nav>
-      </header>
+      <PilotNavigation current="/league" />
 
-      <section className="league-hero">
+      <section className="league-hero pilot-hero">
         <div>
-          <p className="league-eyebrow"><span /> STOCKPILOT LEAGUE</p>
+          <PilotArt scene="league" />
+          <p>모의투자 · 수익률 리그</p>
           <h1>종목은 비밀,<br />수익률로만 승부해요</h1>
           <p>실제 KIS 시세로 거래한 내 가상계좌 수익률을 다른 투자자와 겨뤄보세요.</p>
-        </div>
-        <div className="hero-trophy" aria-hidden>
-          <span className="trophy-orbit orbit-one" />
-          <span className="trophy-orbit orbit-two" />
-          <Trophy size={72} />
         </div>
       </section>
 
@@ -218,8 +201,8 @@ export default function LeagueBoard() {
         <div className="ranking-column">
           <div className="league-section-head">
             <div>
-              <p>LIVE RANKING</p>
-              <h2>실시간 수익률 순위</h2>
+              <p>모의계좌 기준</p>
+              <h2>수익률 순위</h2>
             </div>
             <button onClick={() => void load()} disabled={refreshing || busy} aria-label="순위 새로고침">
               <RefreshCw size={16} />

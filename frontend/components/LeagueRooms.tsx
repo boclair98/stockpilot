@@ -1,7 +1,7 @@
 "use client";
 
 import { Copy, DoorOpen, LockKeyhole, Plus, RefreshCw, Swords, Users } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 type Room = {
   id: string;
@@ -25,7 +25,9 @@ type Room = {
 const rate = (value: number) => `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 
 export default function LeagueRooms({ authenticated }: { authenticated: boolean }) {
-  const [rooms, setRooms] = useState<Room[]>([]);
+  const [rooms, setRooms] = useState<Room[] | null>(null);
+  const [readError, setReadError] = useState(false);
+  const active = useRef<AbortController | null>(null);
   const [mode, setMode] = useState<"CREATE" | "JOIN">(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).has("invite")
       ? "JOIN"
@@ -45,19 +47,36 @@ export default function LeagueRooms({ authenticated }: { authenticated: boolean 
 
   const load = useCallback(async () => {
     if (!authenticated) return;
-    const response = await fetch("/api/league/rooms", {
-      credentials: "include",
-      cache: "no-store",
-    });
-    if (response.ok) setRooms((await response.json()).rooms);
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
+    setReadError(false);
+    try {
+      const response = await fetch("/api/league/rooms", {
+        credentials: "include", cache: "no-store", signal: controller.signal,
+      });
+      const body = response.ok ? await response.json() : null;
+      if (!Array.isArray(body?.rooms)) throw new Error("Invalid league response");
+      if (!controller.signal.aborted) setRooms(body.rooms);
+    } catch {
+      if (!controller.signal.aborted) {
+        setRooms(null);
+        setReadError(true);
+      }
+    } finally {
+      if (active.current === controller) active.current = null;
+    }
   }, [authenticated]);
 
   useEffect(() => {
     const initial = window.setTimeout(() => void load(), 0);
-    const timer = window.setInterval(() => void load(), 20_000);
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !active.current) void load();
+    }, 20_000);
     return () => {
       window.clearTimeout(initial);
       window.clearInterval(timer);
+      active.current?.abort();
     };
   }, [load]);
 
@@ -97,8 +116,12 @@ export default function LeagueRooms({ authenticated }: { authenticated: boolean 
 
   async function copy(code: string) {
     const url = `${location.origin}/league?invite=${code}`;
-    await navigator.clipboard.writeText(url);
-    setNotice(`초대 링크를 복사했어요. 친구에게 바로 보내 보세요.`);
+    try {
+      await navigator.clipboard.writeText(url);
+      setNotice("초대 링크를 복사했어요. 친구에게 바로 보내 보세요.");
+    } catch {
+      setNotice("링크를 복사하지 못했어요. 리그 이름 옆 초대코드를 직접 알려 주세요.");
+    }
   }
 
   return (
@@ -116,7 +139,13 @@ export default function LeagueRooms({ authenticated }: { authenticated: boolean 
       ) : (
         <div className="private-grid">
           <div className="room-list">
-            {rooms.length ? rooms.map((room) => (
+            {readError ? (
+              <div className="league-read-error" role="alert">
+                <p>비공개 리그를 불러오지 못했어요.</p>
+                <button type="button" onClick={() => void load()}>다시 조회</button>
+              </div>
+            ) : !rooms ? <div className="league-loading" role="status">비공개 리그를 확인하고 있어요.</div>
+            : rooms.length ? rooms.map((room) => (
               <article key={room.id}>
                 <div className="room-head">
                   <span><b>{room.mode === "DUEL" ? "⚔ " : ""}{room.name}</b><small>{room.mode === "DUEL" ? "1:1 대결" : "시즌 리그"} · {room.status === "ACTIVE" ? "진행 중" : room.status === "ENDED" ? "종료" : "시작 전"} · {room.participantCount}/{room.maxMembers}명</small></span>
@@ -170,7 +199,7 @@ export default function LeagueRooms({ authenticated }: { authenticated: boolean 
               <label>공개 닉네임<input required minLength={2} maxLength={12} value={nickname} onChange={(event) => setNickname(event.target.value)} placeholder="예: 장기투자왕" /></label>
               <button disabled={busy}>{busy ? <RefreshCw className="spin" size={14} /> : mode === "CREATE" ? competitionMode === "DUEL" ? <><Swords size={14} /> 1:1 대결 만들기</> : "시즌 리그 만들기" : "초대 리그 참여하기"}</button>
             </form>
-            {notice && <p className="room-notice">{notice}</p>}
+            {notice && <p className="room-notice" role="status">{notice}</p>}
           </aside>
         </div>
       )}

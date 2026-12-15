@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
   ArrowRight,
   BadgeCheck,
   BellRing,
@@ -15,6 +14,8 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import PilotArt from "./PilotArt";
+import PilotNavigation from "./PilotNavigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { signInHref, useMe } from "@/lib/identity";
@@ -124,14 +125,12 @@ export default function PricingPage() {
 
   return (
     <main className="pricing-page">
-      <header className="pricing-topbar">
-        <Link className="brand" href="/"><span><BadgeCheck size={18} /></span>StockPilot</Link>
-        <Link className="service-back" href="/#market-rankings"><ArrowLeft size={15} /> 시장으로 돌아가기</Link>
-      </header>
+      <PilotNavigation current="/pricing" />
 
-      <section className="pricing-hero">
+      <section className="pricing-hero pilot-hero">
         <div>
-          <p>STOCKPILOT MEMBERSHIP</p>
+          <PilotArt scene="pricing" />
+          <p>모의투자 · 이용 플랜</p>
           <h1>배우는 만큼 깊어지는<br />가상투자 경험</h1>
           <span>핵심 시세와 주문은 누구에게나 열어 두고, 복기·리포트·팀 운영처럼 더 깊은 학습에만 합리적인 플랜을 적용합니다.</span>
         </div>
@@ -155,7 +154,7 @@ export default function PricingPage() {
             const isPro = plan.id === "PRO";
             return (
               <article className={`pricing-card${isPro ? " featured" : ""}`} key={plan.id}>
-                {isPro && <span className="pricing-popular"><Crown size={13} /> 가장 많이 선택</span>}
+                {isPro && <span className="pricing-popular"><Crown size={13} /> 개인 심화 학습</span>}
                 <div className="pricing-card-head">
                   <span className={`pricing-plan-icon ${plan.id.toLowerCase()}`}><Icon size={19} /></span>
                   <div><small>{plan.eyebrow}</small><h3>{plan.name}</h3></div>

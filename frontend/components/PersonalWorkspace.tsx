@@ -9,7 +9,6 @@ import {
 import Link from "next/link";
 import {
   ArrowLeft,
-  BarChart3,
   Bell,
   CalendarClock,
   Check,
@@ -17,6 +16,8 @@ import {
   Wallet,
 } from "lucide-react";
 import WorkspaceControls from "./WorkspaceControls";
+import { PilotMark } from "./StockPilotShellParts";
+import PilotArt from "./PilotArt";
 import StockLogo from "./StockLogo";
 import { ApiRequestError, requestJson } from "@/lib/reliable-request";
 import { usePersonalTab } from "@/lib/personal-navigation";
@@ -165,9 +166,7 @@ export default function PersonalWorkspace({ mode }: { mode: Mode }) {
       </a>
       <header className="topbar">
         <Link className="brand" href="/">
-          <span>
-            <BarChart3 size={18} />
-          </span>
+          <PilotMark />
           StockPilot
         </Link>
         <nav className="workspace-primary" aria-label="주요 메뉴">
@@ -204,16 +203,19 @@ export default function PersonalWorkspace({ mode }: { mode: Mode }) {
         </div>
       </header>
       <div id="personal-content" className="comparison-content">
-        <div className="comparison-heading">
+        <div className="comparison-heading pilot-hero">
           <div>
-            <p className="workspace-eyebrow">STOCKPILOT</p>
+            <PilotArt scene={mode} />
+            <p className="workspace-eyebrow">StockPilot · {mode === "operations" ? "운영" : "모의투자"}</p>
             <h1>{titles[mode]}</h1>
             <p>
               {mode === "account"
-                ? "자금을 관리하고, 투자 습관을 이어가세요."
+                ? "연습 자금과 정기 매수 일정을 관리해요."
                 : mode === "notifications"
                   ? "내 투자에 필요한 소식을 한곳에서 확인해요."
-                  : "필요할 때 도움을 받고 진행 상황을 확인하세요."}
+                  : mode === "operations"
+                    ? "접수된 문의와 처리 상태를 확인해요."
+                    : "필요할 때 도움을 받고 진행 상황을 확인하세요."}
             </p>
           </div>
         </div>
@@ -514,6 +516,7 @@ function InboxFeed({ category }: { category: string }) {
     ).values(),
   ).map((row) => ({ ...row, read: row.read || readKeys.has(row.key) }));
   const unread = all.filter((row) => !row.read);
+  const hasSnapshot = state.data !== null || all.length > 0;
   const visible = unreadOnly ? unread : all;
   async function markRead(keys: string[]) {
     if (await writes.run("/api/personal/inbox/read", { keys })) {
@@ -553,7 +556,7 @@ function InboxFeed({ category }: { category: string }) {
         >
           {writes.busy
             ? "읽음 처리 중…"
-            : `안 읽은 ${Math.min(unread.length, 50)}개 읽음`}
+            : hasSnapshot ? `안 읽은 ${Math.min(unread.length, 50)}개 읽음` : "읽음 처리"}
         </button>
       </div>
       <label className="personal-check">
@@ -564,9 +567,9 @@ function InboxFeed({ category }: { category: string }) {
         />
         불러온 알림 중 안 읽음만 보기
       </label>
-      <p className="comparison-basis" role="status">
+      {hasSnapshot && <p className="comparison-basis" role="status">
         불러온 알림 {all.length}개 · 안 읽음 {unread.length}개
-      </p>
+      </p>}
       <LoadState {...state} retry={state.refresh} />
       {writes.message ? <p role="alert">{writes.message}</p> : null}
       {Array.from(grouped, ([day, rows]) => (

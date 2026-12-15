@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import Link from "next/link";
 import { RefreshCw, ChevronDown, X, ArrowUpRight, Search, SlidersHorizontal } from "lucide-react";
 import StockRow from "./StockRow";
-import MarketLens from "./MarketLens";
+import MarketLens, { RankingPulse } from "./MarketLens";
 import CompanyQuoteBoard from "./CompanyQuoteBoard";
 import { BROKER_COMPANIES, type BoardQuote } from "@/lib/company-quotes";
 import StockDirectory from "./StockDirectory";
@@ -291,6 +291,8 @@ export default function RankedMarketBrowser({
       {comparisonSelection}
       <div className="ranked-list-tools">
         <p className="ranked-basis">{exchangeLabel ? `${exchangeLabel} · ` : ""}{metricLabel}{data?.asOf ? <> · <time dateTime={data.asOf} title="한국시간 기준">{rankTime.format(new Date(data.asOf))}</time></> : null}{data?.partial ? <span className="ranking-basis-note"> · 일부 자료 지연</span> : null}</p>
+        {data?.items.length ? <RankingPulse key={queryKey} items={data.items} movement={lens.movement}
+          onChange={movement => setLens({ ...lens, movement })} /> : null}
         <details className="ranked-settings">
           <summary><SlidersHorizontal size={15} aria-hidden="true" /> 조건
             {activeListFilter ? <small className="ranked-filter-active">{filtered.error ? "가격 확인 필요" : `불러온 ${data.items.length}개 중 ${filtered.items.length}개`}</small> : null}

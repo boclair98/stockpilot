@@ -8,7 +8,7 @@
 
   /* These controls are now available without leaving the current page. */
   body:has(.investor-mobile-nav) .global-display-controls,
-  body:has(.investor-mobile-nav) .workspace-controls:not(.mobile-menu-settings .workspace-controls) {
+  body:has(.investor-mobile-nav) .workspace-controls:not(.mobile-menu-settings .workspace-controls, .pilot-nav .workspace-controls) {
     display: none;
   }
 
@@ -56,7 +56,10 @@
   }
 
   html .investor-mobile-nav > .active > span {
-    background: none;
+    background: var(--pilot-glow);
+    border-radius: 12px;
+    width: 42px;
+    box-shadow: 0 0 0 3px var(--pilot-glow);
     color: inherit;
   }
 

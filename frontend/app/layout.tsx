@@ -74,6 +74,7 @@ import "./investor-secondary.css";
 import "./investor-navigation.css";
 import "./practice-reflection.css";
 import "./company-board.css";
+import "./pilot-pages.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -118,7 +119,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#2463EB",
+  themeColor: "#4349d6",
   colorScheme: "light dark",
   width: "device-width",
   initialScale: 1,

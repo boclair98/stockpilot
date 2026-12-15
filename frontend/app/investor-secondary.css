@@ -180,13 +180,15 @@
 }
 
 .product-edition.stitch-workspace.view-detail .order-card {
-  background: var(--ws-surface);
+  background: radial-gradient(ellipse 110% 145px at 25% 0, var(--pilot-glow), transparent), var(--ws-surface);
   border-color: var(--ws-line);
-  box-shadow: none;
+  box-shadow: var(--pilot-shadow);
 }
 
 .product-edition.stitch-workspace.view-detail .ticket-title {
   display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: center;
   justify-content: space-between;
@@ -295,8 +297,33 @@
 }
 
 .product-edition.stitch-workspace.view-detail .mobile-ticket-trigger {
-  border-color: var(--ws-line);
-  box-shadow: none;
+  border-color: color-mix(in srgb, var(--ws-brand) 40%, var(--ws-line));
+  box-shadow: 0 4px 18px var(--pilot-glow);
+}
+.product-edition.stitch-workspace.view-detail .mobile-ticket-trigger > b {
+  background: var(--pilot-action);
+  color: white;
+}
+.product-edition.stitch-workspace.view-detail .instrument-quote :is(.up, .down) {
+  padding: 4px 8px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.product-edition.stitch-workspace.view-detail .order-card .side-tabs button.active {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 42%, transparent);
+}
+.product-edition.stitch-workspace.view-detail .order-card .estimate b {
+  font-size: 1.1875rem;
+  font-variant-numeric: tabular-nums;
+}
+.product-edition.stitch-workspace.view-assets .asset-summary-head {
+  background-image: radial-gradient(ellipse at 0 0, var(--pilot-glow), transparent 80%);
+}
+.product-edition.stitch-workspace.view-records .investment-history .history-view-switch button[aria-pressed="true"] {
+  color: var(--ws-brand);
+  background: linear-gradient(transparent, var(--pilot-glow));
+  border-bottom-color: currentColor;
 }
 
 /* Keep the active review in view while only its facts and checks scroll. */

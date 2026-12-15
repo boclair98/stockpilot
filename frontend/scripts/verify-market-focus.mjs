@@ -44,7 +44,7 @@ const indexFixture = (refreshed) => ({
   changePercent: refreshed ? 0.2 : 0,
   asOf: refreshed ? "2026-10-23T01:00:00Z" : "2026-10-22T01:00:00Z",
   source: "격리된 로컬 검증 자료",
-  points: [{ date: "2026-10-22", close: 5555.55 }],
+  points: [{ date: "2026-10-21", close: 5400 }, { date: "2026-10-22", close: 5555.55 }],
 });
 
 const shot = (page, name) => output
@@ -133,7 +133,7 @@ async function assertLayout(page, viewport, stage, searchCard, rankings, overvie
 
 async function verify(viewport, theme, recovery = false, narrowQuote = false) {
   const label = narrowQuote ? `market-us-long-${theme}-${viewport.width}` : `market-focus-${theme}-${viewport.width}`;
-  const context = await browser.newContext({ viewport, colorScheme: theme, locale: "ko-KR", reducedMotion: "reduce", serviceWorkers: "block" });
+  const context = await browser.newContext({ viewport, colorScheme: theme, locale: "ko-KR", timezoneId: "America/New_York", reducedMotion: "reduce", serviceWorkers: "block" });
   const unexpectedWrites = [];
   const errors = [];
   const sameOriginSearchStatuses = [];
@@ -157,6 +157,12 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
       }
       if (url.origin !== origin || /^\/api\/auth(?:\/|$)/.test(url.pathname)) return route.abort();
       if (url.pathname === "/api/trading/search") searchQueries.push(url.searchParams.get("q"));
+      if (!narrowQuote && [390, 1440].includes(viewport.width) && url.pathname === "/api/toss-market/browse-rankings") {
+        const response = await route.fetch({ maxRedirects: 0 });
+        const data = await response.json();
+        data.items.forEach((row, index) => { row.changePercent = [1.25, -2, 0, null][index % 4]; });
+        return route.fulfill({ response, json: data });
+      }
       if (narrowQuote && url.pathname === "/api/toss-market/browse-rankings" && url.searchParams.get("market") === "US") {
         const response = await route.fetch({maxRedirects: 0});
         const data = await response.json();
@@ -235,6 +241,14 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
     await assertLayout(page, viewport, stage, searchCard, rankings, overview);
     await assertInitiallyReachable(page, search, "Search input");
     await assertInitiallyReachable(page, rankedStock, "First ranked fixture stock");
+    const replay = page.getByRole("link", { name: "로그인 없이 과거 시세로 연습", exact: true });
+    assert.equal(await replay.getAttribute("href"), "/practice");
+    assert(await replay.evaluate(link => {
+      const rect = link.getBoundingClientRect();
+      const label = link.querySelector("span").getBoundingClientRect();
+      return rect.width >= 44 && rect.height >= 44 && label.left >= rect.left && label.right <= rect.right
+        && rect.right <= document.querySelector(".workspace-account-menu").getBoundingClientRect().left;
+    }), "Replay label must fit the tap target and stay clear of the account menu");
     await assertNoOverflow(page, "Market");
     assert.equal(await page.locator(".topbar :is(.command-trigger, .top-search):visible").count(), 0, "Market search has one visible entry");
     assert.equal(await rankings.locator("[data-market-search]").count(), 1);
@@ -255,6 +269,19 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
       await assertBalanceLabels(overview);
     }
     await shot(page, label);
+    if ([390, 1440].includes(viewport.width)) {
+      const toggle = rankings.locator(".pulse-toggle");
+      if (viewport.width === 390) await toggle.press("Enter");
+      const pulse = rankings.getByRole("group", { name: "불러온 20종목 등락 필터" });
+      const flat = pulse.getByRole("button", { name: "보합 5" });
+      await flat.press("Space");
+      assert.match(await pulse.innerText(), /미확인 5/);
+      assert.deepEqual(await rankings.locator(".ranked-list .rank-number").allTextContents(), ["3", "7", "11", "15", "19"]);
+      await assertNoOverflow(page, "Filtered ranking");
+      await flat.press("Space");
+      assert.equal(await rankings.locator(".ranked-list > li").count(), 20);
+      if (viewport.width === 390) await toggle.press("Enter");
+    }
     const index = page.locator(".market-index-lead .market-index-card");
     const indexValue = index.locator(".index-title strong:visible, .index-handset-quote strong:visible");
     if (viewport.width === 1024) {
@@ -265,6 +292,15 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
     if (verifyIndex) {
       await indexValue.filter({hasText:"5,555.55"}).waitFor();
       assert.equal(await index.locator(".index-title > span").innerText(), "0.00 · 0.00%");
+      const history = index.getByRole("slider", {name: "KOSPI 거래일별 종가"});
+      assert.match(await index.locator(".index-axis").innerText(), /10월 21일.*10월 22일/s);
+      await history.press("Home");
+      assert.equal(await index.locator(".index-axis").innerText(), "2026-10-21 종가 5,400.00");
+      assert.equal(await indexValue.innerText(), "5,555.55", "A historical close must not replace the headline value");
+      await history.press("ArrowRight");
+      assert.equal(await history.getAttribute("aria-valuetext"), "2026-10-22 종가 5,555.55");
+      await history.press("Escape");
+      assert.equal(await index.locator(".index-axis b").count(), 0);
       const line = index.locator(".index-line");
       const flatStroke = await line.evaluate(el => getComputedStyle(el).stroke);
       assert.notEqual(flatStroke, "none");

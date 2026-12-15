@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "계정 삭제 안내" };
 export default function AccountDeletionPage() {
   return (
     <ServicePageShell
-      eyebrow="ACCOUNT DELETION"
+      scene="deletion"
       title="StockPilot 계정 삭제 안내"
       description="Google 로그인으로 만든 StockPilot 계정과 서비스 데이터를 삭제하는 방법입니다."
     >

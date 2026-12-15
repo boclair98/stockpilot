@@ -4,7 +4,7 @@ import ServicePageShell from "@/components/ServicePageShell";
 export const metadata: Metadata = { title: "이용약관" };
 
 export default function TermsPage() {
-  return <ServicePageShell eyebrow="TERMS" title="StockPilot 이용약관" description="안전한 가상투자 학습을 위해 꼭 필요한 기준을 안내합니다.">
+  return <ServicePageShell scene="terms" title="StockPilot 이용약관" description="안전한 가상투자 학습을 위해 꼭 필요한 기준을 안내합니다.">
     <p className="document-date">시행일: 2026년 9월 21일</p>
     <section><h2>1. 서비스의 목적</h2><p>StockPilot은 실제 시장 데이터를 활용해 투자 과정을 연습하는 교육·체험 목적의 가상투자 서비스입니다. 금융상품 판매, 투자중개, 투자자문 또는 수익 보장 서비스를 제공하지 않습니다.</p></section>
     <section><h2>2. 가상 주문과 데이터</h2><p>모든 잔액과 주문은 가상이며 현금 가치가 없고 출금·양도할 수 없습니다. 시세와 공시는 외부 제공자의 사정, 시장 상태, 통신 지연으로 실제 값과 차이가 날 수 있습니다. 실제 투자 판단은 이용자 본인의 책임으로 별도 확인해야 합니다.</p></section>

@@ -1,5 +1,27 @@
 # StockPilot 디자인 기록
 
+## 2026-12-15 · 시장에서 학습·계정·안내까지 이어지는 웹 전체
+
+**사용자 결정.** 한 페이지만이 아닌 전체 웹을 조금 더 화려한 반응형 제품으로 완성하고 Coders에 배포한다. 시장에서 만든 종이비행기·인디고와 민트 빛을 화면마다 다른 역할의 심벌, 제목, 선택 상태로 이어 간다.
+
+- **실제 비교.** Chromium 1240×820에서 [토스피드](https://toss.im/tossfeed)의 짧은 공통 탐색, 주제별 이미지와 본문 대비, 좁은 읽기 폭을 확인했다. 앞 절의 토스증권·Npay 증권과 함께 비교했다. 기존 웹 20개 경로 390/1440에서 페이지별로 달라지는 로고, 의미가 약한 영문 제목, 플랜 버튼 위에 뜨는 설정과 문서 구분선 대비를 확인했다. [awesome-design-md](https://github.com/VoltAgent/awesome-design-md)의 [Coinbase DESIGN.md](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md)에서 행동색·밝기 차, [Vercel 리뷰 지침](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md)에서 글줄·포커스·동작 줄이기를 적용한다. `project-ui-quality`는 제공 목록과 사용자 스킬 경로에서 찾을 수 없어 [프로젝트 지침](docs/stockpilot-design-guide.md)과 실화면으로 대조했다. 외부 자산·시세·전용 글꼴과 본문을 덮는 장식은 제외한다.
+- **구성.** `/guide`·`/learn`·`/growth`·`/league`·`/lounge`·`/pricing`은 연습·학습·커뮤니티를 오가는 상단 탐색과 접속 중인 화면 표시, 모바일 시장 복귀·테마·더보기를 제공한다. `/compare`·`/notifications`·`/account-tools`·`/support`는 제목 다음 바로 검색·필터·양식, `/profile`·`/privacy`·`/terms`·`/account-deletion`은 읽기 폭과 구분선을 우선한다. `/operations`·`/operations/personal`·`/operations/workers`는 권한·상태·복구 우선. `/stocks`는 기존 시장 목록으로 연결한다. `/`·해시·상세·`/practice`는 다음 절과 같다.
+- **표현과 계약.** Pretendard, `--investor-*`·`--pilot-glow/halo`를 공유한다. 화면 주제에 맞는 입체 아이콘과 궤도는 장식으로만 사용한다. 색만으로 판단할 수 없도록 선택·상태 문구를 병기한다. 시세·수익률·학습 진도·리그 참여자·플랜과 권한은 기존 응답 기준이며 미조회와 0을 구분한다. 계정·주문·공개 범위와 정적 내보내기 계약을 유지한다.
+- **합격 기준.** 320–1440px와 글자 125%, 양 테마에서 제목·동작·숫자 가림과 페이지 가로 넘침, 키보드 초점, 44px 조작과 하단 안전 영역을 검사한다. 진입·조회·빈 상태·실패·재시도·완료 및 실제 링크를 격리 환경에서 확인하고, 원본과 포크 SHA 일치 후 Coders의 웹·API와 비회원 화면을 읽기 전용으로 검증한다.
+- **독립 검토와 수정.** 학습 카드·퀴즈·계산기와 모달의 어두운 테마 대비를 수정했다. 학습 탭은 선택한 본문으로 이동하며 대화상자 안에서 초점을 순환하고 닫으면 시작 버튼으로 복귀한다. 320px 글자 확대에서 리그 가입·용어 필터·프로필과 워커 헤더를 재배치했다. 알림·저장 비교·비공개 리그의 실패를 0건과 구분하고 운영 권한을 잃으면 기존 지표·이벤트·양식을 지운다.
+- **검증.** 격리 Chromium에서 21개 경로를 320·390·768·1024·1440px로 캡처했다. 320·1024px는 글자 125%로 검사했으며 페이지 가로 넘침과 JS 오류가 없었다. 320·390·1440px에서 학습 5개 탭, 운영 조회 실패→재시도→403, 알림·저장 비교 오류를 재현했다. 비공개 리그에서도 503→다시 조회→빈 목록→초대 입력을 확인했다. `verify-investor-style.mjs --stress` 14건, `verify:safety` 143건, `verify:product` 11건과 정적 빌드 26페이지·lint·PWA 검증 통과.
+
+## 2026-12-15 · 첫 화면에서 구분하는 모의투자와 과거 시세 연습
+
+**사용자 결정.** 증권사처럼 빠르게 시세를 읽되 조금 더 화려하고, 처음에도 연습용임을 알 수 있어야 한다. 사용자는 지금 종목을 찾아 모의계좌로 주문할지, 로그인 없이 과거 종가를 한 거래일씩 열어 볼지 선택한다. 전자는 주문 확인·기록까지, 후자는 독립된 한 세션의 복기까지 이어진다.
+
+- **직접 비교.** 12월 15일 Chromium으로 [토스증권](https://www.tossinvest.com/) PC 1440의 지수·순위·관심 병렬 배치와 [Npay 증권](https://m.stock.naver.com/domestic/stock/006800/total) 390의 가격·가격 시점·차트·고정 주문 진입을 확인했다. [운영 시장](https://stockpilot.coders.kr/) 같은 폭에서 제목 옆 작은 표시와 긴 목록 아래의 비회원 진입만으로 두 연습 경로가 잘 구별되지 않았다. 개인 API는 차단하고 계정별 상세·주문·자산·기록은 격리 자료로 대조했다. 타사 로고, 시세, 투자 권유, 실거래 버튼과 실시간을 암시하는 점멸은 제외한다.
+- **근거.** [awesome-design-md](https://github.com/VoltAgent/awesome-design-md) → [Coinbase](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md)의 여백·단일 행동색과 행 구분, [Vercel 검토 가이드](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md)의 표 숫자·초점·명시적 레이블, [Pretendard](https://github.com/orioncactus/pretendard)의 가변 굵기를 적용한다. 마케팅 히어로와 전용 폰트는 제외. `project-ui-quality`와 동봉 라이브러리는 사용자 홈과 제공 스킬 목록에 없어 [프로젝트 가이드](docs/stockpilot-design-guide.md), 위 실화면으로 대조했다.
+- **구성·토큰.** 종이비행기 심벌, 인디고 빛과 민트 궤적은 탐색·연습 정체성에만 적용한다. `--ws-surface/ink/muted/line` 위에 가격을 놓고 `--ws-up/down`과 부호로 방향을 표시한다. PC는 순위 옆 지수·계좌, 모바일은 요약 지수와 한 줄 검색을 유지한다. 주문서 상단에 연습 자금임을 명시한다. [기능](docs/paper-trading-flow.md) · [폰트](docs/paper-trading-type.md) · [글자와 문구](docs/paper-trading-copy.md).
+- **검수.** `/` 및 관심·자산·기록 해시, 상세, `/practice`를 320–1440px, 양 테마, 125%에서 확인한다. 390×844에서 순위 6행, PC 첫 순위 y≤365, 44px 조작, 초점·활성 표시, 읽기 대비, 하단 안전영역을 점검한다. 조회 중·빈 자료·실패·복구와 마지막 거래일을 구분한다. 자료 선택·필터·연습에서 주문 전송은 0건이어야 한다.
+- **검수 결과.** 독립 시각·계약 검토에서 좁은 헤더의 링크 충돌, 필터 적용 시 시각 열 축소, 해외 기기에서 지수 날짜가 전날로 표시되는 현상, 주문 도움말 대비 문제를 확인하고 수정했다. 125%에서 1024px의 종목명이 사라지는 문제는 목록 폭에 따라 가격·등락을 위아래로 묶어 해결했다. 과거 시세 공개 안내는 그래프 아래로 옮겼다. 주문 도움말은 13px, 밝은 테마 6.63:1, 어두운 테마 8.60:1이다.
+- **증거.** 정적 빌드 26페이지와 lint, `verify:safety`·`verify:product` 통과. 격리 Chromium에서 `verify-market-focus` 13건(뉴욕 시간대에서 한국 거래일 확인 포함), `verify-market-search-flow` 12건, `verify-company-board` 10건, `verify-practice-reflection` 8건, `verify-first-practice` 5건, `verify-condition-receipt` 4건 통과. 별도 로컬 빌드에서 StockPilot 공개 지수·순위·과거 시세 GET과 격리된 비회원 상태로 확인한 결과 양 테마 390×844에서 6행, 1440×900에서 8행이 전부 보였다. 실제 주문·계정 쓰기와 브라우저 오류는 없었다.
+
 ## 2026-12-15 · 증권사 종목을 비교하고 내 첫 화면 정하기
 
 **사용자 결정.** 국내·미국 상장 증권사와 증권업을 하는 금융그룹 중 어느 회사의 시세를 더 살펴볼지, 어떤 목록을 매번 먼저 볼지 고른다. 시장의 `증권사` 탭 → 회사별 시세·등락·기록 시각 → 별표 또는 2~3개 비교 → 상세·기업 공시·모의주문으로 이어진다. 관심종목은 시세 표본 밖 종목도 상세로 하나씩 이동하지 않고 읽을 수 있어야 한다. 첫 화면은 시장과 관심종목에서 다시 설정할 수 있다.

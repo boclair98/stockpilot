@@ -1,0 +1,516 @@
+/* Web sections use the market palette. Keep ornaments outside the reading column. */
+html[data-theme] main:is(.learn-page, .growth-app, .lounge-app, .league-app,
+  .guide-page, .pricing-page, .service-page, .comparison-page, .ops-shell, .worker-page, .route-state) {
+  background: radial-gradient(ellipse 75% 420px at 75% 0, var(--pilot-glow), transparent), var(--ws-canvas);
+  color: var(--ws-ink);
+  font-family: inherit;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.pilot-nav {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  gap: clamp(6px, 1vw, 16px);
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: 6px var(--sp-gutter);
+  border-bottom: 1px solid var(--ws-line);
+}
+.guide-page .pilot-nav { padding-inline: 0; }
+.stock-directory.directory-redirect {
+  max-width: 620px;
+  margin: 8vh auto;
+  padding: clamp(20px, 5vw, 48px);
+  background: radial-gradient(ellipse at top right, var(--pilot-glow), transparent), var(--ws-surface);
+  border: 1px solid var(--ws-line);
+  border-radius: 22px;
+  color: var(--ws-ink);
+  word-break: keep-all;
+}
+.stock-directory.directory-redirect a { background: var(--pilot-action); color: white; }
+.pilot-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  text-decoration: none;
+  white-space: nowrap;
+  color: var(--ws-muted);
+  font-size: .9375rem;
+  font-weight: 630;
+}
+.pilot-nav .pilot-brand {
+  color: var(--ws-ink);
+  font-size: 19px;
+  font-weight: 760;
+  letter-spacing: -.035em;
+  margin-right: auto;
+}
+.pilot-nav nav { display: flex; flex-wrap: wrap; justify-content: center; }
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .pilot-nav nav a[href] { padding-inline: 6px; font-size: .85rem; }
+}
+.pilot-nav nav a { padding: 0 clamp(8px, .9vw, 14px); border-radius: 12px; }
+.pilot-nav nav a[aria-current] {
+  color: var(--ws-brand);
+  background: var(--ws-tint);
+  box-shadow: inset 0 -3px var(--ws-brand);
+}
+.pilot-nav .pilot-back {
+  min-width: 64px;
+  color: var(--ws-ink);
+  font-size: .875rem;
+}
+main .pilot-nav .workspace-controls {
+  display: flex;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  background: transparent;
+}
+main .pilot-nav .workspace-controls button {
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--ws-ink);
+}
+.pilot-nav a:focus-visible, .pilot-nav button:focus-visible,
+.learn-page .learn-live-ribbon > div:focus-visible {
+  outline: 2px solid var(--ws-brand);
+  outline-offset: -2px;
+}
+@media (max-width: 1023px) {
+  .pilot-nav { min-height: 56px; }
+  .pilot-nav nav, main .pilot-nav .workspace-controls button:not(:last-child) { display: none; }
+}
+@media (max-width: 379px) {
+  .pilot-nav .pilot-brand { font-size: 17px; }
+  .pilot-nav { gap: 2px; padding-inline: 8px; }
+}
+
+/* The symbol floats alongside the title; long copy can use the full width below. */
+.pilot-art {
+  --gem-top: #8ea9ff;
+  --gem-base: #4343d9;
+  --gem-edge: #222695;
+  width: clamp(100px, 14vw, 188px);
+  aspect-ratio: 5 / 4;
+  position: relative;
+  isolation: isolate;
+  pointer-events: none;
+}
+.pilot-art[data-scene="league"], .pilot-art[data-scene="pricing"] {
+  --gem-top: #ffde81;
+  --gem-base: #eb7917;
+  --gem-edge: #b74a11;
+}
+.pilot-art:is([data-scene="growth"], [data-scene="support"], [data-scene="privacy"], [data-scene="guide"]) {
+  --gem-top: #62ead7;
+  --gem-base: #009b9b;
+  --gem-edge: #046578;
+}
+.pilot-art:is([data-scene="lounge"], [data-scene="notifications"], [data-scene="profile"]) {
+  --gem-top: #daa2ff;
+  --gem-base: #8541df;
+  --gem-edge: #512395;
+}
+.pilot-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--pilot-mint); }
+.pilot-orbit {
+  position: absolute;
+  inset: 31% 0;
+  border: 1px solid color-mix(in srgb, var(--ws-brand) 50%, transparent);
+  box-shadow: 0 0 14px var(--pilot-glow);
+  transform: rotate(-24deg);
+  border-radius: 50%;
+}
+.pilot-orbit::after {
+  content: "";
+  position: absolute;
+  bottom: -6%;
+  left: 25%;
+  width: 8%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, white, #60f9df 24%, #158ec5 73%);
+  box-shadow: 0 2px 6px var(--pilot-halo);
+}
+.pilot-gem {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 19% 25%;
+  transform: rotate(-11deg) skewY(3deg);
+  border-radius: 29%;
+  background: linear-gradient(145deg, #fff7, transparent 34%),
+    linear-gradient(140deg, var(--gem-top), var(--gem-base) 76%);
+  box-shadow: inset 0 2px 3px #fffc, inset 0 -3px 5px #ffffff45,
+    1px 4px var(--gem-edge), 0 14px 22px -8px color-mix(in srgb, var(--gem-base) 60%, transparent);
+}
+.pilot-art .pilot-gem svg {
+  width: 59%;
+  height: 59%;
+  color: #fff;
+  filter: drop-shadow(0 2px 1px #1e216340);
+}
+html[data-theme] main .pilot-hero {
+  --hero-pad: clamp(18px, 2.6vw, 36px);
+  position: relative;
+  min-height: 0;
+  align-items: center;
+  gap: clamp(16px, 2.4vw, 36px);
+  margin-block: 18px 22px;
+  padding: var(--hero-pad);
+  border: 1px solid color-mix(in srgb, var(--ws-brand) 18%, var(--ws-line));
+  border-radius: 22px;
+  color: var(--ws-ink);
+  background:
+    radial-gradient(ellipse 60% 135% at 94% 0, var(--pilot-halo), transparent 90%),
+    linear-gradient(108deg, var(--pilot-glow), transparent 68%), var(--ws-surface);
+  box-shadow: inset 0 1px #ffffff25, var(--pilot-shadow);
+}
+html[data-theme] main .pilot-hero > div:first-child {
+  display: flow-root;
+  min-width: 0;
+  flex: 1;
+  max-width: none;
+}
+.pilot-hero .pilot-art { float: right; margin-left: 8px; }
+html[data-theme] main .pilot-hero > div:first-child > :is(.pilot-art + p, .ops-eyebrow, .worker-eyebrow) {
+  color: var(--ws-brand);
+  font-size: .8125rem;
+  font-weight: 720;
+  letter-spacing: 0;
+  line-height: 1.5;
+  margin: 0 0 6px;
+}
+html[data-theme] main .pilot-hero h1 {
+  margin: 0 0 9px;
+  color: var(--ws-ink);
+  font-size: clamp(1.45rem, 2.65vw, 2.25rem);
+  font-weight: 760;
+  line-height: 1.24;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+html[data-theme] main .pilot-hero h1 em { color: var(--ws-brand); }
+html[data-theme] main .pilot-hero > div:first-child > :is(h1 + p, h1 + span, h1 + small) {
+  max-width: 58ch;
+  margin-top: 0;
+  font-size: .9375rem;
+  line-height: 1.6;
+  color: var(--ws-muted);
+  letter-spacing: -.01em;
+}
+html[data-theme] main .pilot-hero :is(.learn-progress-card, aside, .lounge-stat, .pricing-hero-proof, .guide-flow) {
+  min-width: 0;
+  margin: 0;
+  padding: clamp(14px, 1.6vw, 24px);
+  border: 1px solid var(--ws-line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ws-surface) 90%, transparent);
+  box-shadow: var(--pilot-shadow);
+  color: var(--ws-ink);
+}
+html[data-theme] main .pilot-hero :is(aside, .lounge-stat, .pricing-hero-proof) small {
+  font-size: .8125rem;
+  color: var(--ws-muted);
+}
+html[data-theme] main .pilot-hero :is(aside, .lounge-stat, .pricing-hero-proof) b { color: var(--ws-ink); font-size: 1rem; }
+html[data-theme] main .pilot-hero :is(aside, .lounge-stat, .pricing-hero-proof) > svg { color: var(--pilot-mint); flex: none; }
+html[data-theme] main .pilot-hero:is(.comparison-heading, .worker-header) { padding: clamp(14px, 1.6vw, 24px); margin-top: 0; }
+html[data-theme] main .pilot-hero:is(.comparison-heading, .worker-header, .service-page-hero) h1 { font-size: var(--sp-title); }
+.pilot-hero:is(.comparison-heading, .service-page-hero) .pilot-art { width: 115px; }
+.pilot-hero:is(.learn-hero, .guide-hero) .pilot-art { width: clamp(88px, 10vw, 142px); }
+html[data-theme] .guide-page .pilot-hero h1 { font-size: clamp(1.85rem, 3.5vw, 2.9rem); }
+html[data-theme] .guide-page .pilot-hero .guide-lead { clear: both; font-size: 1rem; }
+html[data-theme] .guide-page .guide-flow { align-self: stretch; }
+.guide-page .guide-feature-icon { background: var(--ws-tint); color: var(--ws-brand); }
+.guide-page .guide-feature { transition: border-color .18s ease, box-shadow .18s ease; }
+html[data-theme] .service-page :is(.service-page-hero, .service-document) {
+  width: min(880px, 100% - 2 * var(--sp-gutter));
+  margin-inline: auto;
+}
+html[data-theme] .service-page .service-document :is(section, dl, dl > div) { border-color: var(--ws-line); }
+.service-page .service-document > section > h2 { border-inline-start: 3px solid var(--ws-brand); padding-inline-start: 12px; }
+html[data-theme] .service-page .service-document :is(p, li) { font-size: .96875rem; line-height: 1.78; }
+html[data-theme] .service-document dl { background: var(--ws-soft); border-radius: 14px; }
+html[data-theme] .service-document .document-date {
+  /* Override the fixed, light-only date in service-pages.css. */
+  color: var(--ws-muted) !important;
+  font-size: .875rem !important;
+}
+html[data-theme] .service-document .profile-delete {
+  border-color: color-mix(in srgb, var(--ws-up) 34%, var(--ws-line));
+  background: color-mix(in srgb, var(--ws-up) 5%, var(--ws-surface));
+}
+html[data-theme] .service-document .profile-delete p { color: var(--ws-ink); }
+html[data-theme] .service-document .profile-delete button {
+  background: var(--ws-surface);
+  border-color: var(--ws-up);
+  color: var(--ws-up);
+  font-size: .875rem;
+}
+.service-document a { text-underline-offset: 3px; }
+html[data-theme] main :is(.comparison-panel, .learn-panel, .league-stats > div,
+  .lounge-main, .lounge-sidebar section, .pricing-card, .service-document, .worker-access, .ops-card) {
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  border: 1px solid var(--ws-line);
+  border-radius: 16px;
+  box-shadow: var(--pilot-shadow);
+}
+html[data-theme] main :is(.personal-tabs button[aria-pressed="true"], .learn-tabs button.active,
+  .learn-hero-actions button:not(.secondary), .guide-button.is-primary, .pricing-cta.pro,
+  .route-state-actions .primary, .ops-primary, .personal-primary, .lounge-login-card > a) {
+  background: var(--pilot-action);
+  color: white;
+  border-color: transparent;
+  box-shadow: inset 0 1px #ffffff40, 0 4px 14px var(--pilot-glow);
+  min-height: 44px;
+}
+.comparison-page .comparison-panel :is(h2, h3) > svg { color: var(--ws-brand); }
+.comparison-page .personal-simulation { border-color: var(--ws-line); background: var(--ws-tint); }
+.comparison-page .personal-tabs button { min-height: 44px; }
+.comparison-page .personal-inbox-day .unread { border-inline-start: 3px solid var(--ws-brand); }
+.comparison-page .comparison-empty { background: linear-gradient(120deg, var(--pilot-glow), var(--pilot-halo)); }
+.comparison-page .comparison-empty > svg { color: var(--ws-brand); }
+.comparison-page :is(.comparison-price, .comparison-table-wrap, .personal-list-row) { font-variant-numeric: tabular-nums; }
+.comparison-page :is(input, select, textarea):focus-visible { outline: 2px solid var(--ws-brand); outline-offset: 2px; }
+html[data-theme] .learn-page .learn-live-ribbon > div {
+  width: auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  animation: none;
+  transform: none;
+}
+.learn-page .learn-live-ribbon > div > span { flex: none; }
+.learn-page .learn-live-ribbon .ribbon-live { position: static; flex: none; }
+.learn-page .learn-hero-actions { flex-wrap: wrap; clear: both; }
+.learn-page .learn-hero-actions button { padding-inline: 12px; }
+.learn-page .learn-hero-actions .secondary { color: var(--ws-ink); }
+.learn-page .learn-progress-card .progress-ring {
+  background: conic-gradient(var(--pilot-mint), var(--ws-brand) var(--progress), var(--ws-soft) var(--progress));
+}
+/* The lessons and exercises share a readable surface even inside the modal. */
+.learn-page .learn-content { scroll-margin-top: 84px; }
+.learn-page .quiz-section .section-heading { flex-wrap: wrap; }
+.learn-page .quiz-section .section-heading > small { white-space: nowrap; font-size: .875rem; color: var(--ws-muted); }
+.learn-page .learn-content:focus-visible { outline: 2px solid var(--ws-brand); outline-offset: 2px; }
+.learn-page .learn-content :is(button, input) { scroll-margin-block: 84px; }
+.learn-page :is(.glossary-filters, .level-filter, .quiz-card footer, .quiz-result > div) { flex-wrap: wrap; gap: 6px; }
+.learn-page .lesson-modal-layer { z-index: 1100; }
+.learn-page .lesson-modal { max-height: calc(100dvh - 36px - env(safe-area-inset-top)); padding-bottom: env(safe-area-inset-bottom); }
+html[data-theme] .learn-page :is(.learn-lesson-card, .lesson-modal, .glossary-grid article,
+  .quote-explanations article, .quiz-card, .quiz-choices button:not(.correct, .wrong), .learning-tools-grid article,
+  .calculator-inputs input, .calculator-result, .lesson-modal header button, .lesson-modal footer button,
+  .quiz-card footer button, .quiz-result button, .level-filter button, .glossary-filters button) {
+  background: var(--ws-surface);
+  border-color: var(--ws-line);
+  color: var(--ws-ink);
+}
+html[data-theme] .learn-page :is(.learning-path article, .lesson-lead, .glossary-search,
+  .glossary-grid article > div span, .learn-lesson-card.completed, .lesson-card-meta > span,
+  .tool-title > span, .learning-path article > span, .quiz-choices button > span, .glossary-search kbd) {
+  background: var(--ws-soft);
+  border-color: var(--ws-line);
+  color: var(--ws-ink);
+}
+html[data-theme] .learn-page :is(.learn-progress-card p, .learn-progress-card div > span, .learn-streak b,
+  .learn-live-ribbon .ribbon-live, .learn-tabs button, .lesson-modal header span, .lesson-category,
+  .quote-explanations article > span, .lesson-card-meta > span, .learning-path small, .calculator-inputs label,
+  .calculator-inputs small, .calculator-result small, .glossary-search kbd, .glossary-grid article > div span,
+  .quiz-number span, .quiz-number small, .quiz-result p, .tool-caution, .checklist-score small) {
+  font-size: .8125rem;
+  letter-spacing: 0;
+}
+html[data-theme] .learn-page :is(.learning-path p, .quote-explanations p, .learn-lesson-card p, .lesson-card-meta small,
+  .glossary-grid small, .glossary-grid p, .section-heading span, .calculator-inputs label, .calculator-inputs small,
+  .tool-title p, .quiz-number small, .calculator-result small, .tool-caution, .quiz-result p, .checklist-score small) {
+  color: var(--ws-muted);
+  font-size: .875rem;
+  line-height: 1.55;
+}
+html[data-theme] .learn-page :is(.learning-path small, .lesson-open, .lesson-category, .quote-explanations article > span,
+  .lesson-card-meta > span, .learning-path article > span, .tool-title > span) { color: var(--ws-brand); }
+html[data-theme] .learn-page :is(.lesson-modal-body li, .lesson-lead, .checklist-items label, .learning-path h3,
+  .quote-explanations b, .calculator-result b, .glossary-grid b, .learn-lesson-card h3, .tool-title h3) {
+  color: var(--ws-ink);
+  font-size: .96875rem;
+  line-height: 1.55;
+}
+html[data-theme] .learn-page :is(.quiz-feedback, .lesson-warning) :is(b, p),
+.learn-page :is(.misconception-section, .arcade-preview-card, .live-quote-card, .learn-bottom-cta) :is(span, p, a, small) {
+  font-size: .875rem;
+  line-height: 1.55;
+}
+.learn-page .learn-live-ribbon > div, .learn-page .calculator-result { font-variant-numeric: tabular-nums; }
+html[data-theme] .learn-page :is(.up, .calculator-result .up) { color: var(--ws-up); }
+html[data-theme] .learn-page :is(.down, .calculator-result .down) { color: var(--ws-down); }
+html[data-theme] .learn-page :is(.learn-bottom-cta, .live-quote-card, .arcade-preview-card) {
+  background: radial-gradient(ellipse at 80% 0, #285464, transparent 75%), linear-gradient(120deg, #202450, #151d36);
+  color: white;
+}
+html[data-theme] .learn-page .live-quote-card :is(h3, strong) { color: white; }
+html[data-theme] .learn-page .live-quote-card :is(p, div small) { color: #b9c8e2; }
+html[data-theme] .learn-page .live-quote-card > .up { color: #ff9bad; }
+html[data-theme] .learn-page .live-quote-card > .down { color: #92ccff; }
+html[data-theme] .learn-page :is(.lesson-modal button, .learn-section button, .arcade-preview-card button, .misconception-section button, .checklist-items label) {
+  min-height: 44px;
+  min-width: 44px;
+  font-size: .875rem;
+}
+html[data-theme] .learn-page :is(.lesson-modal footer, .quiz-card footer, .quiz-result) button.primary,
+html[data-theme] .learn-page :is(.level-filter, .glossary-filters) button.active {
+  color: white;
+  background: var(--pilot-action);
+  border-color: transparent;
+}
+.learn-page .checklist-items label > span { flex: none; }
+.learn-page .checklist-items input:focus-visible + span { outline: 2px solid var(--ws-brand); outline-offset: 2px; }
+.learn-page .checklist-items input:checked + span { background: var(--pilot-action); }
+.learn-page :is(.glossary-search input, .calculator-inputs input) { min-width: 0; font-size: 1rem; color: var(--ws-ink); }
+.learn-page .calculator-inputs input { min-height: 44px; }
+.learn-page .calculator-inputs label { min-width: 0; }
+.learn-page .calculator-inputs label > small { bottom: 11px; }
+.learn-page .calculator-result > span { min-width: 0; padding-inline: 6px; border-color: var(--ws-line); }
+.learn-page .learning-tools-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); }
+.learn-page .lesson-modal footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.learn-page .lesson-modal footer button { flex: 1 1 116px; justify-content: center; }
+.learn-page .lesson-modal :is(header, footer) { border-color: var(--ws-line); }
+@media (max-width: 559px) {
+  .learn-page :is(.calculator-result, .calculator-inputs) { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .learn-page .calculator-result span { border: 0; padding: 0; }
+  .learn-page :is(.quiz-card, .learning-tools-grid > article) { padding: 14px; }
+  .learn-page .learn-tabs { width: calc(100% - 24px); }
+}
+html[data-theme] .growth-app .growth-notice { margin-block: 16px; }
+html[data-theme] .growth-app .growth-section-head em { background: var(--ws-tint); }
+html[data-theme] .growth-app :is(.growth-notice p, .skill-login b, .journal-login b, .weekly-empty, .challenge-actions p,
+  .growth-section-head em, .duel-cta p, .analytics-quality span) { color: var(--ws-ink); font-size: .875rem; line-height: 1.55; }
+html[data-theme] .growth-app :is(.analytics-return.positive span, .analytics-return.negative span) { color: var(--ws-muted); }
+html[data-theme] .growth-app :is(.duel-cta a, .challenge-actions button, .journal-login a, .skill-login a) {
+  min-height: 44px;
+  font-size: .875rem;
+}
+html[data-theme] .growth-app .challenge-actions button { background: var(--ws-soft); color: var(--ws-ink); }
+html[data-theme] .growth-app .challenge-actions button:hover { background: var(--ws-tint); color: var(--ws-brand); }
+html[data-theme] .growth-app .challenge-actions small { font-size: .8125rem; color: var(--ws-muted); }
+html[data-theme] .league-app :is(.league-side, .join-card, .room-maker, .room-list, .league-side form, .join-card input) { min-width: 0; }
+.league-app .league-side, .league-app .join-card form { grid-template-columns: minmax(0, 1fr); }
+html[data-theme] .league-app :is(.room-tabs button, .room-maker label, .room-empty b, .privacy-card li,
+  .join-card label, .league-section-head > span, .league-rules article > span, .join-card .join-badge) {
+  color: var(--ws-ink);
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+html[data-theme] .league-app :is(.room-tabs, .room-tabs button, .league-section-head > span, .join-card .join-badge) {
+  background: var(--ws-tint);
+  color: var(--ws-brand);
+}
+html[data-theme] .league-app :is(.room-maker form > button, .room-tabs button.active, .join-card form button, .trade-button, .google-join) {
+  background: var(--pilot-action);
+  color: #fff;
+  font-size: .875rem;
+  min-height: 44px;
+}
+.league-app :is(.room-tabs button, .room-maker input, .room-maker select, .join-card input) { min-height: 44px; min-width: 0; font-size: 1rem; }
+.league-app :is(.private-grid, .room-maker, .room-maker form) > * { min-width: 0; }
+html[data-theme] .league-app :is(.room-head, .room-ranking span) { flex-wrap: wrap; }
+html[data-theme] .league-app :is(.room-head button, .room-head small, .room-list article > p, .room-ranking > div, .room-ranking strong, .private-login small) {
+  font-size: .8125rem;
+  line-height: 1.55;
+}
+html[data-theme] .league-app :is(.room-head button, .private-login a) { min-height: 44px; }
+html[data-theme] .league-app :is(.room-ranking > div, .room-head button) { color: var(--ws-ink); background: var(--ws-soft); }
+html[data-theme] .league-app .room-ranking > div.mine { background: var(--ws-tint); }
+html[data-theme] .league-app :is(.room-ranking > div > b, .room-head small, .room-list article > p, .private-login small) { color: var(--ws-muted); }
+html[data-theme] .league-app :is(.room-ranking small, .private-login a) { color: white; background: var(--pilot-action); font-size: .8125rem; }
+html[data-theme] .lounge-app .lounge-notice {
+  /* The legacy notice uses an important light-only gradient. */
+  background: var(--ws-tint) !important;
+}
+html[data-theme] .lounge-app .lounge-author > span { color: white; background-color: #4343bd; font-size: .8125rem; }
+html[data-theme] .lounge-app :is(.lounge-feed-head button, .lounge-notice a, .composer-actions span) {
+  font-size: .8125rem;
+  color: var(--ws-brand);
+}
+html[data-theme] .pricing-page :is(.pricing-popular, .pricing-footnote, .pricing-value-grid b, .pricing-value-grid p, .pricing-table-wrap th) {
+  font-size: .8125rem;
+  color: var(--ws-muted);
+}
+main :is(.growth-footer, .league-footer, .learn-footer, .lounge-footer, .pricing-footer, .service-page-footer, .guide-footer) a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  font-size: .875rem;
+}
+html[data-theme] .lounge-app :is(.lounge-message, .lounge-message p, .lounge-terms-check, .lounge-terms-check a) {
+  color: var(--ws-ink);
+  font-size: .875rem;
+  line-height: 1.6;
+}
+html[data-theme] .lounge-app .lounge-message { background: var(--ws-tint); }
+html[data-theme] .lounge-app .lounge-terms-check a { color: var(--ws-brand); }
+.lounge-app .lounge-composer textarea { font-size: 1rem; line-height: 1.55; }
+.lounge-app .lounge-composer textarea::placeholder { color: var(--ws-muted); }
+.lounge-app .lounge-feed-head button, .league-app .league-section-head button { min-width: 44px; min-height: 44px; }
+html[data-theme] .league-app .league-stats > div > svg { color: var(--ws-brand); }
+.league-app .league-stats b { font-variant-numeric: tabular-nums; }
+.growth-app .growth-hero > aside, .pricing-page .pricing-hero-proof { max-width: 330px; }
+html[data-theme] .pricing-page .pricing-card.featured {
+  background: linear-gradient(170deg, var(--pilot-glow), transparent 55%), var(--ws-surface);
+  border-color: var(--ws-brand);
+}
+.pricing-page .pricing-popular { color: var(--ws-brand); background: var(--ws-tint); }
+.pricing-page .pricing-price { font-variant-numeric: tabular-nums; }
+html[data-theme] .ops-shell.ops-gate { background: radial-gradient(ellipse at 50% 40%, var(--pilot-glow), transparent 60%), var(--ws-canvas); }
+.ops-shell.ops-gate p:not(.ops-error) { color: var(--ws-muted); }
+.worker-page .worker-header.pilot-hero { margin-top: 12px; }
+.route-state .route-state-card { border-radius: 22px; border: 1px solid var(--ws-line); box-shadow: var(--pilot-shadow); }
+.route-state .route-state-icon { background: var(--ws-tint); color: var(--ws-brand); }
+
+@media (max-width: 1023px) {
+  html[data-theme] main .pilot-hero:is(.learn-hero, .guide-hero) { grid-template-columns: minmax(0, 1fr); }
+  html[data-theme] main .pilot-hero:is(.growth-hero, .pricing-hero, .lounge-hero, .comparison-heading) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pilot-hero:is(.growth-hero, .pricing-hero) > :is(aside, .pricing-hero-proof) { max-width: none; }
+  .pilot-hero .pilot-art { width: 106px; }
+  html[data-theme] main .pilot-hero .lounge-stat { display: flex; width: fit-content; padding: 8px 12px; }
+  .pilot-hero .lounge-stat span { display: flex; gap: 6px; align-items: baseline; }
+  .pilot-hero.comparison-heading > button { align-self: flex-start; }
+  .guide-page { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 600px) {
+  html[data-theme] .worker-page .worker-header.pilot-hero { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .league-app .privacy-card ul { grid-template-columns: minmax(0, 1fr); }
+  html[data-theme] main .pilot-hero { margin-block: 12px 16px; border-radius: 17px; padding: 16px; gap: 14px; }
+  html[data-theme] main .pilot-hero .pilot-art { width: 23vw; max-width: 94px; margin: 0 -6px 0 4px; }
+  html[data-theme] main .pilot-hero > div:first-child > :is(h1 + p, h1 + small, h1 + span) { clear: both; display: block; font-size: .875rem; }
+  html[data-theme] main .pilot-hero h1 { font-size: clamp(1.25rem, 5.55vw, 1.5rem); }
+  html[data-theme] main .pilot-hero :is(aside, .pricing-hero-proof, .learn-progress-card) { padding: 12px; }
+  .learn-page .pilot-hero .learn-hero-actions button { flex: 1 1 112px; font-size: .875rem; padding-inline: 6px; }
+  .pilot-hero .guide-button { flex-basis: 100%; }
+  .pricing-page .pricing-card .pricing-popular { position: static; width: fit-content; margin-bottom: 12px; }
+}
+@media (max-width: 359px) {
+  html[data-theme] main .pilot-hero .pilot-art { width: 54px; margin-right: -6px; }
+  html[data-theme] main .pilot-hero > div:first-child > .pilot-art + p { font-size: .75rem; }
+  html[data-theme] main .pilot-hero h1 { clear: both; text-wrap: pretty; }
+}
+@media (hover: hover) {
+  .pilot-nav a:hover { color: var(--ws-brand); }
+  .guide-page .guide-feature:hover, .comparison-page .comparison-presets button:enabled:hover {
+    border-color: var(--ws-brand);
+    box-shadow: 0 4px 16px var(--pilot-glow);
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .pilot-gem { transition: transform .32s ease-out; }
+  .pilot-hero:hover .pilot-gem { transform: rotate(-5deg) translateY(-4px); }
+}

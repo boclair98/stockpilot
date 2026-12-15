@@ -14,7 +14,6 @@
 .consumer-app.product-edition.stitch-workspace.view-market {
   --color-market-positive: var(--ws-up);
   --color-market-negative: var(--ws-down);
-  background: var(--ws-canvas);
 }
 
 .stitch-workspace.product-edition.view-market .workspace-intro {

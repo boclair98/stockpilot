@@ -13,6 +13,7 @@ const number = new Intl.NumberFormat("ko-KR", {
 
 const shortDate = (value: string) =>
   new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
     month: "short",
     day: "numeric",
   }).format(new Date(`${value}T00:00:00+09:00`));
@@ -31,6 +32,7 @@ export default function MarketIndexChart({
   const [data, setData] = useState<IndexData | null>(() => indexSnapshot(initialData));
   const [loading, setLoading] = useState(!initialData);
   const [refreshing, setRefreshing] = useState(false);
+  const [inspectedDate, setInspectedDate] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
 
@@ -139,11 +141,15 @@ export default function MarketIndexChart({
       )
       .join(" ");
     const area = `${line} L ${coords.at(-1)?.x ?? width} ${height} L ${coords[0].x} ${height} Z`;
-    return { width, height, line, area, min: rawMin, max: rawMax };
+    return { width, height, line, area, coords, min: rawMin, max: rawMax };
   }, [data?.points]);
 
   const rate = data?.changePercent ?? 0;
   const movement = rate > 0 ? "up" : rate < 0 ? "down" : "flat";
+  const points = data?.points ?? [];
+  const cursor = points.findIndex(point => point.date === inspectedDate);
+  const selected = points[cursor] ?? points.at(-1);
+  const marker = chart?.coords[cursor] ?? chart?.coords.at(-1);
   const rateLabel = `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`;
   const updated = data?.asOf
     ? new Intl.DateTimeFormat("ko-KR", {
@@ -232,11 +238,32 @@ export default function MarketIndexChart({
               ))}
               <path d={chart.area} fill="url(#kospi-area)" />
               <path d={chart.line} className="index-line" />
+              {marker && <path className="index-marker" d={`M${marker.x} ${marker.y}h0`} />}
             </svg>
+            {compactOnMobile && points.length > 1 && selected ? (
+              <input type="range" className="index-scrubber" aria-label="KOSPI 거래일별 종가"
+                min={0} max={points.length - 1} value={cursor < 0 ? points.length - 1 : cursor}
+                aria-valuetext={`${selected.date} 종가 ${number.format(selected.close)}`}
+                onChange={event => setInspectedDate(points[event.currentTarget.valueAsNumber].date)}
+                onFocus={() => setInspectedDate(selected.date)}
+                onBlur={() => setInspectedDate(null)}
+                onKeyDown={event => { if (event.key === "Escape") setInspectedDate(null); }}
+                onPointerMove={event => {
+                  if (event.pointerType !== "mouse" || event.buttons) return;
+                  const box = event.currentTarget.getBoundingClientRect();
+                  const position = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
+                  setInspectedDate(points[Math.round(position * (points.length - 1))].date);
+                }}
+                onPointerLeave={event => {
+                  if (!event.currentTarget.matches(":focus-visible")) setInspectedDate(null);
+                }} />
+            ) : null}
             <div className="index-axis">
+              {cursor >= 0 ? <b>{selected.date} 종가 {number.format(selected.close)}</b> : null}
               <span>{shortDate(data.points[0].date)}</span>
               <span>최저 {number.format(chart.min)}</span>
               <span>최고 {number.format(chart.max)}</span>
+              {compactOnMobile && cursor < 0 && points.length > 1 ? <em>↔ 종가 탐색</em> : null}
               <span>
                 {shortDate(data.points.at(-1)?.date || data.points[0].date)}
               </span>

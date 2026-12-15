@@ -83,7 +83,7 @@ export function Profile() {
         <dl className="divide-y rounded-md border text-[14px]">
           <Row label="이름">{me.display_name}</Row>
           <Row label="처음 이용한 날">
-            {new Date(me.first_seen_at).toLocaleString()}
+            {Number.isFinite(Date.parse(me.first_seen_at)) ? new Date(me.first_seen_at).toLocaleString("ko-KR") : "—"}
           </Row>
         </dl>
       </section>
@@ -148,7 +148,7 @@ export function Profile() {
         <h2 className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
           계정 삭제
         </h2>
-        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-4">
+        <div className="profile-delete rounded-md border px-4 py-4">
           <p className="text-[13px] leading-relaxed text-red-900/75">
             StockPilot 계정과 연결된 가상거래·학습·라운지 데이터를 영구적으로 삭제합니다. 삭제 후에는 복구할 수 없습니다.
           </p>
@@ -177,7 +177,7 @@ function Row({
   mono?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-[7.5rem_1fr] gap-4 px-4 py-3">
+    <div className="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-4">
       <dt className="text-[12px] uppercase tracking-[0.08em] text-muted-foreground">
         {label}
       </dt>
