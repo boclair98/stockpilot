@@ -125,7 +125,7 @@ export default function MobileServiceNav() {
 
             <section className="mobile-menu-settings" aria-labelledby="mobile-menu-settings-title">
               <h3 id="mobile-menu-settings-title">화면 설정</h3>
-              <WorkspaceControls />
+              <WorkspaceControls expanded />
             </section>
 
             {menuGroups.map(({ title, collapsed, items }) => {

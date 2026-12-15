@@ -74,7 +74,7 @@ export default function ComparisonInspector({ comparison, items }: {
       <span>{inspection.index + 1} / {comparison.dates.length}일</span>
     </div>
     <p className="comparison-inspection-summary" aria-live="polite" aria-atomic="true">
-      {inspection.date} 종가 · {comparison.dates[0]} 대비 가격 변화
+      <time dateTime={inspection.date}>{inspection.date}</time> 종가 · <time dateTime={comparison.dates[0]}>{comparison.dates[0]}</time> 대비 가격 변화
     </p>
     <dl className="comparison-observations">{inspection.rows.map((row, index) => <div key={row.instrument.id}>
       <dt><span aria-hidden="true" className="comparison-series-number">{index + 1}</span><span>{row.instrument.name}<small>{row.instrument.symbol} · {row.instrument.currency}</small></span></dt>

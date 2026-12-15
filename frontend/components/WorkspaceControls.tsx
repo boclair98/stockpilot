@@ -1,82 +1,135 @@
 "use client";
 import { useEffect, useSyncExternalStore } from "react";
-import { Moon, Sun, Rows3, PanelTop, Eye, EyeOff } from "lucide-react";
-const defaultSnapshot = '{"dark":true,"compact":false,"privateMode":false}';
-function read() {
+import { Moon, Sun, Rows3, PanelTop, Eye, EyeOff, Type } from "lucide-react";
+const defaults = { dark: true, compact: false, privateMode: false, largeText: false };
+type Display = typeof defaults;
+const defaultSnapshot = JSON.stringify(defaults);
+const storageKey = "stockpilot:display:v1";
+let pending: Partial<Display> = {};
+
+function parse(snapshot: string): Display {
   try {
-    return localStorage.getItem("stockpilot:display:v1") || defaultSnapshot;
+    const value = JSON.parse(snapshot);
+    if (typeof value?.dark !== "boolean") return defaults;
+    return {
+      dark: value.dark, compact: value.compact === true,
+      privateMode: value.privateMode === true, largeText: value.largeText === true,
+    };
   } catch {
-    return defaultSnapshot;
+    return defaults;
   }
 }
+function read() {
+  let stored = defaults;
+  try {
+    stored = parse(localStorage.getItem(storageKey) || defaultSnapshot);
+  } catch { /* Storage may be disabled. */ }
+  return JSON.stringify({ ...stored, ...pending });
+}
 function subscribe(callback: () => void) {
-  window.addEventListener("storage", callback);
+  function sync(event: StorageEvent) {
+    if (event.key !== null && event.key !== storageKey) return;
+    if (event.newValue === null) pending = {};
+    else {
+      const before = parse(event.oldValue || defaultSnapshot);
+      const after = parse(event.newValue);
+      for (const key of Object.keys(pending) as (keyof Display)[]) {
+        if (before[key] !== after[key]) delete pending[key];
+      }
+    }
+    callback();
+  }
+  window.addEventListener("storage", sync);
   window.addEventListener("stockpilot:display", callback);
   return () => {
-    window.removeEventListener("storage", callback);
+    window.removeEventListener("storage", sync);
     window.removeEventListener("stockpilot:display", callback);
   };
 }
-export default function WorkspaceControls({ themeOnly = false }: { themeOnly?: boolean } = {}) {
+function useDisplay() {
   const snapshot = useSyncExternalStore(subscribe, read, () => defaultSnapshot);
-  let prefs;
-  try {
-    prefs = JSON.parse(snapshot);
-    if (!prefs || typeof prefs !== "object" || Array.isArray(prefs) || typeof prefs.dark !== "boolean") prefs = JSON.parse(defaultSnapshot);
-  } catch {
-    prefs = JSON.parse(defaultSnapshot);
-  }
-  const dark = prefs.dark === true,
-    compact = prefs.compact === true,
-    privateMode = prefs.privateMode === true;
+  const { dark, largeText, compact, privateMode } = parse(snapshot);
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    document.documentElement.dataset.density = compact
-      ? "compact"
-      : "comfortable";
-    document.documentElement.dataset.private = privateMode ? "true" : "false";
-  }, [dark, compact, privateMode]);
-  function save(next: {
-    dark: boolean;
-    compact: boolean;
-    privateMode: boolean;
-  }) {
+    // Keep the pre-paint preferences until hydration reads the browser snapshot.
+    if (snapshot !== read()) return;
+    const root = document.documentElement.dataset;
+    root.theme = dark ? "dark" : "light";
+    root.density = compact ? "compact" : "comfortable";
+    root.private = String(privateMode);
+    root.text = largeText ? "large" : "standard";
+  }, [snapshot, dark, compact, privateMode, largeText]);
+  function save(change: Partial<Display>) {
     try {
-      localStorage.setItem("stockpilot:display:v1", JSON.stringify(next));
-      window.dispatchEvent(new Event("stockpilot:display"));
+      const latest = parse(localStorage.getItem(storageKey) || defaultSnapshot);
+      localStorage.setItem(storageKey, JSON.stringify({ ...latest, ...pending, ...change }));
+      pending = {};
     } catch {
-      /* Preference storage may be unavailable; account data remains untouched. */
+      // A failed theme or font write must not freeze other tabs' privacy settings.
+      pending = { ...pending, ...change };
     }
+    window.dispatchEvent(new Event("stockpilot:display"));
   }
+  return { dark, compact, privateMode, largeText, save };
+}
+
+export function ThemeShortcut() {
+  const { dark, save } = useDisplay();
+  const label = dark ? "밝은 화면으로 전환" : "어두운 화면으로 전환";
   return (
-    <div className="workspace-controls" aria-label="화면 설정">
+    <button className="theme-shortcut" type="button" title={label} aria-label={label}
+      onClick={() => save({ dark: !dark })}>
+      <Sun size={18} aria-hidden="true" />
+      <Moon size={18} aria-hidden="true" />
+    </button>
+  );
+}
+
+export default function WorkspaceControls({ themeOnly = false, expanded = false }: { themeOnly?: boolean; expanded?: boolean } = {}) {
+  const { dark, compact, privateMode, largeText, save } = useDisplay();
+  return (
+    <div className={expanded ? "workspace-controls display-options" : "workspace-controls"} role="group" aria-label="화면 설정">
+      {expanded && <div className="theme-pair" role="group" aria-label="화면 색상">
+        <button type="button" aria-pressed={!dark} onClick={() => save({ dark: false })}>
+          <Sun size={18} aria-hidden="true" />라이트 모드
+        </button>
+        <button type="button" aria-pressed={dark} onClick={() => save({ dark: true })}>
+          <Moon size={18} aria-hidden="true" />다크 모드
+        </button>
+      </div>}
+      {!themeOnly && <button type="button" title="큰 글자" aria-label="큰 글자" aria-pressed={largeText}
+        onClick={() => save({ largeText: !largeText })}>
+        <Type size={18} aria-hidden="true" />
+        {expanded && "큰 글자"}
+      </button>}
       {!themeOnly ? <button
         type="button"
         title="금액 가리기"
         aria-label="금액 가리기"
         aria-pressed={privateMode}
-        onClick={() => save({ dark, compact, privateMode: !privateMode })}
+        onClick={() => save({ privateMode: !privateMode })}
       >
         {privateMode ? <EyeOff size={18} /> : <Eye size={18} />}
+        {expanded && "금액 가리기"}
       </button> : null}
       {!themeOnly ? <button
         type="button"
         title="촘촘한 목록"
         aria-label="촘촘한 목록"
         aria-pressed={compact}
-        onClick={() => save({ dark, compact: !compact, privateMode })}
+        onClick={() => save({ compact: !compact })}
       >
         {compact ? <Rows3 size={18} /> : <PanelTop size={18} />}
+        {expanded && "촘촘한 목록"}
       </button> : null}
-      <button
+      {!expanded && <button
         type="button"
-        title="다크 모드"
+        title={dark ? "밝은 화면으로 전환" : "어두운 화면으로 전환"}
         aria-label="다크 모드"
         aria-pressed={dark}
-        onClick={() => save({ dark: !dark, compact, privateMode })}
+        onClick={() => save({ dark: !dark })}
       >
         {dark ? <Sun size={18} /> : <Moon size={18} />}
-      </button>
+      </button>}
     </div>
   );
 }

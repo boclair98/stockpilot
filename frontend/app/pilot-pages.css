@@ -1,7 +1,8 @@
 /* Web sections use the market palette. Keep ornaments outside the reading column. */
 html[data-theme] main:is(.learn-page, .growth-app, .lounge-app, .league-app,
   .guide-page, .pricing-page, .service-page, .comparison-page, .ops-shell, .worker-page, .route-state) {
-  background: radial-gradient(ellipse 75% 420px at 75% 0, var(--pilot-glow), transparent), var(--ws-canvas);
+  background: radial-gradient(ellipse 55% 360px at 0 0, var(--pilot-halo), transparent),
+    radial-gradient(ellipse 75% 420px at 75% 0, var(--pilot-glow), transparent), var(--ws-canvas);
   color: var(--ws-ink);
   font-family: inherit;
   word-break: keep-all;
@@ -163,12 +164,13 @@ html[data-theme] main .pilot-hero {
   gap: clamp(16px, 2.4vw, 36px);
   margin-block: 18px 22px;
   padding: var(--hero-pad);
-  border: 1px solid color-mix(in srgb, var(--ws-brand) 18%, var(--ws-line));
+  border: 1px solid transparent;
   border-radius: 22px;
   color: var(--ws-ink);
   background:
-    radial-gradient(ellipse 60% 135% at 94% 0, var(--pilot-halo), transparent 90%),
-    linear-gradient(108deg, var(--pilot-glow), transparent 68%), var(--ws-surface);
+    radial-gradient(ellipse 60% 135% at 94% 0, var(--pilot-halo), transparent 90%) padding-box,
+    linear-gradient(108deg, var(--pilot-glow), transparent 68%) padding-box,
+    linear-gradient(var(--ws-surface), var(--ws-surface)) padding-box, var(--pilot-rim) border-box;
   box-shadow: inset 0 1px #ffffff25, var(--pilot-shadow);
 }
 html[data-theme] main .pilot-hero > div:first-child {
@@ -191,18 +193,19 @@ html[data-theme] main .pilot-hero h1 {
   color: var(--ws-ink);
   font-size: clamp(1.45rem, 2.65vw, 2.25rem);
   font-weight: 760;
-  line-height: 1.24;
-  letter-spacing: -.04em;
+  line-height: 1.32;
+  letter-spacing: -.025em;
   text-wrap: balance;
 }
 html[data-theme] main .pilot-hero h1 em { color: var(--ws-brand); }
 html[data-theme] main .pilot-hero > div:first-child > :is(h1 + p, h1 + span, h1 + small) {
   max-width: 58ch;
   margin-top: 0;
-  font-size: .9375rem;
-  line-height: 1.6;
+  font-size: var(--reading-size);
+  line-height: 1.65;
   color: var(--ws-muted);
-  letter-spacing: -.01em;
+  letter-spacing: -.004em;
+  text-wrap: pretty;
 }
 html[data-theme] main .pilot-hero :is(.learn-progress-card, aside, .lounge-stat, .pricing-hero-proof, .guide-flow) {
   min-width: 0;
@@ -235,7 +238,7 @@ html[data-theme] .service-page :is(.service-page-hero, .service-document) {
 }
 html[data-theme] .service-page .service-document :is(section, dl, dl > div) { border-color: var(--ws-line); }
 .service-page .service-document > section > h2 { border-inline-start: 3px solid var(--ws-brand); padding-inline-start: 12px; }
-html[data-theme] .service-page .service-document :is(p, li) { font-size: .96875rem; line-height: 1.78; }
+html[data-theme] .service-page .service-document :is(p, li) { font-size: max(1rem, var(--reading-size)); line-height: 1.78; letter-spacing: 0; text-wrap: pretty; }
 html[data-theme] .service-document dl { background: var(--ws-soft); border-radius: 14px; }
 html[data-theme] .service-document .document-date {
   /* Override the fixed, light-only date in service-pages.css. */
@@ -491,8 +494,8 @@ html[data-theme] .ops-shell.ops-gate { background: radial-gradient(ellipse at 50
   .league-app .privacy-card ul { grid-template-columns: minmax(0, 1fr); }
   html[data-theme] main .pilot-hero { margin-block: 12px 16px; border-radius: 17px; padding: 16px; gap: 14px; }
   html[data-theme] main .pilot-hero .pilot-art { width: 23vw; max-width: 94px; margin: 0 -6px 0 4px; }
-  html[data-theme] main .pilot-hero > div:first-child > :is(h1 + p, h1 + small, h1 + span) { clear: both; display: block; font-size: .875rem; }
-  html[data-theme] main .pilot-hero h1 { font-size: clamp(1.25rem, 5.55vw, 1.5rem); }
+  html[data-theme] main .pilot-hero > div:first-child > :is(h1 + p, h1 + small, h1 + span) { clear: both; display: block; }
+  html[data-theme] main .pilot-hero h1 { font-size: clamp(1.375rem, 5.75vw, 1.5rem); }
   html[data-theme] main .pilot-hero :is(aside, .pricing-hero-proof, .learn-progress-card) { padding: 12px; }
   .learn-page .pilot-hero .learn-hero-actions button { flex: 1 1 112px; font-size: .875rem; padding-inline: 6px; }
   .pilot-hero .guide-button { flex-basis: 100%; }

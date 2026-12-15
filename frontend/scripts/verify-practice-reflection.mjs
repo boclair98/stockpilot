@@ -106,10 +106,10 @@ async function run(width, height, theme) {
     const usesMobileMenu = width < 1024;
     if (usesMobileMenu) await more.press("Enter");
     const viewSettings = usesMobileMenu ? page.getByRole("dialog", { name: "더보기" }) : top;
-    const themeButton = viewSettings.getByRole("button", { name: "다크 모드", exact: true });
-    await themeButton.press("Space");
+    const themeButton = mode => viewSettings.getByRole("button", { name: usesMobileMenu && mode === "light" ? "라이트 모드" : "다크 모드", exact: true });
+    await themeButton(theme === "dark" ? "light" : "dark").press("Space");
     await page.waitForFunction(expected => document.documentElement.dataset.theme === expected, theme === "dark" ? "light" : "dark");
-    await themeButton.press("Space");
+    await themeButton(theme).press("Space");
     await page.waitForFunction(expected => document.documentElement.dataset.theme === expected, theme);
     if (usesMobileMenu) {
       await page.keyboard.press("Escape");

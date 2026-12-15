@@ -40,7 +40,7 @@ import {
 
 import DeferredMount from "./DeferredMount";
 import MarketIndexChart, { type IndexData } from "./MarketIndexChart";
-import WorkspaceControls from "./WorkspaceControls";
+import WorkspaceControls, { ThemeShortcut } from "./WorkspaceControls";
 import { PaperLabel, PilotMark, StockPilotAccountAction, StockPilotAccountIdentity, StockPilotFooter, StockPilotPageHeading } from "./StockPilotShellParts";
 import CommandSearch from "./CommandSearch";
 import DecisionNotebook from "./DecisionNotebook";
@@ -1924,7 +1924,7 @@ export default function TradingTerminal() {
           {workspaceView === "MARKET" ? (
             <Link className="replay-entry" href="/practice" aria-label="로그인 없이 과거 시세로 연습">
               <Play size={14} fill="currentColor" aria-hidden="true" />
-              <span><span>로그인 없이 </span><span>과거 시세로 </span>연습</span>
+              <span><span>로그인 없이 </span><span>과거 시세로 </span><span className="short-replay-label">시세 </span>연습</span>
             </Link>
           ) : null}
           <CommandSearch onChoose={chooseSearchResult} showTrigger={workspaceView !== "MARKET"} />
@@ -1938,6 +1938,7 @@ export default function TradingTerminal() {
           >
             <Search size={19} />
           </button> : null}
+          {workspaceView === "MARKET" && <ThemeShortcut />}
           <details className="workspace-account-menu" onKeyDown={event => {
             if (event.key !== "Escape" || !event.currentTarget.open) return;
             event.preventDefault();
@@ -1969,7 +1970,7 @@ export default function TradingTerminal() {
             </StockPilotAccountAction>
           )}
           <div className="workspace-account-desktop">
-            <WorkspaceControls />
+            <WorkspaceControls expanded />
             <Link className="workspace-utility-link" href="/notifications"><Bell size={17} aria-hidden="true" /> 알림{unreadAlerts ? ` ${unreadAlerts > 99 ? "99+" : unreadAlerts}` : ""}</Link>
             <Link className="workspace-utility-link" href="/account-tools"><Wallet size={17} aria-hidden="true" /> 계좌 관리</Link>
             <Link className="workspace-utility-link" href="/compare"><BarChart3 size={17} aria-hidden="true" /> 종목 비교</Link>

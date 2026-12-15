@@ -15,18 +15,36 @@
   background: var(--ws-surface);
   border: 1px solid var(--ws-line);
   color: var(--ws-ink);
-  font-size: 13px;
+  font-size: .8125rem;
 }
 html[data-theme] .practice-app .practice-hero {
   display: block;
   padding-block: clamp(16px, 2vw, 26px);
   margin-top: 12px;
-  border: 1px solid var(--ws-line);
+  border: 1px solid transparent;
   border-radius: 16px;
-  background: radial-gradient(ellipse at 100% 0, var(--pilot-halo), transparent 65%),
-    linear-gradient(115deg, var(--pilot-glow), transparent), var(--ws-surface);
+  background: radial-gradient(ellipse at 100% 0, var(--pilot-halo), transparent 65%) padding-box,
+    linear-gradient(115deg, var(--pilot-glow), transparent) padding-box,
+    linear-gradient(var(--ws-surface), var(--ws-surface)) padding-box, var(--pilot-rim) border-box;
   word-break: keep-all;
 }
+html[data-theme] .practice-app .practice-hero h1 {
+  font-size: clamp(1.55rem, 1.25rem + 1.55vw, 2.5rem);
+  line-height: 1.3;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+html[data-theme] .practice-app .practice-hero > div > span {
+  font-size: var(--reading-size);
+  line-height: 1.65;
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+html[data-theme] .practice-app .practice-hero > div > .practice-session-note {
+  font-size: .875rem;
+  font-weight: 540;
+}
+.practice-app .replay-head strong { font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .practice-hero .replay-flight { display: none; }
 @media (min-width: 1024px) {
   html[data-theme] .practice-app .practice-hero {

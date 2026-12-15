@@ -1,5 +1,14 @@
 # StockPilot 디자인 기록
 
+## 2026-12-15 · 밝게·어둡게, 읽기 편한 글자와 시세
+
+**사용자 결정.** 웹 전체를 밝은 화면과 어두운 화면 두 가지로 제공한다. 한글의 자간과 크기, 줄 간격을 화면 폭에 맞추고 사용자가 큰 글자를 선택할 수 있게 한다. 금융 숫자를 가리지 않으면서 선택한 동작과 지수 패널에 빛을 더한다.
+
+- **비교.** [Npay 증권 종목 상세](https://m.stock.naver.com/domestic/stock/006800/total)를 390px Chromium으로 다시 확인했다. 종목명·가격·시점의 단계와 차트 아래 수치의 정렬을 채택한다. 운영 시장 390 다크/1440 라이트와 연습 화면은 시세 설명이 12px 안팎이고, 테마가 계정과 더보기 안에 있으며 상세 가격 자간은 −.044em이다. [awesome-design-md](https://github.com/VoltAgent/awesome-design-md)와 [Coinbase DESIGN.md](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md)의 밝기 차와 행동색, [Vercel 지침](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md)의 숫자 정렬·초점·네이티브 색상 모드를 적용한다. 전용 폰트·과도하게 좁은 자간·장식용 애니메이션·외부 가격은 제외한다. `project-ui-quality`와 첨부 라이브러리는 로컬에 없어 [웹 지침](docs/stockpilot-design-guide.md), [서체 계약](docs/paper-trading-type.md)과 직접 본 화면을 사용했다.
+- **배치와 토큰.** `/` 시장 상단에서 테마를 빠르게 바꾸고 모바일 ‘더보기’와 PC ‘계정’에서 두 테마와 큰 글자를 직접 선택한다. 상세·관심·자산·기록·`/practice`·가이드·학습·커뮤니티·계정·정책 등은 같은 `--investor-*` 색과 Pretendard를 쓴다. 밝은 백색/보랏빛 잉크, 어두운 남색/연보라, 민트와 인디고 광택은 테두리와 버튼에 한정한다. 설명 15–16px/1.65, 제목 −.025em 안팎, 목록 15–16px, 가격 고정폭 숫자, 좁은 폭의 열은 줄바꿈한다.
+- **데이터와 합격선.** `stockpilot:display:v1`에 `largeText` 여부만 추가한다. 기본 다크와 기존 밝기·금액 가림·밀도 선택은 첫 표시부터 유지한다. 저장 차단 시 현재 탭에서 조작한다. 페이지를 이동하거나 테마를 바꿔도 시세·계좌·연습 판단·주문을 변경하지 않는다. 320~1440px, 125% 확대, 두 테마에서 초점, 44px 터치, 본문 4.5:1 이상 대비, 금액·긴 종목명·하단 안전 영역을 확인한다. 독립 검토와 정적 빌드, 원본과 포크 일치, 운영 읽기 전용 검증까지 포함한다.
+- **독립 검토와 수정.** 저장 실패 시 변경된 키만 임시 보관하고 다른 탭의 금액 가림 설정을 최신값으로 병합한다. [화면 설정 검사](frontend/scripts/verify-display-options.mjs)로 저장 복구와 일곱 가지 폭에서 큰 글자·테마 유지 확인. 390px 종목명은 15.2→17.0px, 1440px는 16.5→18.6px다. 비교 검색 안내 대비를 높이고 320px·125%에서 날짜 선택 너비를 110→214px로 늘렸다. 시장·상세 등 93건과 확대 14건, 연습 10건 통과.
+
 ## 2026-12-15 · 다음 종가 방향 예측과 판단별 복기
 
 **요청과 기준선.** 다른 AI와 기능을 개발하고 [Skill Creator](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/skill-creator/skills/skill-creator/SKILL.md)의 실제 과제·비교·수정 절차를 적용해 Coders까지 검증한다. 기존 `/practice`를 Chromium 390×850으로 직접 확인했다. 메모와 가격은 남지만 방향 선택, 예상과 결과 대조, 틀린 날만 찾기는 불가능하다. 세 가지 과제는 ① 상승을 고른 뒤 마음을 바꿔 공개하기 ② 건너뛴 날을 빼고 적중률 확인하기 ③ 빗나간 날의 메모만 찾아보고 초기화하기다.

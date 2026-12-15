@@ -53,10 +53,10 @@
 .product-edition.stitch-workspace.view-detail .instrument-identity h1 {
   margin: 0;
   color: var(--ws-ink);
-  font-size: clamp(21px, 2.25vw, 29px);
+  font-size: clamp(1.375rem, 1.15rem + .7vw, 1.8125rem);
   font-weight: 740;
-  line-height: 1.2;
-  letter-spacing: -.034em;
+  line-height: 1.32;
+  letter-spacing: -.022em;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -68,10 +68,11 @@
 
 .product-edition.stitch-workspace.view-detail .instrument-quote strong {
   color: var(--ws-ink);
-  font-size: clamp(31px, 4vw, 43px);
+  font-size: clamp(1.9375rem, 1.6rem + 1.45vw, 2.6875rem);
   font-weight: 740;
   line-height: 1.15;
-  letter-spacing: -.044em;
+  letter-spacing: -.012em;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
