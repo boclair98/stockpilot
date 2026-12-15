@@ -10,7 +10,10 @@ export type CloudItem<T> = {
   deleted: boolean;
   updatedAt: string | null;
 };
-export function useCloudSaved<T>(kind: "FAVORITE" | "NOTE" | "COMPARE") {
+// If the host already checks the session, wait for its first result. Standalone
+// tools and callers recovering from an unavailable account API use the saved API.
+export function useCloudSaved<T>(kind: "FAVORITE" | "NOTE" | "COMPARE", knownSession?: boolean | null) {
+  const readFromServer = knownSession !== false && knownSession !== null;
   const [items, setItems] = useState<CloudItem<T>[]>([]);
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [owner, setOwner] = useState<string | null>(null);
@@ -38,14 +41,15 @@ export function useCloudSaved<T>(kind: "FAVORITE" | "NOTE" | "COMPARE") {
   }, []);
   useEffect(() => { scope.current = { kind, owner, authenticated }; }, [kind, owner, authenticated]);
   useEffect(() => {
-    if (previousKind.current === kind) return;
+    if (previousKind.current === kind && readFromServer) return;
     previousKind.current = kind;
     scope.current = { kind, owner: null, authenticated: null };
     setItems([]);
     setOwner(null);
     setAuthenticated(null);
-  }, [kind]);
+  }, [kind, readFromServer]);
   useEffect(() => {
+    if (!readFromServer) return;
     const controller = new AbortController();
     const generation = ++readGeneration.current;
     void requestJson<{ items: CloudItem<T>[]; owner: string }>(
@@ -73,14 +77,15 @@ export function useCloudSaved<T>(kind: "FAVORITE" | "NOTE" | "COMPARE") {
         }
       });
     return () => controller.abort();
-  }, [kind, revision]);
+  }, [kind, revision, readFromServer]);
   useEffect(() => {
+    if (!readFromServer) return;
     const reload = () => {
       if (document.visibilityState === "visible") refresh();
     };
     document.addEventListener("visibilitychange", reload);
     return () => document.removeEventListener("visibilitychange", reload);
-  }, [refresh]);
+  }, [refresh, readFromServer]);
   const mutate = useCallback(
     async (key: string, data: T | null) => {
       if (!mounted.current || locked.current || authenticated !== true || !owner?.trim()
@@ -162,5 +167,8 @@ export function useCloudSaved<T>(kind: "FAVORITE" | "NOTE" | "COMPARE") {
     },
     [authenticated, items, kind, owner, refresh],
   );
+  if (!readFromServer) {
+    return { items: [], authenticated: knownSession ?? null, owner: null, error: "", busy, refresh: recheck, save: mutate };
+  }
   return { items, authenticated, owner, error, busy, refresh: recheck, save: mutate };
 }

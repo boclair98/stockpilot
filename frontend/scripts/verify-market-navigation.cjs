@@ -40,7 +40,7 @@ async function navigationTests() {
   const listeners = new Map(), reads = [], pushes = [], notices = [];
   const ctx = vm.createContext({
     URL, URLSearchParams, AbortController, Error, Set,
-    useCallback: fn => fn,
+    useCallback: fn => fn, document: {getElementById: () => null},
     startDetailReads() {}, cancelDetailReads() {}, quoteAttempt: 0,
     selectedIdentity: {current: a.id}, selectionRequest: {current: 0}, searchRequest: {current: 0},
     selected: a.id, searchQuery: '', searchResults: [], searchMarket: 'ALL', composingSearch: {current: false}, searching: false, searchFailed: false,
@@ -54,22 +54,31 @@ async function navigationTests() {
   const quoteModule={exports:{}};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/quote-snapshots.ts','utf8'),{compilerOptions:options}).outputText,{exports:quoteModule.exports});
   ctx.mergeQuoteSnapshots=quoteModule.exports.mergeQuoteSnapshots;
-  for (const name of ['Selected','Side','Kind','Quantity','LimitPrice','TriggerPrice','ProtectionQuantity','TakeProfitPrice','StopLossPrice','ConfirmingOrder','MobileOrderOpen','OrderSafetyChecks','Searching','Quotes','WorkspaceView','SearchQuery','SearchResults','SearchFailed','SearchMarket','SearchAttempt','QuoteReadError']) {
+  for (const name of ['ChosenInstrument','DetailTab','DetailFromWatch','Selected','Side','Kind','Quantity','LimitPrice','TriggerPrice','ProtectionQuantity','TakeProfitPrice','StopLossPrice','ConfirmingOrder','MobileOrderOpen','OrderSafetyChecks','Searching','Quotes','WorkspaceView','SearchQuery','SearchResults','SearchFailed','SearchMarket','SearchAttempt','QuoteReadError']) {
     const state = name[0].toLowerCase() + name.slice(1);
     ctx[`set${name}`] = next => { ctx[state] = typeof next === 'function' ? next(ctx[state]) : next; };
   }
   ctx.activateInstrument = execute(declaration('activateInstrument').initializer, ctx);
   ctx.readTerminalRoute = execute(declaration('readTerminalRoute'), ctx);
+  const identity = {exports:{}};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/instrument-identity.ts','utf8'),{compilerOptions:options}).outputText, {exports:identity.exports});
+  ctx.isInstrument = identity.exports.isInstrument;
+  ctx.terminalDetailUrl = execute(declaration('terminalDetailUrl'), ctx);
+  ctx.readInstrumentQuote = execute(declaration('readInstrumentQuote').initializer, ctx);
   ctx.chooseSearchResult = execute(declaration('chooseSearchResult'), ctx);
   ctx.activateInstrument(a.id, 100);
   const cleanup = execute(effectContaining('restoreInstrument'), ctx)();
   const pendingChoice = ctx.chooseSearchResult(b);
+  assert.equal(ctx.selected, b.id, 'Open the selected instrument before a quote arrives');
+  assert.equal(pushes.length, 1);
+  assert.equal(pushes[0][2].searchParams.get("symbol"), b.symbol);
   ctx.location = new URL(`https://example.test/?view=detail&symbol=${a.symbol}&market=KR&exchange=KRX`);
   listeners.get('popstate')();
   reads[0].resolve({...b, price: 200});
   await pendingChoice;
   assert.equal(ctx.selected, a.id, 'A late B response must not undo browser Back');
-  assert.equal(pushes.length, 0, 'A canceled selection must not create a new history entry');
+  assert.equal(pushes.length, 1, 'A late quote must not push a second history entry after Back');
+  assert.equal(ctx.quotes.length, 0);
   reads[1].resolve({...a, price: 100});
   await flush();
 

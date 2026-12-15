@@ -47,19 +47,18 @@ test('all four actual terminal price-input JSX elements retain compatible KRW/US
   const visit = node => {
     if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(parsed) === 'input'
       && node.attributes.properties.some(attribute => ts.isJsxAttribute(attribute) && attribute.name.getText(parsed) === 'step'
-        && attribute.initializer?.getText(parsed).includes('currency'))) inputs.push(node.getText(parsed));
+        && attribute.initializer?.getText(parsed).includes('activeCurrency'))) inputs.push(node.getText(parsed));
     ts.forEachChild(node, visit);
   };
   visit(parsed);
   assert.equal(inputs.length, 4, 'cover stop, limit, take-profit and stop-loss price inputs');
   // Extract, transpile and SSR the production JSX itself; financial handlers are not called.
-  const fragment = `export function render(quote) { const triggerPrice='', limitPrice='', takeProfitPrice='', stopLossPrice=''; return [${inputs.join(',')}]; }`;
+  const fragment = `export function render(activeCurrency, quote) { const triggerPrice='', limitPrice='', takeProfitPrice='', stopLossPrice=''; return [${inputs.join(',')}]; }`;
   const output = ts.transpileModule(fragment, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const exports = {};
   vm.runInNewContext(`(function(require,exports){${output}\n})`, {})(require, exports);
   for (const quote of [KR, US]) {
-    const controls = exports.render(quote);
-    for (const control of controls) {
+    for (const control of [...exports.render(quote.currency, quote), ...exports.render(quote.currency, null)]) {
       assertPriceAttributes(control.props, quote.currency);
       const html = renderToStaticMarkup(React.cloneElement(control, { onChange() {} }));
       assert(html.includes(`min="${quote.currency === 'KRW' ? '1' : '0.01'}"`));

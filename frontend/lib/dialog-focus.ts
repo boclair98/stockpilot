@@ -1,30 +1,39 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
+
+// The ticket and confirmation can unmount in either order on a fill or resize.
+type Dialog = { root: HTMLElement; opener: HTMLElement | null };
+const dialogs: Dialog[] = [];
+let originalOverflow = "";
 
 export function useDialogFocus(
   open: boolean,
   selector: string,
   onClose: () => void,
 ) {
+  const close = useEffectEvent(onClose);
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
     const root = document.querySelector<HTMLElement>(selector);
     if (!root) return;
-    const oldOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    if (!dialogs.length) {
+      originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    const dialog = { root, opener: previous };
+    dialogs.push(dialog);
     const controls = () =>
       Array.from(
         root.querySelectorAll<HTMLElement>(
-          'button:not([disabled]),a[href],input:not([disabled]),select,textarea,[tabindex="0"]',
+          'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex="0"]',
         ),
       ).filter((el) => el.getClientRects().length > 0);
     controls()[0]?.focus();
     const keydown = (e: KeyboardEvent) => {
-      const topLayer = document.querySelector<HTMLElement>(".order-confirm");
-      if (topLayer && topLayer !== root) return;
+      if (dialogs.at(-1) !== dialog) return;
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        close();
       }
       if (e.key !== "Tab") return;
       const nodes = controls();
@@ -44,9 +53,19 @@ export function useDialogFocus(
     };
     document.addEventListener("keydown", keydown);
     return () => {
-      document.body.style.overflow = oldOverflow;
       document.removeEventListener("keydown", keydown);
-      previous?.focus();
+      const index = dialogs.indexOf(dialog);
+      const child = dialogs[index + 1];
+      dialogs.splice(index, 1);
+      if (!dialogs.length) document.body.style.overflow = originalOverflow;
+      if (child) {
+        // A desktop ticket remains visible after the mobile sheet is retired.
+        if (!child.opener?.getClientRects().length) child.opener = dialog.opener;
+      } else if (dialog.opener?.getClientRects().length) {
+        dialog.opener.focus({ preventScroll: true });
+      } else if (!dialogs.length) {
+        document.querySelector<HTMLElement>(".mobile-ticket-trigger")?.focus({ preventScroll: true });
+      }
     };
-  }, [open, selector, onClose]);
+  }, [open, selector]);
 }

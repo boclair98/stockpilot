@@ -269,6 +269,29 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
       await assertBalanceLabels(overview);
     }
     await shot(page, label);
+    const menu = page.locator(".market-context-menu");
+    const summary = menu.locator("summary");
+    await summary.press("Enter");
+    const contextPanel = menu.locator(".market-overview-context");
+    await contextPanel.waitFor();
+    assert(await contextPanel.evaluate(panel => {
+      const box = panel.getBoundingClientRect();
+      const sections = Array.from(panel.children, child => child.getBoundingClientRect());
+      return box.left >= 0 && box.right <= innerWidth + 1 && panel.scrollWidth <= panel.clientWidth + 1
+        && sections.every((rect, index) => !index || sections[index - 1].bottom <= rect.top + 1)
+        && panel.querySelector(".market-feed-label").getBoundingClientRect().height < 44;
+    }), "The quote guide must stack the feed, time and instructions without collisions");
+    await summary.press("Tab");
+    assert(await menu.locator('a[href="/guide"]').evaluate(link => link === document.activeElement));
+    await page.keyboard.press("Escape");
+    assert(await summary.evaluate(node => node === document.activeElement && !node.parentElement.open));
+    const explain = rankings.getByRole("button", {name: "시가총액 순위 설명"});
+    await explain.press("Space");
+    const guide = rankings.locator("#rank-guide");
+    assert(await guide.isVisible());
+    assert.match(await guide.innerText(), /주가/);
+    await explain.press("Enter");
+    assert(await guide.isHidden());
     if ([390, 1440].includes(viewport.width)) {
       const toggle = rankings.locator(".pulse-toggle");
       if (viewport.width === 390) await toggle.press("Enter");
@@ -365,12 +388,40 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
     const result = results.getByRole("button", { name: /삼성전자/ }).first();
     await result.waitFor();
     assert.match(await result.innerText(), /005930/);
+    const contrast = await result.evaluate(row => {
+      function luminance(css) {
+        const channels = css.match(/[\d.]+/g).slice(0, 3).map(value => {
+          const s = Number(value) / 255;
+          return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+        });
+        return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
+      }
+      const background = luminance(getComputedStyle(row).backgroundColor);
+      return Array.from(row.querySelectorAll("b, small"), label => {
+        const text = luminance(getComputedStyle(label).color);
+        return (Math.max(text, background) + .05) / (Math.min(text, background) + .05);
+      });
+    });
+    assert(contrast.length >= 3 && Math.min(...contrast) >= 4.5, "Search name, ticker and exchange must all be readable");
+    assert(await results.evaluate(list => list.clientWidth >= list.parentElement.clientWidth - 12),
+      "Results must use the full combined width of the country and search controls");
     assert.deepEqual(sameOriginSearchStatuses, recovery ? [503, 200] : [200], "Search must use the isolated route and recover by reissuing the read");
     await search.press("ArrowDown");
     assert(await result.evaluate(element => document.activeElement === element), "Down arrow enters the visible results");
     await result.press("Escape");
     assert(await search.evaluate(element => document.activeElement === element), "Escape from a result returns focus to search");
     assert.equal(await search.inputValue(), "삼성");
+    if (viewport.width === 360) {
+      await search.press("Tab");
+      const clear = searchCard.getByRole("button", { name: "검색어 지우기" });
+      assert(await clear.evaluate(el => document.activeElement === el));
+      await clear.press("Space");
+      assert.equal(await search.inputValue(), "");
+      assert(await results.isHidden());
+      assert(await search.evaluate(el => el === document.activeElement));
+      await search.fill("삼성");
+      await result.waitFor();
+    }
     await search.press("Enter");
     const detailHeading = page.locator(".view-detail .instrument-identity").getByRole("heading", { name: stockName, exact: true });
     await detailHeading.waitFor();

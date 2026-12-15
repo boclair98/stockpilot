@@ -54,7 +54,6 @@ export default function StockRow({
       <b>{stock.name}</b>
       <small>
         <span className="rank-ticker">{stock.symbol}<span className="rank-exchange"> · {stock.listingMarket || stock.exchange}</span></span>
-        {metric ? <span className="rank-inline-metric" aria-hidden="true"> · {metric}</span> : null}
       </small>
     </span>
     <span className="rank-price" id={priceId}>

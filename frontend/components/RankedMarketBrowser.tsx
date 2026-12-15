@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import { RefreshCw, ChevronDown, X, ArrowUpRight, Search, SlidersHorizontal } from "lucide-react";
+import { RefreshCw, ChevronDown, X, ArrowUpRight, Search, SlidersHorizontal, Info } from "lucide-react";
 import StockRow from "./StockRow";
 import MarketLens, { RankingPulse } from "./MarketLens";
 import CompanyQuoteBoard from "./CompanyQuoteBoard";
@@ -15,6 +15,12 @@ import { normalizeRankingPage, rankingComparisonHref, toggleComparison, type Ran
 import { embeddedDirectoryHref } from "@/lib/stock-directory";
 
 const rankTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const rankingGuide = {
+  CAP: "상장 주식 수에 주가를 곱한 금액이 큰 순서예요.",
+  VOLUME: "거래된 주식 수가 많은 순서예요. 거래 금액과는 달라요.",
+  UP: "전일 종가보다 주가가 많이 오른 순서예요. 가격 차이를 백분율로 비교해요.",
+  DOWN: "전일 종가보다 주가가 많이 내린 순서예요. 가격 차이를 백분율로 비교해요.",
+};
 type Stock = RankedStock;
 type Page = RankingPage;
 class RankingSnapshotChanged extends Error {
@@ -93,6 +99,7 @@ export default function RankedMarketBrowser({
   const browseModeGroup = useRef<HTMLDivElement>(null);
   const restoreModeFocus = useRef(false);
   const comparisonHref = rankingComparisonHref(comparison);
+  const [explaining, setExplaining] = useState(false);
   const metricLabel = BROWSE_METRICS.find(([value]) => value === metric)?.[1] ?? "종목";
   const exchangeLabel = ({ KOSPI: "코스피", KOSDAQ: "코스닥", NAS: "나스닥", NYS: "뉴욕", AMS: "아멕스" } as Record<string, string>)[exchange];
   const filtered = filterRankedStocks(data?.items ?? [], lens, savedIds, market === "KR" ? "KRW" : "USD");
@@ -290,7 +297,14 @@ export default function RankedMarketBrowser({
       ) : <>
       {comparisonSelection}
       <div className="ranked-list-tools">
-        <p className="ranked-basis">{exchangeLabel ? `${exchangeLabel} · ` : ""}{metricLabel}{data?.asOf ? <> · <time dateTime={data.asOf} title="한국시간 기준">{rankTime.format(new Date(data.asOf))}</time></> : null}{data?.partial ? <span className="ranking-basis-note"> · 일부 자료 지연</span> : null}</p>
+        <div className="ranked-basis">
+          <button type="button" className="rank-explain" aria-expanded={explaining} aria-controls="rank-guide"
+            aria-label={`${metricLabel} 순위 설명`} onClick={() => setExplaining(value => !value)}>
+            {exchangeLabel ? `${exchangeLabel} · ` : ""}{metricLabel}<Info size={15} aria-hidden="true" />
+          </button>
+          {data?.asOf && <time dateTime={data.asOf} title="한국시간 기준">{rankTime.format(new Date(data.asOf))}</time>}
+          {data?.partial && <span className="ranking-basis-note">일부 자료 지연</span>}
+        </div>
         {data?.items.length ? <RankingPulse key={queryKey} items={data.items} movement={lens.movement}
           onChange={movement => setLens({ ...lens, movement })} /> : null}
         <details className="ranked-settings">
@@ -315,24 +329,10 @@ export default function RankedMarketBrowser({
           </div>
         </details>
       </div>
-      <label className="ranked-sort">
-        정렬 기준
-        <select
-          aria-label="종목 정렬 기준"
-          value={metric}
-          onChange={(e) => {
-            setData(null);
-            setError("");
-            setBusy(true);
-            navigateMarketBrowse(marketBrowseHref(browseLocation, {metric: e.target.value as typeof metric}));
-          }}
-        >
-          <option value="CAP">시가총액</option>
-          <option value="VOLUME">거래량</option>
-          <option value="UP">상승률</option>
-          <option value="DOWN">하락률</option>
-        </select>
-      </label>
+      <div className="rank-guide" id="rank-guide" hidden={!explaining}>
+        <strong>{metricLabel}</strong> {rankingGuide[metric]}
+        <p>표시 시각은 순위를 조회한 한국시간이에요. 등락과 조건은 불러온 종목에만 적용돼요.</p>
+      </div>
       {Boolean(data?.items.length) ? <div
         className={`stock-list-heading${metric === "CAP" || metric === "VOLUME" ? " with-metric" : ""}`}
       >

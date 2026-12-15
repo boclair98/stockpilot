@@ -162,12 +162,16 @@ async function check(width, height, theme) {
       await p.locator("#market-overview .balance-mobile-disclosure[open]").waitFor({state:"detached"});
     }
     const summary = p.locator(".workspace-environment > summary");
-    const practice = p.getByRole("link", {name:"로그인 없이 연습하기"});
+    const practice = p.getByRole("link", {name:"로그인 없이 과거 시세로 연습"});
     await practice.waitFor();
     assert.equal(await practice.getAttribute("href"), "/practice");
-    assert(await practice.evaluate(el => parseFloat(getComputedStyle(el).borderRadius) >= 10 && el.getBoundingClientRect().height >= 44));
-    assert(await p.locator(".broker-welcome p").evaluate(el => el.getBoundingClientRect().width >= 170),
-      "The practice copy must not collapse into the icon column");
+    assert(await practice.evaluate(el => el.getBoundingClientRect().height >= 44));
+    assert.equal(await p.locator('a[href^="/practice"]:visible').count(), 1);
+    const guide = p.locator(".market-context-menu");
+    await guide.locator("summary").press("Enter");
+    await guide.getByRole("link", {name:"모의투자 이용 가이드"}).waitFor();
+    await guide.locator("summary").press("Escape");
+    assert.equal(await guide.getAttribute("open"), null);
     await summary.scrollIntoViewIfNeeded();
     assert(await p.locator(".workspace-secondary").evaluate(el => {
       const footer=document.querySelector(".stockpilot-shell-footer");

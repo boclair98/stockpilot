@@ -1,9 +1,13 @@
 /* Quotes and account ledgers share the market's ink and spacing, not its filters. */
-.product-edition.stitch-workspace:is(.view-watch, .view-assets, .view-records) {
-  --sp-workspace-frame: min(1080px, 100%);
+.product-edition.stitch-workspace:not(.view-market) {
+  padding-inline: 0;
+}
+.product-edition.stitch-workspace:not(.view-market) .topbar {
+  width: 100%;
+  margin-inline: 0;
 }
 
-.product-edition.stitch-workspace:is(.view-watch, .view-assets, .view-records) > :is(.content, .asset-summary) {
+.product-edition.stitch-workspace:not(.view-market) > :is(.content, .asset-summary) {
   box-sizing: border-box;
   width: var(--sp-workspace-frame);
   max-width: none;
@@ -112,7 +116,7 @@
 
 .product-edition.stitch-workspace.view-detail .stock-trend-panel.broker-chart {
   margin: 0;
-  padding: clamp(14px, 2vw, 24px) 0 12px;
+  padding: clamp(4px, 1vw, 14px) 0 12px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -184,9 +188,50 @@
 }
 
 .product-edition.stitch-workspace.view-detail .order-card {
-  background: radial-gradient(ellipse 110% 145px at 25% 0, var(--pilot-glow), transparent), var(--ws-surface);
+  background: var(--ws-surface);
   border-color: var(--ws-line);
   box-shadow: var(--pilot-shadow);
+}
+
+.stitch-workspace.view-detail .order-card :is(.order-method-help, .ticket-recovery) {
+  margin: 0;
+  color: var(--ws-muted);
+  font-size: .8125rem;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.stitch-workspace.view-detail .order-card .ticket-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border-radius: var(--sp-radius-control);
+  background: var(--ws-soft);
+  color: var(--ws-ink);
+}
+.stitch-workspace.view-detail .ticket-recovery button {
+  min-height: 44px;
+  padding: 0 10px;
+  font-weight: 650;
+  color: var(--ws-brand);
+  background: var(--ws-surface);
+  border-radius: 10px;
+}
+.product-edition.view-detail .broker-chart .broker-chart-inspection {
+  padding-inline: clamp(10px, 3vw, 16px);
+}
+.product-edition.view-detail .broker-chart-scale > span:nth-child(2) { transform: translateY(-50%); }
+@media (max-width: 767px) {
+  .product-edition.view-detail .broker-chart-scale { padding-block-end: 5%; }
+  .product-edition.view-detail .broker-chart .broker-chart-svg {
+    height: clamp(150px, 100svh - 36rem, 256px);
+  }
+}
+@media (max-width: 359px) {
+  .product-edition.view-detail .broker-chart-toolbar :is(.broker-chart-modes, .chart-expand) svg { display: none; }
 }
 
 .product-edition.stitch-workspace.view-detail .ticket-title {
@@ -300,8 +345,14 @@
   box-shadow: none;
 }
 
-.stitch-workspace.view-detail .instrument-breadcrumb { flex-wrap: wrap; gap: 0 10px; }
-.stitch-workspace .instrument-breadcrumb .back-to-market { gap: 0; font-size: .8125rem; }
+.stitch-workspace.view-detail .instrument-breadcrumb {
+  width: var(--sp-workspace-frame);
+  margin-inline: auto;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+.stitch-workspace .topbar .top-actions .top-search { min-width: 44px; min-height: 44px; }
+.stitch-workspace .instrument-breadcrumb .back-to-market { min-width: 44px; gap: 0; font-size: .8125rem; }
 .stitch-workspace .detail-jump {
   display: inline-flex;
   align-items: center;
@@ -323,15 +374,15 @@
   .stitch-workspace .instrument-breadcrumb .back-to-market span { display: none; }
 }
 .product-edition.stitch-workspace.view-detail .mobile-ticket-trigger {
-  border: 1px solid var(--ws-line);
+  border: 0;
+  border-top: 1px solid var(--ws-line);
   background: var(--ws-surface);
-  box-shadow: 0 2px 12px #0002;
+  box-shadow: none;
   min-height: 54px;
-  padding: 4px 4px 4px 12px;
+  padding: 6px max(var(--investor-gutter), env(safe-area-inset-right)) 6px max(var(--investor-gutter), env(safe-area-inset-left));
   gap: 6px;
-  border-radius: var(--sp-radius-card);
-  left: max(8px, env(safe-area-inset-left));
-  right: max(8px, env(safe-area-inset-right));
+  border-radius: 0;
+  inset-inline: 0;
   width: auto;
 }
 .product-edition.stitch-workspace.view-detail .mobile-ticket-trigger > span {
@@ -351,6 +402,8 @@
 .product-edition.stitch-workspace.view-detail .mobile-ticket-trigger > b {
   background: var(--pilot-action);
   color: white;
+  min-height: 44px;
+  border-radius: var(--sp-radius-control);
   min-width: min(42%, 168px);
   justify-content: center;
   font-size: .9375rem;

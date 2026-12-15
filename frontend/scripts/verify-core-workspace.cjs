@@ -78,11 +78,12 @@ function desktop(className = 'workspace-secondary') {
   const box = find(parsed, n => ts.isJsxElement(n) && n.openingElement.attributes.properties.some(a =>
     ts.isJsxAttribute(a) && a.name.text === 'className' && a.initializer?.text === className));
   assert(box, 'Secondary tool surface');
-  const vars = {Link: 'a', focusSearch() {}, notify() {}, setEnvironmentOpen() {}};
+  const vars = {Link: 'a', focusSearch() {}, notify() {}, setEnvironmentOpen() {},
+    feedConnected: false, marketQuoteTimes: {}, MARKET_LABELS: { KR: '국내', US: '미국' }};
   for (const tag of box.getText(parsed).matchAll(/<([A-Z]\w*)\b/g)) vars[tag[1]] ??= tag[1];
-  const welcome = className === 'market-first-flight broker-welcome';
-  const element = welcome ? (ts.isParenthesizedExpression(box.parent) ? box.parent.parent : box.parent) : box;
-  if (welcome) assert(ts.isConditionalExpression(element), 'Check the guest guard together with the moved practice entry');
+  const shortcut = className === 'replay-entry';
+  const element = shortcut ? (ts.isParenthesizedExpression(box.parent) ? box.parent.parent : box.parent) : box;
+  if (shortcut) assert(ts.isConditionalExpression(element), 'The practice shortcut belongs to the market');
   return compile(`export const render = (workspaceView, environmentOpen, authenticated, accountState='ready', isUS=false) => {
     const portfolio={authenticated}, practiceHref=${declarationText('practiceHref')}; return ${element.getText(parsed)}; };`, {}, vars).render;
   function declarationText(name) {
@@ -99,15 +100,16 @@ test('optional market tools only mount on an explicitly opened market panel', ()
     }
   }
 });
-test('secondary services stay accessible to guests behind one native disclosure; onboarding is guest-only', () => {
+test('secondary services stay accessible behind one native disclosure and the market has one practice shortcut', () => {
   const render = desktop();
   const tree = render('MARKET', false, false);
   const block = desktop('workspace-account-extra')('MARKET', false, false);
   assert(block && !block.props.open && has(block, n => n.type === 'summary'));
   assert.deepEqual(links(block).map(n => n.props.href).sort(), [...extras].sort());
   assert(!links(tree).some(n => n.props.href === '/lounge'), 'Do not duplicate secondary routes on the market surface');
-  const welcome = desktop('market-first-flight broker-welcome');
-  assert.deepEqual(links(welcome('MARKET', false, false)).map(n => n.props.href), ['/practice', '/guide']);
-  assert.deepEqual(links(welcome('MARKET', false, false, 'ready', true)).map(n => n.props.href), ['/practice?symbol=AAPL', '/guide']);
-  assert(!welcome('MARKET', false, true) && !welcome('MARKET', false, false, 'loading') && !welcome('WATCH', false, false));
+  const shortcut = desktop('replay-entry');
+  assert.deepEqual(links(shortcut('MARKET', false, false)).map(n => n.props.href), ['/practice']);
+  assert.deepEqual(links(shortcut('MARKET', false, true, 'ready', true)).map(n => n.props.href), ['/practice?symbol=AAPL']);
+  assert(!shortcut('WATCH', false, false));
+  assert(links(desktop('market-context-menu')('MARKET', false, false)).some(n => n.props.href === '/guide'));
 });

@@ -43,10 +43,6 @@ html[data-theme="light"] .theme-shortcut svg:first-child { color: white; }
 @media (max-width: 454px) {
   .replay-entry > span span:nth-child(2) { display: none; }
 }
-.replay-entry .short-replay-label { display: none; }
-@media (min-width: 390px) and (max-width: 454px) {
-  .replay-entry .short-replay-label { display: inline; }
-}
 @media (max-width: 359px) {
   .stitch-workspace.product-edition .top-actions > .theme-shortcut { display: none; }
 }
@@ -147,7 +143,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
 
   /* Keep the existing detail action above the tabs when text size grows. */
   .stitch-workspace.view-detail .mobile-ticket-trigger {
-    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + 4px);
+    bottom: calc(var(--mobile-nav-min-height) + env(safe-area-inset-bottom));
   }
 
   .investor-mobile-nav > :is(a, button) {
