@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { checkWorkspaceFonts } from "./workspace-fonts.mjs";
 
 const origin = new URL(process.env.STOCKPILOT_VERIFY_URL ?? "http://127.0.0.1:5313");
 assert.equal(origin.protocol, "http:");
@@ -101,15 +102,13 @@ async function check(browser, breakpoint, theme, account = "member") {
         grid: getComputedStyle(document.querySelector(".market-focus-layout")).gridTemplateColumns.split(" ").length,
         gutter: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--investor-gutter")),
         viewport: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth,
-        pret: [...document.fonts].some(f => f.family.includes("StockPilot Pretendard") && f.status === "loaded"),
       };
     });
     assert.equal(metrics.title.font, title, `${label} title size`);
     assert.equal(metrics.title.weight, "700");
     closeTo(metrics.title.line, title * 1.3, `${label} title leading`);
     assert.equal(metrics.basis.font, 13);
-    assert.match(metrics.title.family, /Pretendard/);
-    assert.equal(metrics.pret, true, "Bundled Pretendard was loaded");
+    await checkWorkspaceFonts(page.locator("#market-content h1"));
     assert.equal(metrics.gutter, gutter);
     assert.equal(metrics.grid, width >= 1024 ? 2 : 1);
     assert.equal(metrics.titleInset, width >= 1024 ? 24 : width >= 768 ? 20 : 16);

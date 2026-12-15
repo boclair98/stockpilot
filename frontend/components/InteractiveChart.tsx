@@ -40,7 +40,7 @@ export default function InteractiveChart(props: Props) {
       const palette = colors();
       const api = lib.createChart(node, {
         autoSize: false, width: Math.max(1, node.clientWidth), height: Math.max(1, node.clientHeight),
-        layout: { background: { type: lib.ColorType.Solid, color: "transparent" }, textColor: palette.text, fontSize: 12, fontFamily: '"StockPilot Pretendard", Pretendard, sans-serif', attributionLogo: true },
+        layout: { background: { type: lib.ColorType.Solid, color: "transparent" }, textColor: palette.text, fontSize: 12, fontFamily: getComputedStyle(node).fontFamily, attributionLogo: true },
         grid: { vertLines: { visible: false }, horzLines: { color: palette.line, style: lib.LineStyle.Dotted } },
         rightPriceScale: { borderVisible: false, minimumWidth: 68 },
         timeScale: { borderVisible: false, rightOffset: 1, timeVisible: false, fixLeftEdge: true, fixRightEdge: true, lockVisibleTimeRangeOnResize: true },

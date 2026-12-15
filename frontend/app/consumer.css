@@ -43,7 +43,10 @@ html[data-theme="dark"] {
   --ws-floating: #1c2d3e;
 }
 body {
+  /* The browser resolves the two installed families before loading our WOFF2. */
   font-family:
+    "Toss Product Sans",
+    "Toss Product Sans OTF",
     "StockPilot Pretendard",
     Pretendard,
     -apple-system,
@@ -51,7 +54,7 @@ body {
     "Segoe UI",
     "Malgun Gothic",
     sans-serif;
-  letter-spacing: -0.01em;
+  letter-spacing: normal;
   font-variant-numeric: tabular-nums;
 }
 .consumer-app {

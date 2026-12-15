@@ -209,9 +209,10 @@ body:has(.market-home dialog[open]) { overflow: hidden; }
 }
 .company-open .symbol-logo { width: 34px; height: 34px; }
 .company-name { display: grid; text-align: start; gap: 2px; overflow-wrap: anywhere; }
-.company-name b, .company-values b, .company-change strong { font-weight: 680; }
+.company-name b, .company-values b { font-weight: var(--sp-weight-label); }
+.company-change, .company-change strong { font-weight: var(--sp-weight-secondary); }
 .company-name small, .company-time, .board-note {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ws-muted);
   font-size: .8125rem;
 }

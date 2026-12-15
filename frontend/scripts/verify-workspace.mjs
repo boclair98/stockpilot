@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir,writeFile} from 'node:fs/promises';
+import {checkWorkspaceFonts} from './workspace-fonts.mjs';
 const require=createRequire(import.meta.url);
 const pw=require(process.env.STOCKPILOT_PLAYWRIGHT||'playwright');
 const base=process.env.STOCKPILOT_VERIFY_URL||'http://127.0.0.1:5190';
@@ -97,7 +98,7 @@ for(const width of widths){
   try{await page.locator('.ranked-list li').nth(19).waitFor({timeout:12000});}
   catch(error){await page.screenshot({path:`${output}/initial-failure-${width}.png`});console.log(JSON.stringify({width,pageErrors:errors,intercepted,text:(await page.locator('body').innerText()).slice(0,2400)}));throw error;}
   await page.evaluate(()=>document.fonts.ready);
-  assert.equal(await page.evaluate(()=>[...document.fonts].some(face=>face.family.includes('StockPilot Pretendard')&&face.status==='loaded')),true);checks++;
+  await checkWorkspaceFonts(page.locator('.ranked-list .rank-price b').first());checks++;
   const tabs=page.locator('.ranked-metric-tabs');const marketSwitch=page.locator('.ranked-market-switch').first();
   async function metric(label,value){
     const tab=tabs.getByRole('button',{name:label,exact:true});

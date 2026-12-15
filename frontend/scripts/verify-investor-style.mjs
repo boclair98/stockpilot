@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { checkWorkspaceFonts } from "./workspace-fonts.mjs";
 
 const origin = process.env.STOCKPILOT_VERIFY_URL ?? "";
 assert.match(origin, /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/);
@@ -113,15 +114,12 @@ const layout = async (page, surface) => {
   const result = await surface.evaluate((element) => {
     const root = document.documentElement;
     const ownRect = element.getBoundingClientRect();
-    const style = getComputedStyle(element);
     return {
       viewport: root.clientWidth,
       viewportHeight: root.clientHeight,
       documentWidth: Math.max(root.scrollWidth, document.body.scrollWidth),
       surfaceWidth: Math.round(ownRect.width),
       theme: root.dataset.theme,
-      font: style.fontFamily.split(",")[0].replaceAll('"', ""),
-      fontReady: [...document.fonts].some((face) => face.family.includes("StockPilot Pretendard") && face.status === "loaded"),
     };
   });
   assert(result.documentWidth <= result.viewport + 1, "Horizontal overflow: " + JSON.stringify(result));
@@ -405,8 +403,15 @@ async function scenario(width, theme, specs, { fontFallback = false, textScale =
         await page.evaluate(() => window.scrollTo(0, 0));
         Object.assign(current, await layout(page, surface));
         assert.equal(current.theme, theme);
-        assert.equal(current.font, "StockPilot Pretendard", label + " uses " + current.font + " instead of the project font");
-        assert.equal(current.fontReady, !fontFallback, "Expected local web font or deliberate system fallback");
+        Object.assign(current, await checkWorkspaceFonts(surface, { baseline, fontFallback }));
+        if (!baseline && (spec === market || spec.id === "watchlist")) {
+          const row = surface.locator(spec === market ? ".broker-rankings .stock-row-open" : ".company-open").first();
+          const weights = await row.evaluate(element =>
+            [".rank-identity b, .company-name b", ".rank-price b, .company-values b", ".rank-price small, .company-change"]
+              .map(selector => getComputedStyle(element.querySelector(selector)).fontWeight)
+          );
+          assert.deepEqual(weights, ["600", "600", "500"], label + " name, price and change weights");
+        }
         assert.deepEqual(current.errors, [], "Uncaught page errors");
         assert.deepEqual(current.writes, [], "Unexpected HTTP writes");
         if (stress || width === 390 || width === 1440) await capture(page, label);

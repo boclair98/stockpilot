@@ -15,7 +15,7 @@ html[data-theme="dark"] {
   --ws-floating:#1a1e29; --ws-shadow:0 5px 24px rgb(0 0 0 / 12%);
 }
 html { scrollbar-gutter:stable; }
-body { font-family:"StockPilot Pretendard",Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic",sans-serif; line-height:1.5; letter-spacing:-.015em; }
+body { line-height:1.5; }
 button,select,input,textarea { font:inherit; }
 :is(.consumer-app,.service-page,.personal-page,.comparison-page) :is(button,a,input,select,summary):focus-visible,
 .chart-explorer :is(button,a,input):focus-visible { outline:3px solid var(--ws-brand); outline-offset:3px; }
@@ -134,10 +134,10 @@ button,select,input,textarea { font:inherit; }
 .product-edition .stock-list-heading { background:var(--ws-soft); color:var(--ws-muted); font-size:12px; border:0; padding-block:10px; }
 .product-edition .broker-rankings .consumer-stock-row { border-color:var(--ws-line); }
 .product-edition .broker-rankings .stock-row-open { padding-block:14px; min-height:78px; }
-.product-edition .consumer-stock-row .rank-identity b { font-size:15px; font-weight:650; }
+.product-edition .consumer-stock-row .rank-identity b { font-size:15px; font-weight:var(--sp-weight-label); }
 .product-edition .consumer-stock-row .rank-identity small { font-size:12px; }
-.product-edition .consumer-stock-row .rank-price b { font-size:16px; font-weight:700; }
-.product-edition .consumer-stock-row .rank-price small { font-size:13px; font-weight:600; }
+.product-edition .consumer-stock-row .rank-price b { font-size:16px; font-weight:var(--sp-weight-label); letter-spacing:normal; }
+.product-edition .consumer-stock-row .rank-price small { font-size:13px; font-weight:var(--sp-weight-secondary); }
 .product-edition .consumer-stock-row .symbol-logo { border-radius:12px; }
 .product-edition .symbol-logo:has(img) { background:#fff; border:1px solid #e4e7ef; padding:4px; color:#182131; }
 .product-edition .broker-rankings .stock-row-metric { font-size:13px; font-weight:600; }
