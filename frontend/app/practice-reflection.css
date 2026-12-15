@@ -71,6 +71,24 @@ html[data-theme] .practice-app .replay-market .replay-chart svg {
   background: repeating-linear-gradient(transparent 0 calc(25% - 1px), var(--ws-line) calc(25% - 1px) 25%);
 }
 .practice-app .replay-market .replay-chart polyline { stroke: currentColor; }
+.practice-app .replay-prices {
+  margin: -8px 0 8px;
+  color: var(--ws-ink);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.replay-prices summary { min-height: 44px; padding-block: 12px; font-weight: 650; color: var(--ws-brand); cursor: pointer; }
+.replay-prices summary span { display: inline-block; margin-inline-start: 10px; color: var(--ws-muted); }
+.replay-prices p { margin: 0 0 8px; line-height: 1.55; }
+.replay-prices [role="region"] { max-height: 220px; overflow: auto; border-radius: 10px; background: var(--ws-soft); }
+.replay-prices [role="region"]:focus-visible { outline: 2px solid var(--ws-brand); outline-offset: 2px; }
+.replay-prices table { width: 100%; border-collapse: collapse; }
+.replay-prices :is(th, td) { text-align: right; padding: 8px; border-bottom: 1px solid var(--ws-line); }
+.replay-prices th:first-child { text-align: left; }
+.replay-prices tbody th { font-weight: 500; }
+.replay-prices thead th { position: sticky; top: 0; background: var(--ws-soft); }
 html[data-theme] .practice-app .practice-presets button[aria-pressed="true"] {
   background: linear-gradient(115deg, var(--pilot-glow), var(--pilot-halo)), var(--ws-surface);
   border-color: var(--ws-brand);
@@ -89,11 +107,111 @@ html[data-theme] .practice-app .practice-presets button[aria-pressed="true"] {
 .practice-app .replay-actions button:disabled { background: var(--ws-soft); color: var(--ws-muted); cursor: not-allowed; }
 .replay-review > p, .practice-app .replay-model-note { font-size: 14px; line-height: 1.55; color: var(--ws-muted); }
 .practice-app .practice-advance label { display: flex; gap: 8px; align-items: baseline; font-size: 15px; font-weight: 700; }
-.practice-advance label small, .replay-review h3 span { font-size: 13px; color: var(--ws-muted); font-weight: 500; }
+.practice-advance label small { font-size: 13px; color: var(--ws-muted); font-weight: 500; }
 .practice-advance textarea { display: block; width: 100%; box-sizing: border-box; margin: 8px 0; padding: 12px; resize: vertical; min-height: 70px; border: 1px solid var(--ws-line); background: var(--ws-soft); color: var(--ws-ink); border-radius: 10px; font: inherit; font-size: 16px; line-height: 1.45; }
 .practice-advance textarea::placeholder { color: var(--ws-muted); }
-.practice-app .replay-review .next-day, .broker-welcome .welcome-entry-actions a:first-child { background: var(--ws-ink); color: var(--ws-surface); font-size: 15px; font-weight: 700; }
-.replay-review h3 { margin: 20px 0 8px; border-top: 1px solid var(--ws-line); padding-top: 16px; font-size: 17px; }
+.broker-welcome .welcome-entry-actions a:first-child { background: var(--ws-ink); color: var(--ws-surface); font-size: 15px; font-weight: 700; }
+html[data-theme] .practice-app .practice-advance .next-day {
+  background: var(--pilot-action);
+  color: white;
+  min-height: 48px;
+  font-size: .9375rem;
+  font-weight: 700;
+}
+.practice-app .practice-advance {
+  border-top: 1px solid var(--ws-line);
+  padding-top: 18px;
+}
+.practice-app :is(.practice-advance, .prediction-report, .replay-review) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.practice-advance h2 { margin: 0 0 4px; font-size: 1.1875rem; line-height: 1.45; }
+.practice-app .practice-advance p, .prediction-report p {
+  margin: 4px 0 0;
+  color: var(--ws-muted);
+  font-size: .875rem;
+  line-height: 1.55;
+}
+.practice-app .replay-prediction, .practice-app .prediction-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 18px;
+}
+.practice-app .prediction-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 6px; }
+.practice-app :is(.replay-prediction, .prediction-filters) button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 2px;
+  min-height: 46px;
+  border: 1px solid var(--ws-line);
+  border-radius: 12px;
+  background: var(--ws-soft);
+  color: var(--ws-ink);
+  font-size: .9375rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.practice-app :is(.replay-prediction, .prediction-filters) button[aria-pressed="true"] {
+  border-color: var(--ws-brand);
+  box-shadow: inset 0 -3px var(--ws-brand);
+  color: var(--ws-brand);
+  background: var(--ws-tint);
+}
+.practice-app .prediction-report {
+  margin-top: 16px;
+  padding: 8px clamp(12px, 2vw, 20px) 16px;
+  border: 1px solid var(--ws-line);
+  border-radius: 16px;
+  background: linear-gradient(120deg, var(--pilot-glow), transparent 60%, var(--pilot-halo)), var(--ws-surface);
+}
+.prediction-report-head, .prediction-score, .practice-app .prediction-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--ws-ink);
+  font-size: .9375rem;
+}
+.prediction-report-head, .prediction-score { justify-content: space-between; }
+.prediction-report h2, .prediction-report a, .replay-review .replay-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  min-height: 44px;
+  color: var(--ws-brand);
+  font-size: .875rem;
+  font-weight: 700;
+}
+.prediction-report h2 { color: var(--ws-ink); font-size: 1rem; }
+.prediction-score { border-top: 1px solid var(--ws-line); margin-top: 12px; padding-top: 8px; }
+.prediction-score b { color: var(--ws-brand); font-size: 1.375rem; margin-inline-start: 4px; }
+.practice-app .prediction-outcome strong {
+  padding: 3px 8px;
+  background: var(--ws-soft);
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+  font-size: .8125rem;
+}
+.replay-review .prediction-outcome { margin-top: 6px; }
+.prediction-outcome [data-direction="up"] { color: var(--ws-up); }
+.prediction-outcome [data-direction="down"] { color: var(--ws-down); }
+.practice-app :is(.prediction-report, #practice-log, #practice-market, .practice-grid :focus) {
+  scroll-margin-block: 20px calc(20px + var(--mobile-nav-height, 0px) + env(safe-area-inset-bottom));
+}
+.practice-app :is(.prediction-report, #practice-log, #practice-market, #replay-review-title):focus-visible {
+  outline: 2px solid var(--ws-brand);
+  outline-offset: 3px;
+}
+@media (max-width: 359px) {
+  .practice-app .replay-prediction button { flex-direction: column; }
+  .practice-app .prediction-filters button { font-size: .8125rem; }
+}
 .replay-review ol { margin: 0; padding: 0; list-style: none; }
 .replay-review li + li { border-top: 1px solid var(--ws-line); }
 .replay-review summary { min-height: 44px; padding-block: 10px; cursor: pointer; line-height: 1.6; color: var(--ws-brand); }

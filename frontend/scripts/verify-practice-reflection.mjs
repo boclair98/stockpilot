@@ -71,8 +71,13 @@ async function run(width, height, theme) {
       await page.screenshot({ path: join(output, label + "-" + width + "-" + theme + ".png"), animations:"disabled" });
     };
     await page.goto(origin + "/practice", { waitUntil:"commit" });
+    if (width === 320) await page.addStyleTag({content:"html { font-size: 125% }"});
     const field = page.getByRole("textbox",{name:/판단 메모/}), next = page.getByRole("button",{name:/다음 거래일 공개/});
     const rows = page.locator(".replay-review ol > li");
+    const choices = page.locator(".replay-prediction");
+    const pick = name => choices.getByRole("button", { name, exact: true });
+    const score = page.locator(".prediction-score");
+    const misses = page.locator(".prediction-filters").getByRole("button", { name:/빗나감/ });
     const day = page.locator(".replay-head time");
     const balance = page.locator(".replay-balance");
     const buy = page.getByRole("button",{name:"연습 매수",exact:true});
@@ -81,6 +86,13 @@ async function run(width, height, theme) {
     assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
     assert.equal(await day.getAttribute("datetime"), dates[9]);
     const line = page.locator(".replay-chart polyline");
+    const prices = page.locator(".replay-prices");
+    const priceRows = prices.locator("tbody tr");
+    assert.equal(await priceRows.count(),10);
+    assert.doesNotMatch(await prices.textContent(), /12,500|2026-11-16/);
+    await prices.locator("summary").press("Enter");
+    assert.match(await priceRows.first().innerText(),/2026-11-13\s*₩10,000/);
+    await prices.locator("summary").press("Enter");
     assert.equal((await line.getAttribute("points")).trim().split(/\s+/).length,10,"Chart may only draw revealed sessions");
     assert.equal(await rows.count(),0);
     assert.equal(await page.getByText("0.00%", {exact:true}).getAttribute("class"), "flat", "Flat return should not be marked as gain/loss");
@@ -123,13 +135,42 @@ async function run(width, height, theme) {
       await page.keyboard.press("Enter");
       assert.equal(new URL(page.url()).hash,"#replay-review-title");
     }
+    assert.equal(await score.count(),0);
+    await pick("상승").press("Space");
+    assert.equal(await pick("상승").getAttribute("aria-pressed"), "true");
+    await pick("상승").press("Space");
+    assert.equal(await choices.locator("[aria-pressed=true]").count(), 0);
+    await pick("보합").click();
+    await pick("하락").click();
+    assert.deepEqual(await choices.locator("[aria-pressed=true]").allTextContents(), ["하락"]);
+    assert.doesNotMatch(await page.locator("main").innerText(), /12,500|25\.00%|2026-11-16/);
+    assert(await choices.locator("button").evaluateAll(buttons=>buttons.every(b=>{
+      const rect=b.getBoundingClientRect();
+      return rect.height>=44 && rect.width>=44 && rect.right<=document.documentElement.clientWidth;
+    })));
+    await checkContrast(pick("하락"),4.5,"Selected direction");
+    await pick("하락").press("Tab");
+    await page.waitForFunction(() => {
+      const field = document.querySelector("#practice-note");
+      const rect = field.getBoundingClientRect();
+      return field === document.activeElement && rect.top >= 0 &&
+        rect.bottom <= (document.querySelector(".investor-mobile-nav")?.getBoundingClientRect().top || innerHeight);
+    });
     await field.fill(journalText);
+    await snap("prediction",choices);
     await next.focus();
     await page.keyboard.press("Enter");
     await rows.first().waitFor();
     assert.equal(await day.getAttribute("datetime"), dates[10]);
     assert.equal((await line.getAttribute("points")).trim().split(/\s+/).length,11);
+    assert.equal(await priceRows.count(),11);
+    assert.match(await priceRows.first().textContent(), /2026-11-16₩12,500/);
     assert.equal(await rows.count(),1);
+    await page.waitForFunction(()=>document.activeElement?.classList.contains("prediction-report"));
+    assert.match(await rows.first().innerText(),/빗나감\s*예상 하락\s*실제 상승/);
+    assert.match(await score.innerText(),/0%/);
+    assert.equal(await choices.locator("[aria-pressed=true]").count(), 0);
+    await snap("prediction-result",score);
     const review = await rows.first().innerText();
     for (const token of [journalText,"거래 없이 관망","10,000","12,500","+25.00%"]) assert(review.includes(token), "Missing historical observation: "+token);
     for (const date of dates.slice(9,11)) assert(review.includes(date), "Missing visible date "+date);
@@ -138,17 +179,40 @@ async function run(width, height, theme) {
     await snap("practice-decision",rows.first());
     await next.click();
     assert.equal(await rows.count(),2);
+    assert.match(await score.innerText(),/예측 1회 중 0회 적중 · 건너뜀 1회/);
+    assert.match(await rows.first().innerText(),/건너뜀\s*실제 하락/);
     assert.equal(await rows.filter({hasText:journalText}).count(),1);
     assert.match(await rows.first().innerText(), /-20\.00%/);
     await waitForFit(page, "review");
     await snap("practice-review", rows.first());
+    await pick("보합").press("Enter");
     await next.click();
     assert.equal(await rows.count(),3);
+    assert.match(await rows.first().innerText(), /적중\s*예상 보합\s*실제 보합/);
+    assert.match(await score.innerText(), /50%\s*예측 2회 중 1회 적중 · 건너뜀 1회/);
+    assert.equal(await choices.count(),0);
+    await snap("session-report",score);
+    await misses.click();
+    assert.equal(await rows.count(),1);
+    assert((await rows.first().innerText()).includes(journalText));
+    assert.match(await score.innerText(),/50%/);
+    await waitForFit(page,"missed decisions");
+    await snap("missed-only",rows.first());
+    await page.getByRole("button",{name:"전체 3건"}).click();
+    assert.equal(await rows.count(),3);
+    await misses.click();
     assert(!(await next.count()) || await next.isDisabled());
     assert(await buy.isDisabled() && await sell.isDisabled(), "Final candle cannot accept new practice orders");
     await page.getByRole("button",{name:/처음부터 다시/}).click();
     await field.waitFor();
+    await page.waitForFunction(() => {
+      const head = document.querySelector(".replay-head");
+      return head === document.activeElement && head.getBoundingClientRect().top >= 0;
+    });
+    assert.equal(await priceRows.count(),10);
     assert.equal(await rows.count(),0);
+    assert.equal(await score.count(),0);
+    assert.equal(await choices.locator("[aria-pressed=true]").count(),0);
     assert.equal(await day.getAttribute("datetime"),dates[9]);
     await page.getByRole("spinbutton",{name:/수량/}).fill("2");
     await page.getByRole("button",{name:"연습 매수", exact:true}).click();
@@ -161,18 +225,30 @@ async function run(width, height, theme) {
     assert.match(sameDay, /매수 2주/);
     assert.match(sameDay, /매도 1주/);
     assert.doesNotMatch(sameDay, /거래 없이 관망/);
+    assert.match(await score.innerText(), /방향 적중률\s*—/);
+    await misses.click();
+    assert.equal(await rows.count(),0);
+    await page.getByText("빗나간 예측이 없어요.").waitFor();
+    await pick("상승").click();
     await field.fill("이 초안은 다른 종목으로 옮겨가지 않아야 해요.");
     await page.getByRole("button",{name:/Apple/}).click();
     await page.getByText(/125\.25/).first().waitFor();
     assert.equal(await field.inputValue(),"");
+    assert.equal(await choices.locator("[aria-pressed=true]").count(),0);
+    assert.equal(await score.count(),0);
     assert.equal(await rows.count(),0);
+    await pick("하락").click();
     await next.click();
     await rows.first().waitFor();
+    assert.match(await score.innerText(), /100%/);
+    assert.equal(await misses.getAttribute("aria-pressed"), "false");
     assert.match(await rows.first().innerText(), /-20\.00%/);
     assert(!(await rows.first().innerText()).includes(journalText));
     await page.getByRole("button",{name:/SK하이닉스/}).click();
     await page.getByRole("main").getByRole("alert").waitFor();
     assert.equal(await field.count(),0);
+    assert.equal(await score.count(),0);
+    assert.equal(await choices.count(),0);
     assert.equal(await rows.count(),0);
     await page.getByRole("button",{name:/다시 불러오기/}).click();
     await page.getByText(/81,000/).first().waitFor();
@@ -185,13 +261,13 @@ async function run(width, height, theme) {
     assert.equal(await next.count(),0);
     assert.deepEqual(writes,[]);
     assert.deepEqual(errors,[]);
-    console.log(width+"×"+height+" "+theme+": replay, states, 503 recovery, header and overflow passed; contrast ratios (return/caption/chart): "+ratios.join("/"));
+    console.log(width+"×"+height+" "+theme+": prediction, skip, 50%, missed filter, reset, replay, 503 recovery and overflow passed; contrast ratios (return/caption/chart): "+ratios.join("/"));
   } finally { await context.close(); }
 }
 
 try {
   const failures = [];
-  for (const [width,height] of [[360,800],[390,844],[768,1024],[1440,900]])
+  for (const [width,height] of [[320,740],[360,800],[390,844],[768,1024],[1440,900]])
     for (const theme of ["light","dark"]) {
       try { await run(width,height,theme); }
       catch (error) { failures.push(error); console.error(width+"×"+height+" "+theme+":", error.message); }

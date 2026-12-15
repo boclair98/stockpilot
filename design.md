@@ -1,5 +1,15 @@
 # StockPilot 디자인 기록
 
+## 2026-12-15 · 다음 종가 방향 예측과 판단별 복기
+
+**요청과 기준선.** 다른 AI와 기능을 개발하고 [Skill Creator](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/skill-creator/skills/skill-creator/SKILL.md)의 실제 과제·비교·수정 절차를 적용해 Coders까지 검증한다. 기존 `/practice`를 Chromium 390×850으로 직접 확인했다. 메모와 가격은 남지만 방향 선택, 예상과 결과 대조, 틀린 날만 찾기는 불가능하다. 세 가지 과제는 ① 상승을 고른 뒤 마음을 바꿔 공개하기 ② 건너뛴 날을 빼고 적중률 확인하기 ③ 빗나간 날의 메모만 찾아보고 초기화하기다.
+
+- **실화면과 한계.** [Npay 증권](https://m.stock.naver.com/domestic/stock/006800/total) 모바일 390의 종가·시점·차트 아래 짧은 선택 묶음, [토스증권](https://www.tossinvest.com/) PC 1440의 지수별 요약과 별도 관심 영역을 대조했다. 토스의 순위 로딩·관심 조회 오류를 데이터 기준으로 삼지 않는다. [awesome-design-md](https://github.com/VoltAgent/awesome-design-md) → [Coinbase DESIGN.md](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md)의 단일 강조색, [Vercel 지침](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md)의 보이는 초점·고정폭 숫자·모션 절제를 채택한다. 타사 자산·시세·매매 추천은 제외한다. `project-ui-quality`는 제공 목록에 없어 [프로젝트 안내](docs/stockpilot-design-guide.md)와 실화면으로 대조한다.
+- **구성.** 시장·가이드에서 `/practice`로 들어온다. 공개된 차트 바로 아래에 방향 선택·판단 메모와 다음 거래일 공개를 묶고, 누적 결과와 현재 종목의 날짜별 기록에 전체/빗나감 필터를 둔다. PC는 연습 주문을 우측에 유지하고 모바일은 차트·판단 노트·주문 사이 바로가기를 둔다. Pretendard와 `--ws-surface/ink/muted/brand`, `--pilot-action`, `--ws-up/down`을 쓰며 선택은 테두리와 체크, 실제 종가 변화는 부호와 단어를 병기한다.
+- **계약.** `GET /api/features/history`의 종목·시장·거래소·통화·날짜·종가 검증을 통과한 인접 자료만 비교한다. 공개 전에는 앞으로의 값·결과를 드러내지 않는다. 방향 선택과 거래는 독립이고 둘 다 선택 사항이다. 원래 종가가 같을 때만 보합, 미선택 제외, 분모가 없으면 `—`. 수익률과 적중률은 구분한다. 브라우저 메모리만 사용하고 종목 변경·초기화·이탈 시 폐기한다.
+- **수용 기준.** 상승·보합·하락, 선택 취소·관망·매매 병행·필터 해제·마지막 날·단일 자료·빈 자료·오류 복구를 검증한다. 320px 글자 125%, 360/390/768/1440 양 테마, 44px 버튼·키보드·안전 영역·대비와 가로 넘침, 계정·주문 쓰기 0건을 확인한다. 독립 검토와 실제 배포 후 비회원 응답 대조를 포함한다.
+- **비교와 개선.** 같은 13개 종가로 기존 버전은 복기 3건에 예측 선택·적중률·빗나감 필터가 각각 0개였다. 변경 후 ① 마지막 선택인 하락만 기록 ② 한 번 빗나감·한 번 건너뜀·한 번 보합 적중은 1/2(50%) ③ 빗나간 1건의 메모 조회와 초기화가 모두 동작했다. [재현 과제](skills/stockpilot-practice-review/evals/evals.json)를 남겼다. 독립 검토 후 공개한 종가만 날짜별 표로 제공하고 Tab 이동과 초기화 시 초점을 보정했다. 320×640 글자 125% 메모 하단 y659→538(하단 메뉴 시작 y566). 320–1440px 양 테마 10건, 첫 방문·복구 5건, 안전성 143건, 제품 16건과 빌드·lint·PWA 통과.
+
 ## 2026-12-15 · 시장에서 학습·계정·안내까지 이어지는 웹 전체
 
 **사용자 결정.** 한 페이지만이 아닌 전체 웹을 조금 더 화려한 반응형 제품으로 완성하고 Coders에 배포한다. 시장에서 만든 종이비행기·인디고와 민트 빛을 화면마다 다른 역할의 심벌, 제목, 선택 상태로 이어 간다.

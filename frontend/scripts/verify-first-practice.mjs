@@ -25,6 +25,11 @@ const practiceLinkName = "로그인 없이 과거 시세로 연습";
 const historyPath = "/api/features/history";
 const calendarDayPattern = /\b(\d{4})[.\-년]\s*(\d{1,2})[.\-월]\s*(\d{1,2})\b/;
 
+function isBlockedCloudflareBeacon(text) {
+  const match = /^Loading the script '([^']+)' violates the following Content Security Policy directive: "script-src 'self' 'unsafe-inline'"\.\s+(?:Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback\.\s+)?The action has been blocked\.$/.exec(text);
+  return Boolean(match && /^https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js(?:\/[\w-]+)?(?:\?[^\s']*)?$/.test(match[1]));
+}
+
 function dayFrom(text) {
   const match = calendarDayPattern.exec(text);
   assert(match, "Expected a visible historical trading date");
@@ -76,6 +81,7 @@ async function run(width, failedFirstRead = false) {
   });
   const requests = { forbidden: [], history: [] };
   const errors = [];
+  let blockedCloudflareInsightsScriptSrc = 0;
   const historyResponses = [];
   try {
     // A mistake in the UI cannot transmit an order or authentication request.
@@ -110,8 +116,15 @@ async function run(width, failedFirstRead = false) {
     page.setDefaultTimeout(production ? 20_000 : 8_000);
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {
+      if (message.type() !== "error") return;
+      const text = message.text();
       // The deliberate 503 and blocked third-party resources are network outcomes.
-      if (message.type() === "error" && !message.text().startsWith("Failed to load resource:")) errors.push(message.text());
+      if (text.startsWith("Failed to load resource:")) return;
+      if (production && isBlockedCloudflareBeacon(text)) {
+        blockedCloudflareInsightsScriptSrc++;
+        return;
+      }
+      errors.push(text);
     });
     page.on("response", (response) => {
       const url = new URL(response.url());
@@ -176,6 +189,9 @@ async function run(width, failedFirstRead = false) {
     const journal = page.locator(".replay-review li");
     assert.equal(await journal.count(), 0);
     await page.getByLabel(/판단 메모/).fill("가격을 더 살펴보고 기다리기로 했다.");
+    const rise = page.locator(".replay-prediction").getByRole("button", { name: "상승", exact: true });
+    await rise.click();
+    assert.equal(await rise.getAttribute("aria-pressed"), "true", "The rise prediction must be selected before reveal");
     await next.click();
     await page.waitForFunction((date) => {
       const current = document.querySelector(".practice-app .replay-head time")?.getAttribute("datetime");
@@ -188,6 +204,10 @@ async function run(width, failedFirstRead = false) {
     }
     assert.equal(advanced.date, history[index + 1].date, "Reveal the immediate next historical date");
     assert.equal(advanced.amount, Math.round(history[index + 1].close), "The next close must match the newly revealed date");
+    const expectedOutcome = Number(history[index + 1].close) > Number(history[index].close) ? "적중" : "빗나감";
+    const outcome = await page.locator(".replay-review li:first-child .prediction-outcome").innerText();
+    assert(outcome.includes(expectedOutcome), `Expected ${expectedOutcome} for the rise prediction, got ${outcome}`);
+    assert.equal(await page.locator(".replay-prediction button[aria-pressed=true]").count(), 0, "The prediction must clear after reveal");
     assert.equal((await line.getAttribute("points")).trim().split(/\s+/).length, visiblePricesBefore + 1, "Reveal only one more historical close");
     assert.equal(await holdings.innerText(), balanceBefore, "Advancing the date without an order must preserve the practice balance");
     await assertFits(page, `${width}px practice replay`);
@@ -210,9 +230,11 @@ async function run(width, failedFirstRead = false) {
       height,
       fault: failedFirstRead ? "recovered HTTP 503" : "none",
       dateAdvanced: true,
+      risePrediction: expectedOutcome,
       localBuy: !production && width === 390 && !failedFirstRead,
       historyReads: requests.history.length,
       jsErrors: errors.length,
+      ...(production && { externalDiagnostics: { blockedCloudflareInsightsScriptSrc } }),
       writes: requests.forbidden.length,
     };
   } finally {
