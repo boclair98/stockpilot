@@ -293,6 +293,12 @@ test("quote board verifies the original listing, clock and price before combinin
   const older = boardQuote({ ...quote, price: 45000, asOf: stamp }, KR, now);
   assert.equal(latestBoardQuote(current, older).price, 70000);
   assert.equal(latestBoardQuote(older, { ...current, marketState: "CACHED" }).price, 45000);
+  const decline = { ...US, price: 98.75, change: 1.25, changePercent: -1.25, asOf: stamp };
+  assert.equal(boardQuote(decline, US, now).change, -1.25);
+  assert.equal(decline.change, 1.25, "Display normalization must not mutate the source quote");
+  assert.equal(boardQuote({ ...decline, change: -1.25 }, US, now).change, -1.25);
+  assert.equal(boardQuote({ ...decline, changePercent: 1.25 }, US, now).change, 1.25);
+  assert.equal(boardQuote({ ...decline, change: 0, changePercent: 0 }, US, now).change, 0);
 });
 
 test("watchlist distinguishes initial loading and error from an actually empty saved list", t => {

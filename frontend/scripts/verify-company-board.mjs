@@ -61,7 +61,7 @@ async function verify(width, theme, flow = false) {
       if (fault === "wrong-id" && symbol === "016360") item.id = "KR:KRX:005930";
       const base = item.market === "KR" ? 100000 : 100;
       const change = moves[symbol] * base / 100;
-      return route.fulfill({ json: { ...item, price: base + change, change, changePercent: moves[symbol],
+      return route.fulfill({ json: { ...item, price: base + change, change: symbol === "HOOD" ? Math.abs(change) : change, changePercent: moves[symbol],
         asOf: new Date(Date.now() - (fault === "older" ? 120000 : 1000)).toISOString(), source: "격리 검증 자료", marketState: "SNAPSHOT" } });
     });
     const p = await context.newPage();
@@ -127,6 +127,9 @@ async function verify(width, theme, flow = false) {
     assert(await uncovered(p.locator(":focus")), "Next keyboard target must be visible");
     await button(p.locator(".ranked-market-switch"), "미국").click();
     await idle();
+    const robinhood = button(board, "로빈후드 상세 보기");
+    assert.equal(await robinhood.locator(".company-change span").innerText(), "-$2.00");
+    assert.equal(await robinhood.locator(".company-change strong").innerText(), "-2.00%");
     await button(board, "찰스 슈왑 비교 추가").click();
     const href = await p.locator(".ranking-comparison-action a").getAttribute("href");
     assert.equal(decodeURIComponent(href), "/compare?items=KR:KRX:006800,US:NYS:SCHW");

@@ -48,9 +48,13 @@ export function boardQuote(value: unknown, requested: InstrumentIdentity, now = 
   // Allow a small difference between the device and the provider clock. Keep
   // the original timestamp; list readings never set detail or order prices.
   if (!validQuoteTime(row.asOf, now + 5_000)) return;
+  // Overseas KIS `diff` can be an unsigned magnitude even on a down day.
+  // Respect a signed `rate` without reversing already-negative stream values.
+  const change = identity.market === "US" && row.changePercent < 0 && row.change > 0
+    ? -row.change : row.change;
   return {
     ...identity,
-    price: row.price, change: row.change, changePercent: row.changePercent, asOf: row.asOf,
+    price: row.price, change, changePercent: row.changePercent, asOf: row.asOf,
     logoUrl: typeof row.logoUrl === "string" ? row.logoUrl : null,
     marketState: typeof row.marketState === "string" ? row.marketState : undefined,
     source: typeof row.source === "string" ? row.source : undefined,
