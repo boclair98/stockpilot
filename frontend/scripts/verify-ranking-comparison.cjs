@@ -127,6 +127,36 @@ test("ranking read validation preserves unknown metrics, valid zeros and cursor 
   assert.equal(lib.normalizeRankingPage(page([kr(), kr()]), "KR", 0).items.length, 1);
 });
 
+test("ranking market cap keeps whole-eok precision and the existing USD notation", async t => {
+  const h = harness(); t.after(h.unmount);
+  const { formatKoreanMarketCap } = h.load("lib/ranking-comparison.ts");
+  for (const [amount, label] of [
+    [10_055_599, "1,005조 5,599억원"],
+    [9_999.49, "9,999억원"],
+    [9_999.5, "1조원"],
+    [10_000, "1조원"],
+    [10_000.49, "1조원"],
+    [10_000.5, "1조 1억원"],
+    [19_999.5, "2조원"],
+    [0.49, "0억원"],
+    [null, "—"], [NaN, "—"], [Infinity, "—"], [0, "—"], [-1, "—"],
+  ]) assert.equal(formatKoreanMarketCap(amount), label);
+
+  h.render(); await h.flush();
+  h.respond(0, page([{ ...kr(), marketCapEok: 10_055_599 }, { ...kr("000660"), marketCapEok: null }]));
+  await h.flush();
+  const marketCap = id => {
+    const row = h.nodes().find(node => node.props["data-rank-id"] === id);
+    const metric = nodes(row).find(node => node.props.className === "stock-row-metric");
+    return text(metric.props.children.at(-1));
+  };
+  assert.equal(marketCap("KR:KRX:005930"), "1,005조 5,599억원");
+  assert.equal(marketCap("KR:KRX:000660"), "—");
+  h.click("미국"); await h.flush();
+  h.respond(1, page([{ ...us(), marketCapUsd: 3_200_000_000_000 }])); await h.flush();
+  assert.equal(marketCap("US:NAS:AAPL"), "US$3.2조");
+});
+
 test("actual ranking selection survives more pages and market changes without nesting buttons", async t => {
   const h = harness(); t.after(h.unmount); h.render(); await h.flush();
   h.respond(0, page([kr(), kr("000660", "SK하이닉스")], { hasMore: true, nextOffset: 20 })); await h.flush();

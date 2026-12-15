@@ -1,5 +1,19 @@
 # StockPilot 디자인 기록
 
+## 2026-12-16 · 시장 순위에서 가격과 규모 비교하기
+
+**기준선과 범위**  [운영 웹](https://stockpilot.coders.kr/)을 격리 Chromium 390·1440px에서 열었다. ‘시가총액’ 순위를 보고 상세로 이동할 때 국내 종목의 ‘10,055,599억원’은 조 단위를 직접 환산해야 한다. 휴대폰의 ‘등락’은 색 막대만 보이고 펼쳐야 수량을 알 수 있다. 360px 미국 목록의 BRK/B는 이미지 경로의 슬래시가 인코딩된 채로 요청돼 404가 난 뒤 첫 글자가 보였다. 빠른 종목 검색 → 종목 상세 → 모의주문 진입과 관심·비교, 거래소·조건·순위·조회 시각은 그대로 둔다.
+
+**직접 대조**  12월 16일 [토스증권](https://www.tossinvest.com/) PC 실시간 차트의 순위·현재가·등락률·시가총액은 열이 고정돼 있고 큰 금액은 조 단위로 읽힌다. 상단 일부는 로딩 중이었고 모바일은 PC 접속 안내여서 내부 거래 화면의 근거로 쓰지 않았다. [TDS 모바일 글자](https://tossmini-docs.toss.im/tds-mobile/foundation/typography/)의 확대 대응과 [awesome-design-md](https://github.com/VoltAgent/awesome-design-md)의 [Coinbase 분석](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md)의 자산 행·숫자 위계, [Vercel 점검표](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md)의 키보드 초점·숫자 정렬을 적용한다. [Wise](https://wise.com/) 모바일의 홍보용 큰 제목과 타사 자산은 제외한다.
+
+**결정**  국내 순위는 억원 단위의 기존 표시 정밀도를 지켜 ‘1,005조 5,599억원’으로 묶는다. 1조 미만은 억원으로 유지하고 정확히 조 단위이면 잔여 0억을 생략한다. 미국 달러·거래량과 서버 원본, 정렬 및 주문 계산은 바꾸지 않는다. 휴대폰에서는 불러온 종목의 상승·하락 개수와 방향을 색 외에도 표시한다. 펼치면 보합·미확인과 선택·해제를 확인한다. 작은 폭에서는 조작부를 겹치거나 숫자를 자르지 않는다. 종목명·가격 600, 등락·비교값 500, 보조 400, 숫자 폭과 색은 기존 토큰을 쓴다. 잘못된 종목을 가리킬 수 있는 이미지 주소를 추측하지 않고 슬래시가 들어간 Logo.dev 티커 경로는 바로 기존 대체 표시로 전환한다.
+
+**변경과 수용 기준**  웹의 RankedMarketBrowser·StockRow·MarketLens·StockLogo와 관련 스타일·테스트를 격리 워크트리에서 검증한다. 320·360·390·768·1440px, 두 테마, 확대와 긴 이름·숫자, 로딩·빈 결과·재시도, 필터를 열고 닫은 뒤 초점, 계좌 정보 없는 공개 웹에서의 재방문을 점검한다. 정상인 로고와 기존 대체 경로, 티커 원문을 보존한다. 새 계좌·API·외부 서비스·사설 미니앱 변경은 없다.
+
+**첫 검토와 수정**  첫 구현의 320·360px 캡처에서 화살표와 숫자만으로는 무엇을 몇 개 세었는지 알기 어려웠다. 모바일 등락 버튼에 불러온 종목 수와 방향별 개수를 두 줄로 표시하고, 왼쪽에는 지표와 조회 시각을 묶는다. 보합과 미확인을 상승·하락으로 환산하지 않는다. 390px 기본 글자에서는 하단 메뉴 위로 첫 여섯 종목을 읽을 수 있어야 한다.
+
+**좁은 창과 확대 검증**  320×740에서 ‘전체 종목’의 열 제목에 공통 여백이 적용돼 세 번째 행 끝이 하단 메뉴 밑으로 약 3px 들어갔다. 폭 346px 이하 목록에 정해 둔 위아래 6px 여백을 적용한다. 320px 큰 글자에서는 상승·하락이 각각 10개일 때 조회 시각과 건수가 겹쳤다. 고정된 열을 강제하지 않고 여유 폭에 따라 조건 버튼을 다음 줄로 보낸다. 44px 조작 영역과 글자 크기, 날짜·시각, 거래소 이름을 유지한다.
+
 ## 2026-12-15 · 확대 차트의 숫자 잘림
 
 운영 웹의 삼성전자 상세 → ‘넓게 보기’를 390×844에서 두 번 열었을 때 가격과 거래량 축 맨 위 숫자가 경계에 잘렸다. [토스증권 종목 화면](https://www.tossinvest.com/stocks/A005930/order) 1440px에서는 관심종목의 온전한 가격과 부호를 확인했고 차트는 로딩 중이었다. [TDS 글자](https://tossmini-docs.toss.im/tds-mobile/foundation/typography/) 모바일과 아래 [awesome-design-md](https://github.com/VoltAgent/awesome-design-md)의 [Coinbase 분석](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md), [Vercel 점검표](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md)를 다시 비교했다. 숫자의 크기와 열 정렬은 유지하고 Wise의 홍보용 타입은 제외한다.

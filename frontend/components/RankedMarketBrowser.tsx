@@ -11,7 +11,7 @@ import { BROWSE_METRICS, followMarketBrowseLink, marketBrowseHref, navigateMarke
 import { EMPTY_MARKET_LENS, filterRankedStocks, marketLensActive, type MarketLensValue } from "@/lib/market-lens";
 import { type InstrumentIdentity } from "@/lib/instrument-identity";
 import { ApiRequestError, requestJson } from "@/lib/reliable-request";
-import { normalizeRankingPage, rankingComparisonHref, toggleComparison, type RankedStock, type RankingPage } from "@/lib/ranking-comparison";
+import { formatKoreanMarketCap, normalizeRankingPage, rankingComparisonHref, toggleComparison, type RankedStock, type RankingPage } from "@/lib/ranking-comparison";
 import { embeddedDirectoryHref } from "@/lib/stock-directory";
 
 const rankTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -299,10 +299,11 @@ export default function RankedMarketBrowser({
       <div className="ranked-list-tools">
         <div className="ranked-basis">
           <button type="button" className="rank-explain" aria-expanded={explaining} aria-controls="rank-guide"
-            aria-label={`${metricLabel} 순위 설명`} onClick={() => setExplaining(value => !value)}>
-            {exchangeLabel ? `${exchangeLabel} · ` : ""}{metricLabel}<Info size={15} aria-hidden="true" />
+            aria-label={`${metricLabel} 순위 설명`} aria-describedby={data?.asOf ? "rank-as-of" : undefined}
+            onClick={() => setExplaining(value => !value)}>
+            <span>{exchangeLabel ? `${exchangeLabel} · ` : ""}{metricLabel}<Info size={15} aria-hidden="true" /></span>
+            {data?.asOf && <time id="rank-as-of" dateTime={data.asOf} title="한국시간 기준">{rankTime.format(new Date(data.asOf))}</time>}
           </button>
-          {data?.asOf && <time dateTime={data.asOf} title="한국시간 기준">{rankTime.format(new Date(data.asOf))}</time>}
           {data?.partial && <span className="ranking-basis-note">일부 자료 지연</span>}
         </div>
         {data?.items.length ? <RankingPulse key={queryKey} items={data.items} movement={lens.movement}
@@ -354,10 +355,8 @@ export default function RankedMarketBrowser({
                 metric === "VOLUME"
                   ? s.volume !== null ? `${s.volume.toLocaleString("ko-KR")}주` : "—"
                   : metric === "CAP"
-                    ? s.currency === "KRW" &&
-                      typeof s.marketCapEok === "number" &&
-                      Number.isFinite(s.marketCapEok)
-                      ? `${s.marketCapEok.toLocaleString("ko-KR", { maximumFractionDigits: 0 })}억원`
+                    ? s.currency === "KRW"
+                      ? formatKoreanMarketCap(s.marketCapEok)
                       : s.currency === "USD" &&
                           typeof s.marketCapUsd === "number" &&
                           Number.isFinite(s.marketCapUsd)

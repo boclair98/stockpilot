@@ -304,7 +304,7 @@
  .market-directory .directory-result-summary { flex-basis:4.5rem; min-inline-size:0; }
  .directory-result-actions { gap:2px; }
  .directory-result-actions .directory-control { padding-inline:3px; }
- .market-directory .directory-columns { padding-block:6px; }
+ .stitch-workspace .stock-directory.market-directory .directory-columns { padding-block:6px; }
 }
 @container catalog (max-width:760px) {
  .market-directory .directory-columns:not(.has-comparison) { display:flex; justify-content:space-between; }

@@ -66,9 +66,13 @@ export default function StockLogo({
 }) {
   const normalized = symbol.toUpperCase();
   const brand = brands[normalized];
+  // Logo.dev rejects slash tickers such as BRK/B. Keep the share class intact
+  // and skip only that image path, leaving alternate marks and initials usable.
+  const unsupportedTicker = symbol.includes("/") &&
+    /^https:\/\/img\.logo\.dev\/ticker\/[^/?#]+(?:%2f|\/)[^/?#]+/i.test(logoUrl ?? "");
   const sources = [
     ...new Set(
-      [logoUrl, brand?.src].filter((source): source is string => Boolean(source)),
+      [unsupportedTicker ? null : logoUrl, brand?.src].filter((source): source is string => Boolean(source)),
     ),
   ];
   const logoKey = `${normalized}:${logoUrl ?? ""}`;

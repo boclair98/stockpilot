@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, Minus, Search, SlidersHorizontal, Star, X } from "lucide-react";
-import { useId, useState } from "react";
+import { ArrowDownRight, ArrowUpRight, ChevronDown, Minus, Search, SlidersHorizontal, Star, X } from "lucide-react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { EMPTY_MARKET_LENS, marketDistribution, marketLensActive, type MarketLensValue } from "@/lib/market-lens";
 import type { RankedStock } from "@/lib/ranking-comparison";
 
@@ -11,18 +11,35 @@ export function RankingPulse({ items, movement, onChange }: {
   onChange: (next: MarketLensValue["movement"]) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const id = useId();
   const { total, up, flat, down, unknown } = marketDistribution(items);
   const segments = [["UP", "상승", up], ["FLAT", "보합", flat], ["DOWN", "하락", down]] as const;
+  const active = segments.find(([key]) => key === movement);
+  const counts = `상승 ${up}, 하락 ${down}, 보합 ${flat}${unknown ? `, 미확인 ${unknown}` : ""}`;
+  function closeOnEscape(event: KeyboardEvent) {
+    if (event.key !== "Escape" || !expanded || !toggle.current?.offsetWidth) return;
+    event.stopPropagation();
+    setExpanded(false);
+    toggle.current.focus();
+  }
   return <>
-    <button type="button" className="pulse-toggle" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
-      {segments.find(([key]) => key === movement)?.[1] ?? "등락"}
-      <span className="pulse-track" aria-hidden="true">
-        {segments.map(([key, , count]) => count ? <i key={key} data-move={key} style={{ flex: count }} /> : null)}
-        {unknown ? <i style={{ flex: unknown }} /> : null}
+    <button type="button" ref={toggle} className="pulse-toggle" aria-expanded={expanded} aria-controls={id}
+      aria-label={`불러온 ${total}종목 등락 필터, ${counts}${active ? `, ${active[1]} 선택 중` : ""}`}
+      onKeyDown={closeOnEscape} onClick={() => setExpanded(!expanded)}>
+      <small>불러온 {total}종목</small>
+      <span className="pulse-counts">
+        {active ? <span data-move={active[0]}>{active[1]} {active[2]}</span>
+          : unknown === total ? "등락 미확인"
+          : !up && !down ? `보합 ${flat}`
+          : <>
+            <span data-move="UP">상승 {up}</span>
+            <span data-move="DOWN">하락 {down}</span>
+          </>}
       </span>
+      <ChevronDown size={14} aria-hidden="true"/>
     </button>
-    <div id={id} className="ranking-pulse" data-expanded={expanded} role="group" aria-label={`불러온 ${total}종목 등락 필터`}>
+    <div id={id} className="ranking-pulse" data-expanded={expanded} role="group" aria-label={`불러온 ${total}종목 등락 필터`} onKeyDown={closeOnEscape}>
       <span>불러온 {total}종목</span>
       {segments.map(([key, label, count]) => (
         <button key={key} type="button" aria-pressed={movement === key} data-move={key}

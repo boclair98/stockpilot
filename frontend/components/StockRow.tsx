@@ -43,7 +43,10 @@ export default function StockRow({
   onOpen,
   onSave,
 }: Props) {
-  const priceId = useId();
+  const rowId = useId();
+  const description = [`${rowId}-ticker`, `${rowId}-price`];
+  if (metric && metricLabel) description.push(`${rowId}-label`);
+  if (metric) description.push(`${rowId}-metric`);
   const known =
     typeof stock.price === "number" &&
     Number.isFinite(stock.price) &&
@@ -53,10 +56,10 @@ export default function StockRow({
     <span className="rank-identity">
       <b>{stock.name}</b>
       <small>
-        <span className="rank-ticker">{stock.symbol}<span className="rank-exchange"> · {stock.listingMarket || stock.exchange}</span></span>
+        <span className="rank-ticker" id={`${rowId}-ticker`}>{stock.symbol}<span className="rank-exchange"> · {stock.listingMarket || stock.exchange}</span></span>
       </small>
     </span>
-    <span className="rank-price" id={priceId}>
+    <span className="rank-price" id={`${rowId}-price`}>
       <b>{known ? stockPriceFormat[stock.currency].format(stock.price!) : "—"}</b>
       <small className={typeof change === "number" && Number.isFinite(change) ? (change > 0 ? "up" : change < 0 ? "down" : "") : ""}>
         {typeof change === "number" && Number.isFinite(change)
@@ -64,7 +67,10 @@ export default function StockRow({
           : "선택 후 조회"}
       </small>
     </span>
-    {metric ? <span className="stock-row-metric">{metricLabel ? <small className="stock-row-metric-label">{metricLabel}</small> : null}<span>{metric}</span></span> : null}
+    {metric ? <span className="stock-row-metric">
+      {metricLabel ? <small className="stock-row-metric-label" id={`${rowId}-label`}>{metricLabel}</small> : null}
+      <span id={`${rowId}-metric`}>{metric}</span>
+    </span> : null}
   </>;
   return (
     <div
@@ -74,7 +80,7 @@ export default function StockRow({
         className="stock-row-open"
         type="button"
         aria-label={`${stock.name} 상세 보기`}
-        aria-describedby={priceId}
+        aria-describedby={description.join(" ")}
         onClick={onOpen}
       >
         {rank !== undefined ? (

@@ -20,6 +20,22 @@ const record = (value: unknown): value is Record<string, unknown> => !!value && 
 const nonnegative = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 const positive = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 
+const marketCapNumber = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
+
+export function formatKoreanMarketCap(marketCapEok: number | null): string {
+  const amount = positive(marketCapEok);
+  if (amount === null) return "—";
+
+  const eok = Math.round(amount);
+  const eokPerJo = 10_000;
+  if (eok < eokPerJo) return `${marketCapNumber.format(eok)}억원`;
+
+  const jo = Math.floor(eok / eokPerJo);
+  const remainder = eok % eokPerJo;
+  const whole = `${marketCapNumber.format(jo)}조`;
+  return remainder ? `${whole} ${marketCapNumber.format(remainder)}억원` : `${whole}원`;
+}
+
 /** Only public instrument fields may enter a comparison URL or selection. */
 export function comparisonIdentity(value: unknown): InstrumentIdentity | null {
   if (!isInstrument(value)) return null;

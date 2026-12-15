@@ -157,10 +157,13 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
       }
       if (url.origin !== origin || /^\/api\/auth(?:\/|$)/.test(url.pathname)) return route.abort();
       if (url.pathname === "/api/trading/search") searchQueries.push(url.searchParams.get("q"));
-      if (!narrowQuote && [390, 1440].includes(viewport.width) && url.pathname === "/api/toss-market/browse-rankings") {
+      if (!narrowQuote && [320, 390, 1440].includes(viewport.width) && url.pathname === "/api/toss-market/browse-rankings") {
         const response = await route.fetch({ maxRedirects: 0 });
         const data = await response.json();
-        data.items.forEach((row, index) => { row.changePercent = [1.25, -2, 0, null][index % 4]; });
+        const changes = viewport.width === 320 ? [1.25, -2] : [1.25, -2, 0, null];
+        data.items.forEach((row, index) => { row.changePercent = changes[index % changes.length]; });
+        data.asOf = "2026-12-16T14:59:00Z";
+        if (url.searchParams.get("market") === "KR") data.items[0].marketCapEok = 10_055_599;
         return route.fulfill({ response, json: data });
       }
       if (narrowQuote && url.pathname === "/api/toss-market/browse-rankings" && url.searchParams.get("market") === "US") {
@@ -292,9 +295,30 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
     assert.match(await guide.innerText(), /주가/);
     await explain.press("Enter");
     assert(await guide.isHidden());
+    if (viewport.width === 320) {
+      const scale = await page.addStyleTag({content: "html { font-size: 112.5%; }"});
+      const toggle = rankings.locator(".pulse-toggle");
+      assert.match(await toggle.innerText(), /불러온 20종목\s*상승 10\s*하락 10/);
+      assert(await rankings.locator(".ranked-list-tools").evaluate(tools => {
+        const rect = selector => tools.querySelector(selector).getBoundingClientRect();
+        const time = rect("time"), counts = rect(".pulse-toggle"), settings = rect(".ranked-settings summary");
+        return (time.right <= counts.left || time.bottom <= counts.top)
+          && (counts.right <= settings.left || counts.bottom <= settings.top);
+      }), "Large text must keep the timestamp, counts and settings button separate");
+      await shot(page, `${label}-large-counts`);
+      await scale.evaluate(style => style.remove());
+    }
     if ([390, 1440].includes(viewport.width)) {
       const toggle = rankings.locator(".pulse-toggle");
-      if (viewport.width === 390) await toggle.press("Enter");
+      const first = rankings.locator(".stock-row-open").first();
+      assert.equal(await first.locator(".stock-row-metric > span").innerText(), "1,005조 5,599억원");
+      assert(await first.evaluate(button => button.getAttribute("aria-describedby").split(" ")
+        .map(id => document.getElementById(id)?.textContent).join(" ").includes("시가총액 1,005조 5,599억원")));
+      if (viewport.width === 390) {
+        assert.match(await toggle.getAttribute("aria-label"), /불러온 20종목.*상승 5, 하락 5, 보합 5, 미확인 5/);
+        assert.match(await toggle.innerText(), /불러온 20종목\s*상승 5\s*하락 5/);
+        await toggle.press("Enter");
+      }
       const pulse = rankings.getByRole("group", { name: "불러온 20종목 등락 필터" });
       const flat = pulse.getByRole("button", { name: "보합 5" });
       await flat.press("Space");
@@ -303,7 +327,10 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
       await assertNoOverflow(page, "Filtered ranking");
       await flat.press("Space");
       assert.equal(await rankings.locator(".ranked-list > li").count(), 20);
-      if (viewport.width === 390) await toggle.press("Enter");
+      if (viewport.width === 390) {
+        await flat.press("Escape");
+        assert(await pulse.isHidden() && await toggle.evaluate(el => el === document.activeElement));
+      }
     }
     const index = page.locator(".market-index-lead .market-index-card");
     const indexValue = index.locator(".index-title strong:visible, .index-handset-quote strong:visible");
