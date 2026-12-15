@@ -223,6 +223,27 @@ async function run(width, failedFirstRead = false) {
       assert.equal(await receipt.count(), 1, "Expected only one local buy");
       await snapshot(page, `practice-local-buy-${width}`);
     }
+    if (!failedFirstRead && [390, 1440].includes(width)) {
+      await page.goto(`${origin}/?browse=cap&browseMarket=US`, { waitUntil: "domcontentloaded" });
+      const entry = page.locator('.replay-entry[href="/practice?symbol=AAPL"]');
+      await entry.waitFor();
+      assert.match(await page.locator(".paper-intro").innerText(), /내 돈 없이 미국/);
+      const reads = requests.history.length;
+      await entry.press("Enter");
+      await page.locator('.practice-presets [aria-pressed="true"]').filter({hasText:"AAPL"}).waitFor();
+      await page.locator(".replay-head time").waitFor();
+      assert.deepEqual(requests.history.slice(reads), ["AAPL"], "US practice must not load KR history first");
+      assert.match(await page.locator(".replay-head strong").innerText(), /\$|USD/);
+      assert.match(await page.locator(".practice-market-link").getAttribute("href"), /browseMarket=US/);
+      await assertFits(page, `${width}px US practice`);
+      await snapshot(page, `practice-us-${width}`);
+      if (!production && width === 390) {
+        const count = requests.history.length;
+        await page.goto(`${origin}/practice?symbol=NOT_A_PRESET`, { waitUntil: "domcontentloaded" });
+        await page.locator(".replay-head time").waitFor();
+        assert.deepEqual(requests.history.slice(count), ["005930"], "Unknown presets must use the domestic default");
+      }
+    }
     assert.deepEqual(errors, [], "Unexpected JavaScript errors");
     assert.deepEqual(requests.forbidden, [], "Guest historical replay must not attempt auth or network writes");
     return {

@@ -8,7 +8,7 @@ from typing import Literal
 from uuid import UUID
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +24,7 @@ from app.models import (
     TradeOrder,
     User,
 )
+from app.personal_models import MoneyEvent
 from app.routes.engagement import _equity, combined_return_rate
 from app.services.benchmark import build_benchmark_report
 from app.services.instrument_catalog import Instrument, instrument_catalog
@@ -130,7 +131,7 @@ def _challenge_public(
         key: round(value / total * 100) if total else 0
         for key, value in distribution.items()
     }
-    if attempt and instrument:
+    if attempt and instrument and challenge["available"]:
         public["result"] = {
             "choice": attempt.choice,
             "score": attempt.score,
@@ -154,20 +155,25 @@ def _streak(attempt_days: list[date], today: date) -> int:
     return streak
 
 
-def _skill_scores(
-    combined: Decimal,
-    history: list[PortfolioDailySnapshot],
-    filled_count: int,
-    journals: list[TradeJournal],
-) -> dict:
+def _historical_risk(history: list[PortfolioDailySnapshot]) -> tuple[float, float]:
     values = [float(item.return_rate) for item in history]
     peak = values[0] if values else 0.0
     max_drawdown = 0.0
     for value in values:
         peak = max(peak, value)
         max_drawdown = max(max_drawdown, peak - value)
-    return_score = max(0, min(100, 50 + float(combined) * 5))
     risk_score = max(0, min(100, 100 - max_drawdown * 8))
+    return risk_score, max_drawdown
+
+
+def _skill_scores(
+    combined: Decimal,
+    history: list[PortfolioDailySnapshot],
+    filled_count: int,
+    journals: list[TradeJournal],
+) -> dict:
+    risk_score, max_drawdown = _historical_risk(history)
+    return_score = max(0, min(100, 50 + float(combined) * 5))
     planned = sum(
         1
         for row in journals
@@ -232,10 +238,13 @@ def _investment_license(
     distinct_instrument_count: int,
     snapshot_count: int,
     streak: int,
-    risk_score: int,
+    risk_score: int | None,
 ) -> dict:
     """Derive an educational credential from server-verified behavior."""
 
+    risk_progress = (
+        risk_score if filled_order_count >= 5 and risk_score is not None else 0
+    )
     stages = [
         {
             "key": "EXPLORER",
@@ -335,11 +344,10 @@ def _investment_license(
                     "risk-score",
                     "위험점수 70점",
                     "체결 5회 이후 최대낙폭을 포함한 위험 습관을 평가해요.",
-                    risk_score if filled_order_count >= 5 else 0,
+                    risk_progress,
                     70,
                     "점",
                     "#license-analytics",
-                    completed=filled_order_count >= 5 and risk_score >= 70,
                 ),
             ],
         },
@@ -442,13 +450,13 @@ def _financial_safety_report(
     protection_count: int,
     distinct_instrument_count: int,
     streak: int,
-    risk_score: int,
+    risk_score: int | None,
 ) -> dict:
     """Score protective habits without treating return or activity as success."""
 
     planning = min(25, planned_journal_count * 10)
     protection = min(15, protection_count * 15)
-    if filled_order_count >= 5:
+    if filled_order_count >= 5 and risk_score is not None:
         protection += round(max(0, min(100, risk_score)) / 10)
     diversification = min(20, distinct_instrument_count * 4)
     review = min(15, reviewed_journal_count * 5) + min(5, streak)
@@ -644,9 +652,20 @@ async def _overview(session: AsyncSession, owner: UUID | None, day: date) -> dic
         ).scalars()
     )
     snapshots.reverse()
-    equity_krw, equity_usd, _ = await _equity(session, owner)
-    combined = combined_return_rate(*(await performance_equity(session, owner, equity_krw, equity_usd)))
-    scores = _skill_scores(combined, snapshots, len(orders), journal_rows)
+    equity_krw, equity_usd, _, valuation = await _equity(session, owner)
+    combined = None
+    scores = None
+    if valuation["valuationComplete"]:
+        adjusted = await performance_equity(session, owner, equity_krw, equity_usd)
+        combined = combined_return_rate(*adjusted)
+        scores = _skill_scores(combined, snapshots, len(orders), journal_rows)
+        risk_score = scores["risk"]
+    else:
+        # A partial valuation cannot support a return or a composite grade.
+        # Saved drawdown history is independent of today's missing quotes.
+        risk_score = (
+            round(_historical_risk(snapshots)[0]) if len(snapshots) >= 2 else None
+        )
     streak = _streak(attempt_days, day)
     user = await session.scalar(sa.select(User).where(User.coders_id == owner))
     week_ago = datetime.now(UTC) - timedelta(days=7)
@@ -688,7 +707,7 @@ async def _overview(session: AsyncSession, owner: UUID | None, day: date) -> dic
         distinct_instrument_count=distinct_instrument_count,
         snapshot_count=len(snapshots),
         streak=streak,
-        risk_score=scores["risk"],
+        risk_score=risk_score,
     )
     financial_safety = _financial_safety_report(
         filled_order_count=len(orders),
@@ -698,7 +717,7 @@ async def _overview(session: AsyncSession, owner: UUID | None, day: date) -> dic
         protection_count=protection_count,
         distinct_instrument_count=distinct_instrument_count,
         streak=streak,
-        risk_score=scores["risk"],
+        risk_score=risk_score,
     )
 
     async def journal_payload(row: TradeJournal) -> dict:
@@ -745,7 +764,7 @@ async def _overview(session: AsyncSession, owner: UUID | None, day: date) -> dic
         badges.append({"key": "streak-3", "label": f"{streak}일 연속"})
     if len(journal_rows) >= 3:
         badges.append({"key": "journal-3", "label": "복기 습관"})
-    if scores["risk"] >= 80 and orders:
+    if risk_score is not None and risk_score >= 80 and orders:
         badges.append({"key": "risk-keeper", "label": "리스크 지킴이"})
     return {
         "authenticated": True,
@@ -754,12 +773,13 @@ async def _overview(session: AsyncSession, owner: UUID | None, day: date) -> dic
         "skill": scores,
         "weeklyCard": {
             "displayName": user.display_name if user else "StockPilot 사용자",
-            "returnRate": float(combined),
+            "valuationComplete": valuation["valuationComplete"],
+            "returnRate": float(combined) if combined is not None else None,
             "tradeCount": weekly_orders,
             "journalCount": weekly_journals,
             "streak": streak,
-            "skillScore": scores["overall"],
-            "grade": scores["grade"],
+            "skillScore": scores["overall"] if scores is not None else None,
+            "grade": scores["grade"] if scores is not None else None,
         },
         "journals": [await journal_payload(row) for row in journal_rows],
         "recentOrders": recent_orders,
@@ -835,6 +855,58 @@ async def analytics(
         open_position_count=int(position_count or 0),
     )
     return {"authenticated": True, "analytics": result}
+
+
+@router.get("/asset-history")
+async def asset_history(
+    response: Response,
+    expected_owner: str = Header(alias="X-StockPilot-Owner"),
+    owner: UUID = Depends(require_practice_identity),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Read saved observations only. The header is a precondition, never identity."""
+    if expected_owner != str(owner):
+        raise HTTPException(
+            409,
+            "계정이 바뀌었어요. 새로고침해 주세요.",
+            headers={"Cache-Control": "private, no-store"},
+        )
+    response.headers["Cache-Control"] = "private, no-store"
+    today = datetime.now(SEOUL).date()
+    start = today - timedelta(days=364)
+    rows = await session.execute(
+        sa.select(
+            PortfolioDailySnapshot.snapshot_date,
+            PortfolioDailySnapshot.equity_krw,
+            PortfolioDailySnapshot.equity_usd,
+        )
+        .where(
+            PortfolioDailySnapshot.owner_id == owner,
+            PortfolioDailySnapshot.snapshot_date.between(start, today),
+        )
+        .order_by(PortfolioDailySnapshot.snapshot_date)
+    )
+    # Snapshots have no last-update time. Even a conversion on a boundary
+    # date could be before or after the observation; exclude the whole interval.
+    fx_day = sa.cast(sa.func.timezone("Asia/Seoul", MoneyEvent.updated_at), sa.Date)
+    fx_days = await session.scalars(
+        sa.select(fx_day)
+        .where(
+            MoneyEvent.owner_id == owner,
+            MoneyEvent.kind == "FX",
+            MoneyEvent.status == "BOOKED",
+            fx_day.between(start, today),
+        )
+        .distinct()
+    )
+    return {
+        "asOf": today.isoformat(),
+        "fxDates": sorted(day.isoformat() for day in fx_days),
+        "observations": [
+            {"date": day.isoformat(), "KRW": float(krw), "USD": float(usd)}
+            for day, krw, usd in rows
+        ],
+    }
 
 
 @router.get("/weekly-review")

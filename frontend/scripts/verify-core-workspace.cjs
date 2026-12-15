@@ -80,8 +80,14 @@ function desktop(className = 'workspace-secondary') {
   assert(box, 'Secondary tool surface');
   const vars = {Link: 'a', focusSearch() {}, notify() {}, setEnvironmentOpen() {}};
   for (const tag of box.getText(parsed).matchAll(/<([A-Z]\w*)\b/g)) vars[tag[1]] ??= tag[1];
-  return compile(`export const render = (workspaceView, environmentOpen, authenticated, accountState='ready') => {
-    const portfolio={authenticated}; return ${box.getText(parsed)}; };`, {}, vars).render;
+  const welcome = className === 'market-first-flight broker-welcome';
+  const element = welcome ? (ts.isParenthesizedExpression(box.parent) ? box.parent.parent : box.parent) : box;
+  if (welcome) assert(ts.isConditionalExpression(element), 'Check the guest guard together with the moved practice entry');
+  return compile(`export const render = (workspaceView, environmentOpen, authenticated, accountState='ready', isUS=false) => {
+    const portfolio={authenticated}, practiceHref=${declarationText('practiceHref')}; return ${element.getText(parsed)}; };`, {}, vars).render;
+  function declarationText(name) {
+    return find(parsed, n => ts.isVariableDeclaration(n) && n.name.getText(parsed) === name).initializer.getText(parsed);
+  }
 }
 test('optional market tools only mount on an explicitly opened market panel', () => {
   const render = desktop();
@@ -100,8 +106,8 @@ test('secondary services stay accessible to guests behind one native disclosure;
   assert(block && !block.props.open && has(block, n => n.type === 'summary'));
   assert.deepEqual(links(block).map(n => n.props.href).sort(), [...extras].sort());
   assert(!links(tree).some(n => n.props.href === '/lounge'), 'Do not duplicate secondary routes on the market surface');
-  const welcome = surface => nodes(surface).find(n => n.type === 'aside' && n.props.className?.includes('broker-welcome'));
-  assert(links(welcome(tree)).some(n => n.props.href === '/guide'));
-  assert.deepEqual(links(welcome(tree)).map(n => n.props.href), ['/practice', '/guide']);
-  assert(!welcome(render('MARKET', false, true)) && !welcome(render('MARKET', false, false, 'loading')));
+  const welcome = desktop('market-first-flight broker-welcome');
+  assert.deepEqual(links(welcome('MARKET', false, false)).map(n => n.props.href), ['/practice', '/guide']);
+  assert.deepEqual(links(welcome('MARKET', false, false, 'ready', true)).map(n => n.props.href), ['/practice?symbol=AAPL', '/guide']);
+  assert(!welcome('MARKET', false, true) && !welcome('MARKET', false, false, 'loading') && !welcome('WATCH', false, false));
 });

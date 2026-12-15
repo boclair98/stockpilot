@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 
 import pytest
@@ -32,20 +33,23 @@ async def test_bootstrap_keeps_existing_fields_and_uses_bounded_snapshot(monkeyp
         {"market": "KR", "price": 5000, "asOf": "invalid"},
     ]
     calls = []
+    both_started = asyncio.Barrier(2)
 
     async def snapshot(*, top_only):
         calls.append(top_only)
+        await both_started.wait()
         return rows
 
     async def cached_index(key):
         assert key == "market:index:kospi"
+        await both_started.wait()
         return {"indexCode": "KOSPI"}
 
     monkeypatch.setattr(trading.kis_market, "shared_snapshot", snapshot)
     monkeypatch.setattr(trading.kis_market, "status", lambda: {"connected": False})
     monkeypatch.setattr(trading.traffic_store, "get_json", cached_index)
     response = Response()
-    payload = await trading.bootstrap(response)
+    payload = await asyncio.wait_for(trading.bootstrap(response), 1)
     assert calls == [True]
     assert payload["quotes"] == rows
     assert payload["kospi"] == {"indexCode": "KOSPI"}

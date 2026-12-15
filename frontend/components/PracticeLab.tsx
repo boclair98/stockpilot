@@ -109,6 +109,7 @@ const money = (value: number, currency: Currency) =>
 
 export default function PracticeLab() {
   const [preset, setPreset] = useState(presets[0]);
+  const entryPending = useRef(true);
   const [items, setItems] = useState<Candle[]>([]);
   const [index, setIndex] = useState(9);
   const [cash, setCash] = useState(10_000_000);
@@ -128,10 +129,22 @@ export default function PracticeLab() {
   const marketRef = useRef<HTMLDivElement>(null);
   const [reflections, setReflections] = useState<Reflection[]>([]);
   const presetId = `${preset.market}:${preset.exchange}:${preset.symbol}`;
+  const marketHref = preset.market === "US" ? "/?browse=cap&browseMarket=US#market-rankings" : "/#market-rankings";
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
+      // Resolve only known presets before the first history read. Later selections
+      // belong to this practice session, even when the entry URL has a symbol.
+      if (entryPending.current) {
+        entryPending.current = false;
+        const symbol = new URLSearchParams(location.search).get("symbol");
+        const entry = presets.find(item => item.symbol === symbol);
+        if (entry && entry !== preset) {
+          setPreset(entry);
+          return;
+        }
+      }
       setLoading(true);
       setLoadError("");
       try {
@@ -281,7 +294,7 @@ export default function PracticeLab() {
     <main className="practice-app">
       <header className="practice-topbar">
         <Link className="practice-brand" href="/"><PilotMark />StockPilot</Link>
-        <Link className="practice-market-link" href="/#market-rankings"><ArrowLeft size={16} aria-hidden="true" /> 시장으로</Link>
+        <Link className="practice-market-link" href={marketHref}><ArrowLeft size={16} aria-hidden="true" /> 시장으로</Link>
         <WorkspaceControls />
       </header>
 
@@ -305,7 +318,7 @@ export default function PracticeLab() {
       </section>
 
       <section className="practice-presets" aria-label="연습 종목 선택">
-        {presets.map((item) => <button type="button" className={preset.symbol === item.symbol ? "active" : ""} aria-pressed={preset.symbol === item.symbol} key={item.symbol} onClick={() => setPreset(item)}><b>{item.name}</b><small>{item.symbol} · {item.market}</small></button>)}
+        {presets.map((item) => <button type="button" className={preset.symbol === item.symbol ? "active" : ""} aria-pressed={preset.symbol === item.symbol} key={item.symbol} onClick={() => { entryPending.current = false; setPreset(item); }}><b>{item.name}</b><small>{item.symbol} · {item.market}</small></button>)}
       </section>
 
       {pending ? (
@@ -315,7 +328,7 @@ export default function PracticeLab() {
           <p role={loadError ? "alert" : "status"}>{loadError || "이 종목의 과거 시세가 아직 없어요."}</p>
           <div className="practice-recovery-actions">
             <button type="button" className="reset-replay" onClick={() => setAttempt(value => value + 1)}>다시 불러오기</button>
-            <Link href="/#market-rankings">시장으로 돌아가기</Link>
+            <Link href={marketHref}>시장으로 돌아가기</Link>
           </div>
         </div>
       ) : (

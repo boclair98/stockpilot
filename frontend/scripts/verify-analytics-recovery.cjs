@@ -133,6 +133,19 @@ test("analytics timeout, malformed payload, guest and empty responses all have f
   assert.equal(h.text().includes("최근 기록을 분석"), false);
 });
 
+test("guest growth skips private reads; a session change invalidates the member overview", async t => {
+  const guest = harness("components/PortfolioAnalytics.tsx", { guest: true }); t.after(guest.unmount);
+  guest.render(); await guest.flush();
+  assert.equal(guest.requests.length, 0);
+  let expired = 0;
+  const member = harness("components/PortfolioAnalytics.tsx", { onExpired: () => expired++ }); t.after(member.unmount);
+  member.render(); member.respond(0, analytics()); await member.flush();
+  member.click("분석 다시 조회"); await member.flush();
+  member.respond(1, { authenticated: false, analytics: null }); await member.flush();
+  assert.equal(expired, 1);
+  assert(!member.nodes().some(node => node.type === "table"));
+});
+
 test("analytics with no daily snapshots displays no invented curve or zero return", async t => {
   const h = harness("components/PortfolioAnalytics.tsx"); t.after(h.unmount); h.render();
   const payload = analytics(); payload.analytics.dailySeries = []; payload.analytics.periodDays = 0; payload.analytics.totalReturn = null; payload.analytics.dataQuality = "STARTING";

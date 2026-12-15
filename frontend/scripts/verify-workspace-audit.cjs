@@ -157,6 +157,26 @@ test("practice quantity rejects empty/negative/fractional/exponential/out-of-ran
 });
 
 const history = ({symbol, market, exchange, currency} = KR) => ({ symbol, market, exchange, currency, items: [{ date: "20261022", open: 100, high: 110, low: 90, close: 105, volume: 10 }, { date: "20261023", open: 105, high: 115, low: 100, close: 110, volume: 12 }] });
+test("detail handoff overlaps public reads, cancels superseded symbols and never serves a retry from memory", async t => {
+  const h = harness(null); t.after(h.unmount);
+  const api = h.load("lib/detail-reads.ts");
+  api.startDetailReads(KR, true);
+  assert.deepEqual(h.requests.map(r => r.url), ["/api/features/history?symbol=005930&market=KR&exchange=KRX", "/api/company/005930"]);
+  api.startDetailReads(US, true);
+  assert(h.requests.slice(0, 2).every(r => r.init.signal.aborted));
+  const controller = new AbortController();
+  const chart = api.readDetail(api.historyPath(US), controller.signal);
+  assert.equal(h.requests.length, 4);
+  api.cancelDetailReads();
+  assert(h.requests[3].init.signal.aborted && !h.requests[2].init.signal.aborted);
+  h.respond(2, history(US));
+  assert.equal((await chart).symbol, US.symbol);
+  const retry = api.readDetail(api.historyPath(US), controller.signal);
+  assert.equal(h.requests.length, 5);
+  controller.abort();
+  await assert.rejects(retry);
+  assert(h.requests.every(r => !r.init.method && !r.init.body && r.init.cache === "no-store"));
+});
 test("practice handles offline reads, exposes retry, and does not trade prior-symbol data", async t => {
   const h = harness("components/PracticeLab.tsx"); t.after(h.unmount); h.render(); h.tick(); await h.flush();
   h.requests[0].reject(new Error("offline")); await h.flush(); assert(h.text().includes("서버에 연결하지 못했어요")); assert(!h.text().includes("준비하고 있어요"));

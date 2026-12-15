@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+import { tradingPattern, type GrowthReflection } from "@/lib/growth-reflection";
 import { signInHref } from "@/lib/identity";
 
 type LicenseMission = {
@@ -66,18 +67,44 @@ function ProgressRing({ progress }: { progress: number }) {
   );
 }
 
+export function ReflectionGuide({ reflection, pattern }: { reflection: GrowthReflection; pattern?: string | null }) {
+  return (
+    <section className="growth-reflection" aria-labelledby="growth-reflection-title">
+      <div>
+        <h3 id="growth-reflection-title">내 매매 성향과 복기</h3>
+        {pattern && <p>{pattern}</p>}
+        <p>{reflection.tendency}</p>
+        {reflection.total > 0 && (
+          <small>최근 일지 {reflection.total}건 중 목표·손절 동시 기록 {reflection.planned}건 · 복기 {reflection.reviewed}건</small>
+        )}
+      </div>
+      <div>
+        <p>{reflection.prompt}</p>
+        <a href={reflection.href}>{reflection.action} <ChevronRight size={16} aria-hidden="true" /></a>
+      </div>
+    </section>
+  );
+}
+
 export default function InvestmentLicense({
   authenticated,
   data,
+  reflection,
 }: {
   authenticated: boolean;
   data: InvestmentLicenseData;
+  reflection: GrowthReflection | null;
 }) {
   const activeStage = data.stages.find((stage) => stage.key === data.currentStage) ?? data.stages[0];
-  if (!activeStage) return null;
+  if (!activeStage) return reflection ? <ReflectionGuide reflection={reflection} /> : null;
+  const remaining = activeStage.missions.filter(mission => !mission.completed).length;
+  const missionHref = (mission: LicenseMission) =>
+    mission.key === "three-reviews" && reflection?.href === "#growth-next-review"
+      ? reflection.href
+      : mission.href;
 
   return (
-    <section className="investment-license" aria-labelledby="license-title">
+    <section className="investment-license" id="growth-license" aria-labelledby="license-title" tabIndex={-1}>
       <header className="license-heading">
         <div className="license-heading-icon"><BadgeCheck size={24} /></div>
         <div>
@@ -93,32 +120,36 @@ export default function InvestmentLicense({
         <div className="license-tier">
           <span>현재 등급</span>
           <h3>{data.tier}</h3>
-          <p>LEVEL {activeStage.level} · {activeStage.title}</p>
+          <p>레벨 {activeStage.level} · {activeStage.title}</p>
           <small>{data.completedMissions}/{data.totalMissions}개 미션 완료</small>
         </div>
         <div className="license-next">
-          <span><Route size={14} /> 다음 비행 계획</span>
+          <span><Route size={14} aria-hidden="true" /> {remaining ? `레벨 ${activeStage.level} · 남은 미션 ${remaining}개` : "모든 레벨 완료"}</span>
           {authenticated && data.nextMission ? (
             <>
               <b>{data.nextMission.title}</b>
               <p>{data.nextMission.description}</p>
-              <Link href={data.nextMission.href}>지금 진행하기 <ChevronRight size={14} /></Link>
+              <Link href={missionHref(data.nextMission)}>지금 진행하기 <ChevronRight size={14} /></Link>
             </>
           ) : authenticated ? (
             <>
               <b>모든 면허를 완료했어요</b>
               <p>원칙을 지키며 새로운 시장 상황에서도 기록을 이어가세요.</p>
-              <Link href="/#market-content">시장으로 이동 <ChevronRight size={14} /></Link>
+              <Link href="#license-journal">투자일지 보기 <ChevronRight size={14} /></Link>
             </>
           ) : (
             <>
               <b>내 거래 기록으로 면허 시작</b>
-              <p>가상 체결과 투자일지를 안전하게 개인 계정에 연결해요.</p>
+              <p>모의 체결 후 일지에 예상 기간과 이유를 적어보세요. 3건부터 내 계획의 경향을 확인할 수 있어요.</p>
               <a href={signInHref("/growth")}>Google로 시작하기 <ChevronRight size={14} /></a>
             </>
           )}
         </div>
       </div>
+
+      {authenticated && reflection && (
+        <ReflectionGuide reflection={reflection} pattern={tradingPattern(data.stages.flatMap(stage => stage.missions))} />
+      )}
 
       <div className="license-roadmap">
         {data.stages.map((stage) => (
@@ -152,7 +183,7 @@ export default function InvestmentLicense({
                       {Math.min(mission.current, mission.target)}/{mission.target}{mission.unit}
                     </span>
                     {!mission.completed && stage.status !== "LOCKED" && (
-                      <Link aria-label={`${mission.title} 진행하기`} href={mission.href}>
+                      <Link aria-label={`${mission.title} 진행하기`} href={missionHref(mission)}>
                         <span>진행하기</span><ChevronRight size={16} aria-hidden="true" />
                       </Link>
                     )}

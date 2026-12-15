@@ -49,11 +49,12 @@ function Sparkline({ points }: { points: AnalyticsPoint[] }) {
   );
 }
 
-export default function PortfolioAnalytics() {
-  const [state, setState] = useState<{ kind: "loading" | "error" | "guest" | "empty" | "ready"; analytics: PortfolioAnalyticsData | null; message: string }>({ kind: "loading", analytics: null, message: "" });
+export default function PortfolioAnalytics({ guest = false, onExpired }: { guest?: boolean; onExpired?: () => void } = {}) {
+  const [state, setState] = useState<{ kind: "loading" | "error" | "guest" | "empty" | "ready"; analytics: PortfolioAnalyticsData | null; message: string }>({ kind: guest ? "guest" : "loading", analytics: null, message: "" });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (guest) return;
     const controller = new AbortController();
     void requestJson<unknown>("/api/growth/analytics", {
       credentials: "include",
@@ -63,15 +64,17 @@ export default function PortfolioAnalytics() {
       .then((payload) => {
         if (controller.signal.aborted) return;
         if (!isAnalyticsResponse(payload)) throw new Error("분석 응답을 확인하지 못했어요. 다시 조회해 주세요.");
+        if (!payload.authenticated && onExpired) return onExpired();
         setState({ kind: !payload.authenticated ? "guest" : payload.analytics ? "ready" : "empty", analytics: payload.analytics, message: "" });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         const guest = error instanceof ApiRequestError && error.status === 401;
+        if (guest && onExpired) return onExpired();
         setState({ kind: guest ? "guest" : "error", analytics: null, message: guest ? "로그인이 만료됐어요. 다시 로그인한 뒤 분석을 확인해 주세요." : error instanceof Error ? error.message : "분석을 불러오지 못했어요." });
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, guest, onExpired]);
   const retry = () => { setState({ kind: "loading", analytics: null, message: "" }); setAttempt(value => value + 1); };
   const analytics = state.analytics;
 

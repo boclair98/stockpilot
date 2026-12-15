@@ -3,10 +3,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
+import re
 from collections import OrderedDict
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from enum import Enum, auto
 
 import httpx
 import websockets
@@ -52,6 +55,60 @@ def _number(value: object, default: Decimal = Decimal("0")) -> Decimal:
         return Decimal(str(value or "0").replace(",", ""))
     except (InvalidOperation, ValueError):
         return default
+
+
+class HistoryFailure(Enum):
+    UNAVAILABLE = auto()
+    BAD_RESPONSE = auto()
+
+
+HISTORY_FIELDS = ("date", "open", "high", "low", "close", "volume")
+HISTORY_SOURCE_FIELDS = {
+    "KR": ("stck_bsop_date", "stck_oprc", "stck_hgpr", "stck_lwpr", "stck_clpr", "acml_vol"),
+    "US": ("xymd", "open", "high", "low", "clos", "tvol"),
+}
+
+
+def _history_rows(rows: object, today: date, *, market: str | None = None) -> list[dict]:
+    """Validate the complete series before publishing any part of it."""
+    if not isinstance(rows, list):
+        raise ValueError("Missing history list")
+    fields = HISTORY_SOURCE_FIELDS[market] if market else HISTORY_FIELDS
+    days = set()
+    result = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid history row")
+        day = row.get(fields[0])
+        if (
+            not isinstance(day, str) or not re.fullmatch(r"[0-9]{8}", day)
+            or date.fromisoformat(day) > today or day in days
+        ):
+            raise ValueError("Invalid or duplicate history date")
+        days.add(day)
+        candle = {"date": day}
+        for key, source in zip(HISTORY_FIELDS[1:], fields[1:], strict=True):
+            value = row.get(source)
+            if key == "volume" and (value is None or isinstance(value, str) and not value.strip()):
+                # Absence of a volume observation is different from zero traded.
+                candle[key] = None
+                continue
+            if source not in row:
+                value = 0
+            if market and isinstance(value, str):
+                value = value.strip() or "0"
+                if not re.fullmatch(r"\+?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?", value):
+                    raise ValueError("Invalid history number format")
+                value = value.replace(",", "")
+            elif type(value) not in (int, float):
+                raise ValueError("Invalid history value")
+            number = float(value)
+            if not math.isfinite(number) or number < 0 or (key == "close" and number == 0):
+                raise ValueError("Invalid history value")
+            candle[key] = number
+        result.append(candle)
+    result.sort(key=lambda item: item["date"])
+    return result[-80:]
 
 
 def parse_kospi_payload(payload: dict, now: datetime | None = None) -> dict:
@@ -112,9 +169,12 @@ class KISMarket:
         self._socket = None
         self._send_lock = asyncio.Lock()
         self._rest_lock = asyncio.Lock()
+        self._history_lock = asyncio.Lock()
+        self._token_lock = asyncio.Lock()
         self._last_rest_call = 0.0
         self._news_cache: dict[str, tuple[datetime, list[dict]]] = {}
         self._history_cache: dict[str, tuple[datetime, list[dict]]] = {}
+        self._history_loads: dict[str, asyncio.Task[list[dict] | HistoryFailure]] = {}
         self._index_cache: tuple[datetime, dict] | None = None
         self.connected = False
         self.last_error: str | None = None
@@ -491,96 +551,103 @@ class KISMarket:
             return []
 
     async def daily_history(self, instrument: Instrument) -> list[dict]:
+        """Existing internal consumers treat unavailable history as an empty list."""
+        result = await self.daily_history_result(instrument)
+        return [] if isinstance(result, HistoryFailure) else result
+
+    async def daily_history_result(self, instrument: Instrument) -> list[dict] | HistoryFailure:
         cached = self._history_cache.get(instrument.id)
         now = datetime.now(UTC)
         if cached and (now - cached[0]).total_seconds() < 3600:
             return [item.copy() for item in cached[1]]
+        # A burst of chart opens must not queue identical calls in the single
+        # REST slot. A cancelled caller cannot cancel another reader's load.
+        load = self._history_loads.get(instrument.id)
+        if load is None:
+            load = asyncio.create_task(self._load_history(instrument))
+            self._history_loads[instrument.id] = load
+        result = await asyncio.shield(load)
+        return result if isinstance(result, HistoryFailure) else [item.copy() for item in result]
+
+    async def _load_history(self, instrument: Instrument) -> list[dict] | HistoryFailure:
+        previous = self._history_cache.get(instrument.id)
+        try:
+            async with asyncio.timeout(settings.market_data_request_timeout_seconds):
+                return await self._read_history(instrument)
+        except (TimeoutError, httpx.TimeoutException):
+            # If publishing to Redis used the remaining budget, the provider
+            # result is already usable. Never substitute an expired entry.
+            current = self._history_cache.get(instrument.id)
+            if current is not None and current is not previous:
+                return current[1]
+            logger.info("KIS history request timed out for %s", instrument.id)
+            return HistoryFailure.UNAVAILABLE
+        except Exception as exc:
+            logger.info("KIS history unavailable for %s: %s", instrument.id, type(exc).__name__)
+            return HistoryFailure.BAD_RESPONSE
+        finally:
+            self._history_loads.pop(instrument.id, None)
+
+    async def _read_history(self, instrument: Instrument) -> list[dict] | HistoryFailure:
+        now = datetime.now(UTC)
         shared = await traffic_store.get_json(f"market:history:{instrument.id}")
         if shared:
-            self._history_cache[instrument.id] = (now, shared)
-            return [item.copy() for item in shared]
+            try:
+                result = _history_rows(shared, now.date())
+            except (ValueError, OverflowError):
+                # A damaged or old-format shared entry is a miss, never a chart.
+                logger.info("Invalid cached history for %s", instrument.id)
+            else:
+                self._history_cache[instrument.id] = (now, result)
+                return result
         if not self.configured:
-            return []
+            return HistoryFailure.UNAVAILABLE
 
-        # KIS rejects a range ending on a not-yet-completed trading day.
-        end = now.date() - timedelta(days=1)
-        start = end - timedelta(days=150)
-        try:
-            async with self._rest_slot():
-                await self._rate_limit_rest()
-                token = await self._token()
-                client = self._client()
-                if instrument.market == "KR":
-                    response = await client.get(
-                        (
-                            f"{self.rest_base}/uapi/domestic-stock/v1/"
-                            "quotations/inquire-daily-itemchartprice"
-                        ),
-                        headers=self._headers(token, "FHKST03010100"),
-                        params={
-                            "FID_COND_MRKT_DIV_CODE": DOMESTIC_REST_MARKET,
-                            "FID_INPUT_ISCD": instrument.symbol,
-                            "FID_INPUT_DATE_1": start.strftime("%Y%m%d"),
-                            "FID_INPUT_DATE_2": end.strftime("%Y%m%d"),
-                            "FID_PERIOD_DIV_CODE": "D",
-                            "FID_ORG_ADJ_PRC": "0",
-                        },
-                    )
-                    payload = response.json()
-                    rows = payload.get("output2") or []
-                    result = [
-                        {
-                            "date": row.get("stck_bsop_date"),
-                            "open": float(_number(row.get("stck_oprc"))),
-                            "high": float(_number(row.get("stck_hgpr"))),
-                            "low": float(_number(row.get("stck_lwpr"))),
-                            "close": float(_number(row.get("stck_clpr"))),
-                            "volume": float(_number(row.get("acml_vol"))),
-                        }
-                        for row in rows
-                        if row.get("stck_bsop_date") and row.get("stck_clpr")
-                    ]
-                else:
-                    response = await client.get(
-                        (
-                            f"{self.rest_base}/uapi/overseas-price/v1/"
-                            "quotations/dailyprice"
-                        ),
-                        headers=self._headers(token, "HHDFS76240000"),
-                        params={
-                            "AUTH": "",
-                            "EXCD": instrument.exchange,
-                            "SYMB": instrument.symbol,
-                            "GUBN": "0",
-                            # Blank means the latest completed US trading day.
-                            "BYMD": "",
-                            "MODP": "1",
-                        },
-                    )
-                    payload = response.json()
-                    rows = payload.get("output2") or []
-                    result = [
-                        {
-                            "date": row.get("xymd"),
-                            "open": float(_number(row.get("open"))),
-                            "high": float(_number(row.get("high"))),
-                            "low": float(_number(row.get("low"))),
-                            "close": float(_number(row.get("clos"))),
-                            "volume": float(_number(row.get("tvol"))),
-                        }
-                        for row in rows
-                        if row.get("xymd") and row.get("clos")
-                    ]
-            result = [item for item in result if item["close"] > 0]
-            result.sort(key=lambda item: item["date"])
-            self._history_cache[instrument.id] = (now, result[-80:])
-            await traffic_store.set_json(
-                f"market:history:{instrument.id}", result[-80:], 3600
-            )
-            return [item.copy() for item in result[-80:]]
-        except Exception as exc:
-            logger.info("KIS history unavailable for %s: %s", instrument.id, exc)
-            return []
+        # One bulk request in flight, outside the interactive REST slot. The
+        # global KIS quota still applies, including across API replicas.
+        async with self._history_lock:
+            token = await self._token()
+            await self._rate_limit_rest(bulk=True)
+            client = self._client()
+            if instrument.market == "KR":
+                # KIS rejects a range ending on a not-yet-completed trading day.
+                end = now.date() - timedelta(days=1)
+                start = end - timedelta(days=150)
+                response = await client.get(
+                    f"{self.rest_base}/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice",
+                    headers=self._headers(token, "FHKST03010100"),
+                    params={
+                        "FID_COND_MRKT_DIV_CODE": DOMESTIC_REST_MARKET,
+                        "FID_INPUT_ISCD": instrument.symbol,
+                        "FID_INPUT_DATE_1": start.strftime("%Y%m%d"),
+                        "FID_INPUT_DATE_2": end.strftime("%Y%m%d"),
+                        "FID_PERIOD_DIV_CODE": "D",
+                        "FID_ORG_ADJ_PRC": "0",
+                    },
+                )
+            else:
+                response = await client.get(
+                    f"{self.rest_base}/uapi/overseas-price/v1/quotations/dailyprice",
+                    headers=self._headers(token, "HHDFS76240000"),
+                    params={
+                        "AUTH": "",
+                        "EXCD": instrument.exchange,
+                        "SYMB": instrument.symbol,
+                        "GUBN": "0",
+                        # Blank means the latest completed US trading day.
+                        "BYMD": "",
+                        "MODP": "1",
+                    },
+                )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or payload.get("rt_cd") != "0":
+            return HistoryFailure.BAD_RESPONSE
+        result = _history_rows(payload.get("output2"), now.date(), market=instrument.market)
+        if result:
+            self._history_cache[instrument.id] = (now, result)
+            await traffic_store.set_json(f"market:history:{instrument.id}", result, 3600)
+        return result
 
     async def kospi_history(self) -> dict:
         now = datetime.now(UTC)
@@ -708,6 +775,12 @@ class KISMarket:
                     self._collector_token = None
 
     async def _token(self) -> str:
+        # History and interactive requests may now overlap on a cold process.
+        # Only one of them should request a new KIS access token.
+        async with self._token_lock:
+            return await self._get_or_refresh_token()
+
+    async def _get_or_refresh_token(self) -> str:
         now = datetime.now(UTC).timestamp()
         if self._access_token and now < self._access_expires_at - 60:
             return self._access_token
@@ -746,16 +819,27 @@ class KISMarket:
             "custtype": "P",
         }
 
-    async def _rate_limit_rest(self) -> None:
-        now = asyncio.get_running_loop().time()
-        interval = 1 / max(1, settings.kis_rest_calls_per_second)
-        wait = interval - (now - self._last_rest_call)
-        if wait > 0:
-            await asyncio.sleep(wait)
-        self._last_rest_call = asyncio.get_running_loop().time()
-        while not await traffic_store.allow(
-            "kis:rest:global", max(1, settings.kis_rest_calls_per_second), 1
-        ):
+    async def _rate_limit_rest(self, *, bulk: bool = False) -> None:
+        loop = asyncio.get_running_loop()
+        limit = max(1, settings.kis_rest_calls_per_second)
+        while True:
+            # Recheck after each sleep: the other lane may have claimed this
+            # interval. Bulk history yields while an interactive caller waits.
+            wait = 1 / limit - (loop.time() - self._last_rest_call)
+            if wait > 0:
+                await asyncio.sleep(wait)
+                continue
+            if bulk and self._rest_lock.locked():
+                await asyncio.sleep(0.05)
+                continue
+            previous = self._last_rest_call
+            reservation = self._last_rest_call = loop.time()
+            if await traffic_store.allow("kis:rest:global", limit, 1):
+                return
+            # A denied reservation didn't send a request. Keep the previous
+            # retry cadence unless the other lane has since taken its slot.
+            if self._last_rest_call == reservation:
+                self._last_rest_call = previous
             await asyncio.sleep(0.1)
 
     async def _fetch_rest(self, instrument: Instrument) -> None:

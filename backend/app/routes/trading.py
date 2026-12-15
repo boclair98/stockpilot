@@ -554,8 +554,10 @@ async def quotes(response: Response) -> list[dict]:
 @router.get("/bootstrap")
 async def bootstrap(response: Response) -> dict:
     response.headers["Cache-Control"] = "public, max-age=2, s-maxage=5, stale-while-revalidate=60"
-    snapshot = await kis_market.shared_snapshot(top_only=True)
-    kospi = await traffic_store.get_json("market:index:kospi")
+    snapshot, kospi = await asyncio.gather(
+        kis_market.shared_snapshot(top_only=True),
+        traffic_store.get_json("market:index:kospi"),
+    )
     created_at = datetime.now(UTC)
     return {
         "quotes": snapshot,

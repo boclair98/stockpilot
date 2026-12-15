@@ -91,6 +91,13 @@ async function verify({ width, height, theme, failure }) {
     assert(fits, "Detail must fit the viewport");
     const ticket = details.locator("#order-ticket");
     const trigger = details.locator(".mobile-ticket-trigger");
+    await details.locator(".detail-jump").press("Enter");
+    const currentTab = details.locator('.workspace-detail-tabs button[aria-pressed="true"]');
+    assert(await currentTab.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return document.activeElement === el && el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }), "Analysis shortcut must focus a reachable tab");
+    await page.evaluate(() => window.scrollTo({top:0,behavior:"instant"}));
     const notice = page.getByRole("region", { name: "잔고 조회 상태" });
     if (failure === "account") {
       const accountMenu = page.locator(".workspace-account-menu");
@@ -104,7 +111,10 @@ async function verify({ width, height, theme, failure }) {
     await shot();
     if (width < 1024) {
       assert(await ticket.isHidden(), "Mobile ticket must not show before opening");
-      assert(await trigger.isVisible() && (await trigger.boundingBox()).height >= 44);
+      const button = await trigger.boundingBox();
+      const dock = await page.locator(".investor-mobile-nav").boundingBox();
+      assert(button && button.height >= 44 && button.height <= 60 && button.y + button.height <= dock.y,
+        `Order entry should stay compact and above navigation: ${JSON.stringify({button,dock})}`);
       if (width === 390) {
         const canvas = await chart.locator(".broker-chart-canvas").boundingBox();
         assert((await trigger.boundingBox()).y - canvas.y >= 55, "Keep part of the plot visible above the fixed order button");

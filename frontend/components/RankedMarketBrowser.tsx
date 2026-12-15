@@ -382,9 +382,11 @@ export default function RankedMarketBrowser({
         ))}
       </ol>
       {busy ? (
-        <p className="ranked-state" role="status">
-          {data?.items.length ? "다음 자료 확인 중…" : "순위를 확인하고 있어요…"}
-        </p>
+        data?.items.length ? <p className="ranked-state" role="status">다음 자료 확인 중…</p> :
+          <div className="ranked-pending" role="status">
+            <span>{market === "US" ? "미국" : "국내"} {metricLabel} 순위를 확인하고 있어요…</span>
+            {Array.from({ length: 6 }, (_, i) => <div key={i} aria-hidden="true"><i/><i/><i/></div>)}
+          </div>
       ) : null}
       {error ? (
         <div className={`ranked-state ranked-recovery${data?.items.length ? " has-previous" : ""}`} role="alert">

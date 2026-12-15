@@ -3,7 +3,7 @@
 import { BarChart3, CandlestickChart, LineChart, RefreshCw, Maximize2 } from "lucide-react";
 import ChartExplorer from "./ChartExplorer";
 import { useEffect, useId, useMemo, useState } from "react";
-import { requestJson } from "@/lib/reliable-request";
+import { historyPath, readDetail } from "@/lib/detail-reads";
 import { buildStockChart, chartDate, chartPrice, nearestChartPoint, parseStockHistory, type ChartIdentity, type StockChartMode, type StockHistory } from "@/lib/stock-chart";
 
 const PERIODS = [{ label: "1주", days: 5 }, { label: "1개월", days: 20 }, { label: "3개월", days: 60 }] as const;
@@ -22,8 +22,7 @@ export default function StockTrendPanel({ symbol, name, market, exchange, curren
     // Reset the read state for this exact instrument; never show another symbol's chart.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setState({ key: identityKey, history: null, error: "", pending: true });
-    const query = new URLSearchParams({ symbol, market, exchange });
-    void requestJson<unknown>(`/api/features/history?${query}`, { cache: "no-store", signal: controller.signal })
+    void readDetail<unknown>(historyPath({ symbol, market, exchange }), controller.signal)
       .then(body => {
         const history = parseStockHistory(body, { symbol, market, exchange, currency });
         if (!controller.signal.aborted) setState({ key: identityKey, history, error: "", pending: false });

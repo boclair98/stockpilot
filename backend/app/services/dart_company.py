@@ -18,6 +18,7 @@ from xml.etree import ElementTree
 import httpx
 
 from app.core.config import settings
+from app.core.traffic import traffic_store
 
 DART_API = "https://opendart.fss.or.kr/api"
 logger = logging.getLogger(__name__)
@@ -33,6 +34,7 @@ class _OmitDartCredentialUrls(logging.Filter):
 # Keep all other HTTPX request diagnostics unchanged.
 logging.getLogger("httpx").addFilter(_OmitDartCredentialUrls())
 CORP_CODE_TTL = timedelta(hours=24)
+CORP_CODE_KEY = "dart:v1:listed-codes"
 DIRECTORY_RETRY_SECONDS = 60
 COMPANY_TTL = timedelta(minutes=15)
 REPORT_NAMES = {
@@ -212,6 +214,48 @@ class DartCompanyService:
     def configured(self) -> bool:
         return bool(settings.dart_api_key)
 
+    async def warm_directory(self) -> None:
+        """Only one healthy replica should proactively fetch the national ZIP."""
+        if not (self.configured and settings.redis_url and traffic_store.available):
+            return
+        token = await traffic_store.acquire_lock(CORP_CODE_KEY, ttl_seconds=90)
+        if not token:
+            return
+        try:
+            async with asyncio.timeout(60), httpx.AsyncClient(
+                timeout=httpx.Timeout(20, connect=8), transport=self._transport
+            ) as client:
+                await self._ensure_corp_codes(client)
+        except (DartAPIError, TimeoutError) as exc:
+            logger.warning("OpenDART directory warmup failed: %s", type(exc).__name__)
+        finally:
+            await traffic_store.release_lock(CORP_CODE_KEY, token)
+
+    async def _restore_codes(self, now: datetime) -> bool:
+        if not settings.redis_url:
+            return False
+        try:
+            async with asyncio.timeout(1):
+                shared = await traffic_store.get_json(CORP_CODE_KEY)
+            if not isinstance(shared, dict):
+                return False
+            loaded_at = datetime.fromisoformat(shared["loadedAt"])
+            codes = shared["codes"]
+            if not timedelta(0) <= now - loaded_at < CORP_CODE_TTL:
+                return False
+            if not isinstance(codes, dict) or not codes or not all(
+                isinstance(symbol, str) and re.fullmatch(r"[0-9A-Z]{6}", symbol)
+                and isinstance(code, str) and re.fullmatch(r"[0-9]{8}", code)
+                for symbol, code in codes.items()
+            ):
+                return False
+        except (KeyError, ValueError, TypeError, TimeoutError):
+            return False
+        self._corp_codes = codes
+        self._corp_codes_at = loaded_at
+        self._directory_retry = None
+        return True
+
     async def _json(
         self, client: httpx.AsyncClient, endpoint: str, params: dict
     ) -> dict:
@@ -250,6 +294,7 @@ class DartCompanyService:
         ):
             return
         async with self._codes_lock:
+            now = datetime.now(UTC)
             if (
                 self._corp_codes
                 and self._corp_codes_at
@@ -258,6 +303,8 @@ class DartCompanyService:
                 return
             if self._directory_retry and time.monotonic() < self._directory_retry[0]:
                 raise DartAPIError("corpCode.xml", self._directory_retry[1])
+            if await self._restore_codes(now):
+                return
             try:
                 self._corp_codes = await self._download_codes(client)
             except DartAPIError as exc:
@@ -267,6 +314,18 @@ class DartCompanyService:
                 raise
             self._directory_retry = None
             self._corp_codes_at = now
+            # Share only validated public identifiers. A new process inherits
+            # the original observation time, not a fresh 24-hour lifetime.
+            if settings.redis_url:
+                try:
+                    async with asyncio.timeout(1):
+                        await traffic_store.set_json(
+                            CORP_CODE_KEY,
+                            {"loadedAt": now.isoformat(), "codes": self._corp_codes},
+                            int(CORP_CODE_TTL.total_seconds()),
+                        )
+                except TimeoutError:
+                    logger.info("OpenDART directory cache write timed out")
 
     async def _download_codes(self, client: httpx.AsyncClient) -> dict[str, str]:
         try:

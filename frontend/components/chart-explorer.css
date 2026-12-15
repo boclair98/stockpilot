@@ -1,0 +1,142 @@
+dialog.chart-explorer {
+  --chart-inset: 24px;
+  overscroll-behavior: contain;
+  font-variant-numeric: tabular-nums;
+  scroll-padding-block: 88px 12px;
+}
+
+.chart-explorer > :not(.interactive-chart-area) { flex-shrink: 0; }
+.chart-explorer .explorer-heading {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  padding-inline: var(--chart-inset);
+  background: var(--ws-surface);
+}
+.chart-explorer .explorer-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.chart-explorer .explorer-heading h2 { line-height: 1.25; letter-spacing: -.025em; }
+.chart-explorer .explorer-heading > button { flex: none; }
+.chart-explorer .explorer-heading span,
+.chart-explorer .explorer-close-price time { color: var(--ws-muted); font-size: .8125rem; }
+.explorer-close-price { margin-left: auto; text-align: right; }
+.explorer-close-price strong { display: block; font-size: 1.5rem; line-height: 1.3; }
+
+.chart-explorer .explorer-toolbar { padding: 0 var(--chart-inset) 10px; gap: 8px; }
+.chart-explorer .explorer-toolbar > div { flex-wrap: wrap; gap: 2px; }
+.chart-explorer .explorer-indicators { margin-inline-start: auto; }
+.chart-explorer .explorer-toolbar button,
+.chart-explorer .explorer-date button {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: .875rem;
+  touch-action: manipulation;
+}
+.chart-explorer .explorer-toolbar button[aria-pressed="true"] {
+  box-shadow: inset 0 -2px var(--ws-brand);
+}
+.chart-explorer .explorer-facts, .chart-explorer .explorer-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 8px var(--chart-inset) 0;
+  font-size: .875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.explorer-facts > div { display: flex; gap: 6px; align-items: baseline; }
+.explorer-facts dt { color: var(--ws-muted); font-size: .8125rem; }
+.explorer-facts dd { margin: 0; font-weight: 650; }
+.chart-explorer .explorer-values { color: var(--ws-brand); font-weight: 650; }
+.chart-explorer .explorer-note {
+  margin: 0;
+  padding: 4px var(--chart-inset) 0;
+  color: var(--ws-muted);
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+
+.chart-explorer .explorer-date { margin: 4px var(--chart-inset); gap: 4px; }
+.chart-explorer .explorer-date input { height: 44px; width: 0; }
+.chart-explorer .explorer-zoom { display: flex; margin-left: 8px; gap: 4px; }
+.chart-explorer .explorer-date button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 10px;
+  padding: 0 10px;
+  color: var(--ws-ink);
+  background: var(--ws-soft);
+  cursor: pointer;
+}
+.chart-explorer .explorer-date button:disabled { opacity: .45; cursor: default; }
+.chart-explorer button:enabled:hover { color: var(--ws-brand); background: var(--ws-tint); }
+.chart-explorer .explorer-rotate { display: none; }
+dialog.chart-explorer .explorer-footer, dialog.chart-explorer .explorer-footer a { font-size: .8125rem; }
+dialog.chart-explorer .explorer-footer a { min-height: 44px; }
+
+/* A modal dialog can fill the visual viewport even when native fullscreen
+   and orientation lock are unavailable (including mobile Safari). */
+@media (max-width: 900px), (max-height: 560px), (pointer: coarse) and (max-width: 1366px) {
+  dialog.chart-explorer {
+    --chart-inset: 12px;
+    width: 100%;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .chart-explorer .explorer-heading { gap: 8px; padding-block: 12px; }
+  .chart-explorer .explorer-toolbar { gap: 4px; padding-bottom: 4px; justify-content: space-between; }
+  .chart-explorer .explorer-toolbar button { padding-inline: 7px; font-size: .8125rem; }
+  .chart-explorer .explorer-indicators { margin-inline-start: 0; }
+  .chart-explorer .interactive-chart-area { margin: 8px 8px 0; }
+  .chart-explorer .explorer-values { gap: 2px 12px; font-size: .8125rem; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .chart-explorer .explorer-rotate { display: inline; }
+  .chart-explorer .explorer-indicators { width: 100%; justify-content: space-between; }
+  .chart-explorer .explorer-facts { justify-content: space-between; gap: 4px 8px; font-size: .8125rem; }
+  .explorer-facts > div { flex-direction: column; gap: 0; }
+  .chart-explorer .explorer-heading h2, .explorer-close-price strong { font-size: 1.1875rem; }
+  .chart-explorer .explorer-heading { position: static; }
+  .chart-explorer .explorer-heading > .explorer-close-price { flex-shrink: 0; max-width: 52%; }
+  .chart-explorer .explorer-zoom span { display: none; }
+  .chart-explorer .explorer-zoom { margin-left: 2px; gap: 2px; }
+  .chart-explorer .explorer-date { margin-inline: 8px; gap: 2px; }
+  .chart-explorer .explorer-modes svg { display: none; }
+  .chart-explorer .explorer-toolbar button { flex-grow: 1; }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  dialog.chart-explorer { --chart-inset: 8px; scroll-padding-top: 60px; }
+  .chart-explorer .explorer-heading { padding-block: 2px; }
+  .chart-explorer .explorer-identity, .chart-explorer .explorer-close-price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+  .chart-explorer .explorer-close-price { justify-content: end; }
+  .chart-explorer .explorer-heading h2, .explorer-close-price strong { margin: 0; font-size: 1.0625rem; }
+  .chart-explorer .explorer-toolbar { padding-bottom: 0; }
+  .chart-explorer .explorer-toolbar .explorer-periods { padding: 0; }
+  .chart-explorer .explorer-modes svg { display: none; }
+  .chart-explorer .explorer-toolbar button { padding-inline: 5px; }
+  .chart-explorer .explorer-values { padding-top: 2px; }
+  .chart-explorer .interactive-chart-area {
+    --controls-height: 148px;
+    min-height: max(146px, calc(100dvh - var(--controls-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    margin-block-start: 2px;
+  }
+  .chart-explorer :is(.explorer-values, .explorer-note) ~ .interactive-chart-area { --controls-height: 174px; }
+  .chart-explorer .explorer-values ~ .explorer-note ~ .interactive-chart-area { --controls-height: 202px; }
+  .chart-explorer .interactive-chart-host { min-height: 0; }
+  .chart-explorer .explorer-date { margin-block: 2px; }
+  .chart-explorer .explorer-facts { order: 1; padding-block: 6px; }
+  .chart-explorer .explorer-footer { order: 2; }
+}

@@ -13,7 +13,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { requestJson } from "@/lib/reliable-request";
+import { companyPath, readDetail } from "@/lib/detail-reads";
 import FilingReader, { type Filing } from "./FilingReader";
 
 type Metric = {
@@ -104,16 +104,7 @@ export default function CompanyInsight({
       if (controller.signal.aborted) return;
       setLoading(true);
       setFailed(false);
-      const endpoint =
-        market === "US"
-          ? symbol.includes("/")
-            ? `/api/company/us-lookup?${new URLSearchParams({ symbol })}`
-            : `/api/company/us/${encodeURIComponent(symbol)}`
-          : `/api/company/${symbol}`;
-      requestJson<CompanyData>(endpoint, {
-        cache: "no-store",
-        signal: controller.signal,
-      })
+      readDetail<CompanyData>(companyPath(market, symbol), controller.signal)
         .then((body) => {
           if (
             !body ||

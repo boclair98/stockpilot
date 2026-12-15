@@ -40,6 +40,7 @@ from app.routes.toss_market import router as toss_market_router
 from app.routes.trade_activity import router as trade_activity_router
 from app.routes.trading import router as trading_router
 from app.routes.users import router as users_router
+from app.services.dart_company import dart_company
 from app.services.instrument_catalog import instrument_catalog
 from app.services.kis_market import kis_market
 from app.services.price_alert_notifier import price_alert_notifier
@@ -48,25 +49,33 @@ from app.services.protection_matcher import protection_matcher
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await traffic_store.start()
+    # Make the pool usable immediately. An initial PING should not block
+    # /live, and /ready always runs its own dependency checks.
+    traffic_store.configure()
+    cache_task = asyncio.create_task(
+        traffic_store.check_available(), name="initial-cache-check"
+    )
     background_started = settings.run_background_workers
     if background_started:
         kis_market.start()
         price_alert_notifier.start()
         protection_matcher.start()
-    async def warm_instrument_catalog() -> None:
+
+    async def warm_market_directories() -> None:
         # Give the above-the-fold bootstrap priority, then prepare first search.
         await asyncio.sleep(3)
         await instrument_catalog.ensure_loaded()
+        await dart_company.warm_directory()
 
     catalog_task = asyncio.create_task(
-        warm_instrument_catalog(), name="instrument-catalog-warmup"
+        warm_market_directories(), name="market-directory-warmup"
     )
     try:
         yield
     finally:
+        cache_task.cancel()
         catalog_task.cancel()
-        await asyncio.gather(catalog_task, return_exceptions=True)
+        await asyncio.gather(cache_task, catalog_task, return_exceptions=True)
         if background_started:
             await price_alert_notifier.stop()
             await protection_matcher.stop()
@@ -298,21 +307,44 @@ async def liveness() -> JSONResponse:
     endpoint is still in flight — so the banner stays off for ordinary slowness.
     Keep it dependency-free; adding a DB hit here would reintroduce false
     'warming' whenever the DB (not the pod) is the slow part."""
-    return JSONResponse(content={"status": "ok"})
+    return JSONResponse(content={"status": "ok"}, headers={"Cache-Control": "no-store"})
+
+
+READINESS_DB_TIMEOUT_SECONDS = 6
+
+
+async def _database_ready() -> bool:
+    try:
+        # Include pool checkout and pre-ping, not just the SELECT itself.
+        async with asyncio.timeout(READINESS_DB_TIMEOUT_SECONDS):
+            async with AsyncSessionLocal() as session:
+                await session.execute(text("SELECT 1"))
+        return True
+    except Exception:
+        return False
 
 
 @app.get("/api/health/ready")
 async def readiness() -> JSONResponse:
     """Dependency-aware probe used before routing traffic to a new instance."""
 
-    database_ready = True
-    try:
-        async with AsyncSessionLocal() as session:
-            await session.execute(text("SELECT 1"))
-    except Exception:
-        database_ready = False
     redis_required = bool(settings.redis_url)
-    redis_ready = await traffic_store.check_available() if redis_required else False
+    timings = {}
+
+    async def measure(name, probe):
+        started = time.perf_counter()
+        result = await probe()
+        timings[name] = (time.perf_counter() - started) * 1000
+        return result
+
+    if redis_required:
+        database_ready, redis_ready = await asyncio.gather(
+            measure("db", _database_ready),
+            measure("cache", traffic_store.check_available),
+        )
+    else:
+        database_ready = await measure("db", _database_ready)
+        redis_ready = False
     ready = database_ready and (redis_ready or not redis_required)
     return JSONResponse(
         status_code=200 if ready else 503,
@@ -324,7 +356,12 @@ async def readiness() -> JSONResponse:
                 "marketData": kis_market.status(),
             },
         },
-        headers={"Cache-Control": "no-store"},
+        headers={
+            "Cache-Control": "no-store",
+            "Server-Timing": ", ".join(
+                f"{name};dur={ms:.1f}" for name, ms in timings.items()
+            ),
+        },
     )
 
 

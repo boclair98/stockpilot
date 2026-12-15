@@ -41,6 +41,7 @@ async function navigationTests() {
   const ctx = vm.createContext({
     URL, URLSearchParams, AbortController, Error, Set,
     useCallback: fn => fn,
+    startDetailReads() {}, cancelDetailReads() {}, quoteAttempt: 0,
     selectedIdentity: {current: a.id}, selectionRequest: {current: 0}, searchRequest: {current: 0},
     selected: a.id, searchQuery: '', searchResults: [], searchMarket: 'ALL', composingSearch: {current: false}, searching: false, searchFailed: false,
     location: new URL('https://example.test/'),

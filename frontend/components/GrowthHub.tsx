@@ -22,8 +22,9 @@ import PilotNavigation from "./PilotNavigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { signInHref } from "@/lib/identity";
+import { growthReflection, HORIZON_LABEL, reviewPrompt } from "@/lib/growth-reflection";
 import FinancialSafetyReport, { type FinancialSafetyData } from "@/components/FinancialSafetyReport";
-import InvestmentLicense, { type InvestmentLicenseData } from "@/components/InvestmentLicense";
+import InvestmentLicense, { ReflectionGuide, type InvestmentLicenseData } from "@/components/InvestmentLicense";
 import PortfolioAnalytics from "@/components/PortfolioAnalytics";
 import AdSlot from "@/components/AdSlot";
 import { ApiRequestError, requestJson } from "@/lib/reliable-request";
@@ -70,7 +71,7 @@ type Journal = {
   name: string;
   exchange: string;
   thesis: string;
-  horizon: "DAY" | "WEEK" | "MONTH" | "LONG";
+  horizon: keyof typeof HORIZON_LABEL;
   targetReturn: number | null;
   stopLoss: number | null;
   confidence: number;
@@ -84,13 +85,13 @@ type GrowthData = {
   streak: number;
   skill: Skill | null;
   weeklyCard: {
-    displayName: string;
-    returnRate: number;
+    valuationComplete?: boolean;
+    returnRate: number | null;
     tradeCount: number;
     journalCount: number;
     streak: number;
-    skillScore: number;
-    grade: string;
+    skillScore: number | null;
+    grade: string | null;
   } | null;
   journals: Journal[];
   recentOrders: Array<{ symbol: string; name: string; exchange: string }>;
@@ -104,18 +105,25 @@ const CHOICE_LABEL: Record<Choice, string> = {
   HOLD: "횡보",
   SELL: "하락",
 };
-const HORIZON_LABEL = {
-  DAY: "하루",
-  WEEK: "1주",
-  MONTH: "1개월",
-  LONG: "장기",
-};
 const OUTCOME_LABEL = {
   WIN: "계획 성공",
   LOSS: "계획 실패",
   EVEN: "본전",
   OPEN: "진행 중",
 };
+
+function isOverview(value: GrowthData) {
+  return typeof value?.authenticated === "boolean" && typeof value.challenge?.available === "boolean"
+    && Array.isArray(value.recentOrders) && Array.isArray(value.badges) && Array.isArray(value.journals)
+    && value.journals.every(journal => journal && typeof journal.id === "string"
+      && Object.hasOwn(HORIZON_LABEL, journal.horizon)
+      && (journal.review === null || typeof journal.review === "string")
+      && [journal.targetReturn, journal.stopLoss].every(rate => rate === null || Number.isFinite(rate)));
+}
+
+function rateLabel(rate: number | null) {
+  return rate === null ? "미설정" : `${rate}%`;
+}
 
 function ChallengeLine({ values }: { values: number[] }) {
   const points = useMemo(() => {
@@ -142,68 +150,113 @@ function ChallengeLine({ values }: { values: number[] }) {
 export default function GrowthHub() {
   const [data, setData] = useState<GrowthData | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ target: string; message: string; saved?: boolean; uncertain?: boolean } | null>(null);
   const [readError, setReadError] = useState("");
   const activeRead = useRef<AbortController | null>(null);
+  const sessionVersion = useRef(0);
   const writing = useRef(false);
   const [journalStock, setJournalStock] = useState("");
   const [thesis, setThesis] = useState("");
-  const [horizon, setHorizon] = useState<"DAY" | "WEEK" | "MONTH" | "LONG">("WEEK");
-  const [targetReturn, setTargetReturn] = useState("10");
-  const [stopLoss, setStopLoss] = useState("-5");
+  const [horizon, setHorizon] = useState<Journal["horizon"]>("WEEK");
+  const [targetReturn, setTargetReturn] = useState("");
+  const [stopLoss, setStopLoss] = useState("");
   const [confidence, setConfidence] = useState("3");
-  const [reviewing, setReviewing] = useState<string | null>(null);
-  const [review, setReview] = useState("");
-  const [outcome, setOutcome] = useState<"WIN" | "LOSS" | "EVEN" | "OPEN">("OPEN");
+
+  const reflection = data?.authenticated ? growthReflection(data.journals, !!data.recentOrders.length) : null;
+  const nextReview = data?.authenticated ? data.journals.find(journal => !journal.review?.trim()) : null;
+
+  const expireSession = useCallback(() => {
+    sessionVersion.current++;
+    activeRead.current?.abort();
+    setData(null);
+    setReadError("로그인이 만료됐어요. 성장 기록을 다시 확인해 주세요.");
+    setJournalStock("");
+    setThesis("");
+    setTargetReturn("");
+    setStopLoss("");
+    setHorizon("WEEK");
+    setConfidence("3");
+    setNotice(null);
+  }, []);
 
   const load = useCallback(async () => {
     activeRead.current?.abort();
     const controller = new AbortController();
     activeRead.current = controller;
     try {
-    const next = await requestJson<GrowthData>("/api/growth/overview", {
-      credentials: "include",
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    if (!next || !next.challenge || typeof next.challenge.available !== "boolean" || ![next.recentOrders,next.journals,next.badges].every(Array.isArray)) throw new Error("성장 기록의 응답을 확인하지 못했어요.");
-    if (controller.signal.aborted) return;
-    setData(next);
-    setReadError("");
-    if (next.recentOrders[0]) {
-      setJournalStock((current) => current || `${next.recentOrders[0].symbol}|${next.recentOrders[0].exchange}`);
-    }
+      const next = await requestJson<GrowthData>("/api/growth/overview", {
+        credentials: "include",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (!isOverview(next)) throw new Error("성장 기록의 응답을 확인하지 못했어요.");
+      if (controller.signal.aborted) return;
+      if (!next.authenticated) expireSession();
+      setData(next);
+      setReadError("");
+      setNotice(null);
+      if (next.authenticated && next.recentOrders[0]) {
+        const choices = next.recentOrders.map(order => `${order.symbol}|${order.exchange}`);
+        setJournalStock(current => choices.includes(current) ? current : choices[0]);
+      }
     } catch (reason) {
-      if (!controller.signal.aborted) setReadError(reason instanceof Error ? reason.message : "성장 기록을 불러오지 못했어요.");
+      if (controller.signal.aborted) return;
+      if (reason instanceof ApiRequestError && reason.status === 401) expireSession();
+      else setReadError(reason instanceof Error ? reason.message : "성장 기록을 불러오지 못했어요.");
     } finally { if (activeRead.current === controller) activeRead.current = null; }
-  }, []);
+  }, [expireSession]);
+
+  function feedback(target: string) {
+    if (notice?.target !== target) return null;
+    return (
+      <section className="growth-feedback" role="status">
+        {notice.message}
+        {notice.uncertain && <button type="button" className="audit-retry" disabled={busy} onClick={() => void load()}>기록 다시 조회</button>}
+        {notice.saved && data?.license && <a href="#growth-license">면허와 다음 미션 확인하기</a>}
+      </section>
+    );
+  }
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void load().catch((error) => setNotice(error.message)), 0);
+    const timer = window.setTimeout(() => void load(), 0);
     return () => { window.clearTimeout(timer); activeRead.current?.abort(); };
   }, [load]);
 
-  async function request(url: string, options: RequestInit) {
+  async function request(target: string, url: string, options: RequestInit) {
     if (!data?.authenticated) {
       window.location.assign(signInHref("/growth"));
       return null;
     }
     if (writing.current) return null;
     writing.current = true;
+    const version = sessionVersion.current;
     activeRead.current?.abort();
     setBusy(true);
-    setNotice("");
+    setNotice(null);
     try {
-      const body = await requestJson<GrowthData>(url, {
+      const body = await requestJson<GrowthData | { removed: boolean }>(url, {
         ...options,
         credentials: "include",
         headers: { "Content-Type": "application/json", ...options.headers },
       });
-      if (body.challenge && Array.isArray(body.journals) && Array.isArray(body.recentOrders)) setData(body);
-      else await load();
+      if (version !== sessionVersion.current) return null;
+      if (options.method === "DELETE" && body && "removed" in body && body.removed === true) {
+        await load();
+        if (version === sessionVersion.current) setNotice({ target: "journal", message: "투자일지를 삭제했어요." });
+        return null;
+      }
+      if (!body || "removed" in body || !isOverview(body) || !body.authenticated) throw new ApiRequestError("저장 결과를 확인하지 못했어요.", null, true);
+      setData(body);
+      setReadError("");
       return body;
     } catch (error) {
-      setNotice(error instanceof ApiRequestError && error.uncertain ? "처리 결과를 확인하지 못했어요. 같은 요청을 다시 보내기 전에 기록을 새로 조회해 주세요." : error instanceof Error ? error.message : "잠시 후 다시 시도해 주세요.");
+      if (version !== sessionVersion.current) return null;
+      if (error instanceof ApiRequestError && error.status === 401) {
+        expireSession();
+        return null;
+      }
+      const uncertain = error instanceof ApiRequestError && error.uncertain;
+      setNotice({ target, uncertain, message: uncertain ? "처리 결과를 확인하지 못했어요. 같은 요청을 다시 보내기 전에 기록을 새로 조회해 주세요." : error instanceof Error ? error.message : "잠시 후 다시 시도해 주세요." });
       return null;
     } finally {
       setBusy(false);
@@ -212,17 +265,21 @@ export default function GrowthHub() {
   }
 
   async function answer(choice: Choice) {
-    const body = await request("/api/growth/challenge", {
+    const body = await request("challenge", "/api/growth/challenge", {
       method: "POST",
       body: JSON.stringify({ choice }),
     });
-    if (body) setNotice("오늘의 선택을 기록했어요. 결과와 참여자 선택을 확인해 보세요.");
+    if (body) setNotice({ target: "challenge", message: "오늘의 선택을 기록했어요.", saved: true });
   }
 
   async function createJournal(event: FormEvent) {
     event.preventDefault();
+    if (thesis.trim().length < 5) {
+      setNotice({ target: "journal", message: "매매 이유를 앞뒤 공백 없이 5자 이상 적어주세요." });
+      return;
+    }
     const [symbol, exchange] = journalStock.split("|");
-    const body = await request("/api/growth/journals", {
+    const body = await request("journal", "/api/growth/journals", {
       method: "POST",
       body: JSON.stringify({
         symbol,
@@ -236,50 +293,48 @@ export default function GrowthHub() {
     });
     if (body) {
       setThesis("");
-      setNotice("투자 이유와 계획을 비공개 일지에 저장했어요.");
+      setTargetReturn("");
+      setStopLoss("");
+      setNotice({ target: "journal", message: "투자 이유와 계획을 비공개 일지에 저장했어요.", saved: true });
     }
   }
 
-  async function submitReview(event: FormEvent, id: string) {
+  async function submitReview(event: FormEvent<HTMLFormElement>, id: string) {
     event.preventDefault();
-    const body = await request(`/api/growth/journals/${id}`, {
+    const fields = new FormData(event.currentTarget);
+    const review = String(fields.get("review") ?? "").trim();
+    if (review.length < 5) {
+      setNotice({ target: id, message: "복기 내용을 앞뒤 공백 없이 5자 이상 적어주세요." });
+      return;
+    }
+    const body = await request(id, `/api/growth/journals/${encodeURIComponent(id)}`, {
       method: "PATCH",
-      body: JSON.stringify({ review: review.trim(), outcome }),
+      body: JSON.stringify({ review, outcome: fields.get("outcome") }),
     });
     if (body) {
-      setReviewing(null);
-      setReview("");
-      setNotice("복기를 저장했어요. 투자 원칙 점수에 반영됩니다.");
+      const reviewed = body.journals.filter(journal => journal.review?.trim()).length;
+      setNotice({ target: id, message: `복기를 저장했어요. 최근 일지 ${body.journals.length}건 중 ${reviewed}건을 복기했어요.`, saved: true });
     }
   }
 
   async function removeJournal(id: string) {
     if (!confirm("이 투자일지를 삭제할까요?")) return;
-    const body = await request(`/api/growth/journals/${id}`, { method: "DELETE" });
-    if (body) {
-      await load();
-      setNotice("투자일지를 삭제했어요.");
-    }
+    await request(id, `/api/growth/journals/${encodeURIComponent(id)}`, { method: "DELETE" });
   }
 
-  async function shareCard() {
-    if (!data?.weeklyCard) return;
-    const card = data.weeklyCard;
-    const text = [
-      `StockPilot 주간 성적표`,
-      `${card.displayName} · ${card.grade} ${card.skillScore}점`,
-      `수익률 ${card.returnRate >= 0 ? "+" : ""}${card.returnRate.toFixed(2)}%`,
-      `이번 주 ${card.tradeCount}회 거래 · ${card.journalCount}회 기록 · ${card.streak}일 연속`,
-    ].join("\n");
+  async function shareGrowthLink() {
+    const url = new URL("/growth", location.origin).href;
+    setNotice(null);
     try {
       if (navigator.share) {
-        await navigator.share({ title: "StockPilot 주간 성적표", text, url: location.href });
+        await navigator.share({ title: "StockPilot 성장 허브", url });
       } else {
-        await navigator.clipboard.writeText(`${text}\n${location.href}`);
-        setNotice("주간 성적표와 링크를 복사했어요.");
+        await navigator.clipboard.writeText(url);
+        setNotice({ target: "share", message: "개인 기록 없이 성장 허브 링크만 복사했어요." });
       }
-    } catch {
-      // The native share sheet can be dismissed without showing an error.
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      setNotice({ target: "share", message: `직접 복사할 수 있는 링크: ${url}` });
     }
   }
 
@@ -298,24 +353,25 @@ export default function GrowthHub() {
         </div>
         <aside>
           <Flame size={26} />
-          <span><b>{data ? `${data.streak}일 연속 참여` : "연속 참여 기록"}</b><small>오늘의 챌린지와 투자일지로 기록을 이어가세요</small></span>
+          <span><b>{data?.authenticated ? `${data.streak}일 연속 참여` : "연속 참여 기록"}</b><small>오늘의 익명 차트에 참여하면 기록이 쌓여요.</small></span>
         </aside>
       </section>
 
-      {notice && <div className="growth-notice">{notice}</div>}
+      {!data && !readError && <div className="growth-notice" role="status">면허와 투자 기록을 확인하고 있어요…</div>}
       {readError && <div className="growth-notice" role="alert"><p>{readError}</p>{data && <p>이전에 불러온 기록을 표시하고 있어요.</p>}<button type="button" className="audit-retry" disabled={busy} onClick={() => void load()}>다시 조회</button></div>}
 
-      {data?.license && (
-        <InvestmentLicense authenticated={data.authenticated} data={data.license} />
-      )}
+      {data?.license ? (
+        <InvestmentLicense authenticated={data.authenticated} data={data.license} reflection={reflection} />
+      ) : reflection && <ReflectionGuide reflection={reflection} />}
 
       {data?.financialSafety && (
         <FinancialSafetyReport authenticated={data.authenticated} data={data.financialSafety} />
       )}
 
-      <div id="license-analytics">
-        <PortfolioAnalytics />
-      </div>
+      {data && <div id="license-analytics">
+        <PortfolioAnalytics key={data.authenticated ? "member" : "guest"} guest={!data.authenticated} onExpired={expireSession} />
+        {data.authenticated && <p className="growth-hidden">금액 가리기가 켜져 있어 투자 성과를 숨겼어요.</p>}
+      </div>}
 
       <AdSlot placement="growth" />
 
@@ -334,7 +390,10 @@ export default function GrowthHub() {
               <button type="button" className="audit-retry" disabled={busy} onClick={() => void load()}>차트 다시 조회</button>
             </div>
           ) : !data.challenge.available ? (
-            <div className="growth-loading">KIS 과거 시세를 준비하고 있어요. 잠시 후 다시 확인해 주세요.</div>
+            <div className="challenge-unavailable">
+              <p>오늘의 차트에 필요한 과거 시세가 아직 없어요.</p>
+              <button type="button" className="audit-retry" disabled={busy} onClick={() => void load()}>차트 다시 조회</button>
+            </div>
           ) : (
             <>
               <div className="challenge-chart">
@@ -370,6 +429,7 @@ export default function GrowthHub() {
               ) : null}
             </>
           )}
+          {feedback("challenge")}
         </article>
 
         <article className="skill-card">
@@ -377,7 +437,7 @@ export default function GrowthHub() {
             <span><Gauge size={18} /></span>
             <div><p>SKILL SCORE</p><h2>StockPilot 실력 점수</h2></div>
           </div>
-          {data?.skill ? (
+          {data?.authenticated && data.skill ? (
             <>
               <div className="skill-score">
                 <strong>{data.skill.overall}</strong>
@@ -396,44 +456,49 @@ export default function GrowthHub() {
                   </div>
                 ))}
               </div>
-              <p><ShieldCheck size={13} /> 최대 낙폭 {data.skill.maxDrawdown.toFixed(2)}%p · 몰빵 수익률보다 꾸준한 습관을 평가합니다.</p>
+              <p><ShieldCheck size={13} /> <span className="growth-sensitive">최대 낙폭 {data.skill.maxDrawdown.toFixed(2)}%p · </span>모의투자 학습용 점수예요.</p>
             </>
-          ) : (
+          ) : data && !data.authenticated ? (
             <div className="skill-login">
               <Gauge size={29} /><b>로그인하면 내 거래 습관을 계산해요</b>
               <a href={signInHref("/growth")}><LogIn size={14} /> Google로 시작하기</a>
             </div>
-          )}
+          ) : <p>{readError ? "점수를 확인하지 못했어요." : data?.weeklyCard?.valuationComplete === false
+            ? "보유 내역과 시세가 모두 확인되면 실력 점수를 계산해요."
+            : data ? "아직 점수가 없어요." : "점수를 확인하고 있어요…"}</p>}
         </article>
       </section>
 
       <section className="weekly-section" id="safety-weekly-card">
         <div className="growth-section-head">
           <span><Medal size={18} /></span>
-          <div><p>WEEKLY REPORT</p><h2>공유 가능한 주간 성적표</h2></div>
+          <div><p>WEEKLY REPORT</p><h2>최근 7일 활동</h2></div>
         </div>
-        {data?.weeklyCard ? (
+        {data?.authenticated && data.weeklyCard ? (
           <div className="weekly-card">
             <div>
-              <span>STOCKPILOT WEEKLY</span>
-              <h3>{data.weeklyCard.displayName}님의 투자 비행 기록</h3>
-              <p>{data.weeklyCard.grade} · 실력점수 {data.weeklyCard.skillScore}</p>
+              <h3>{data.weeklyCard.grade && data.weeklyCard.skillScore !== null
+                ? `${data.weeklyCard.grade} · 실력 점수 ${data.weeklyCard.skillScore}`
+                : "평가 자료 확인 필요"}</h3>
+              <p>최근 체결 주문 최대 100건과 일지 최대 20건 중 7일 내 작성한 기록이에요.</p>
             </div>
-            <strong className={data.weeklyCard.returnRate >= 0 ? "positive" : "negative"}>
-              {data.weeklyCard.returnRate >= 0 ? "+" : ""}{data.weeklyCard.returnRate.toFixed(2)}%
+            <strong>
+              <span className="growth-sensitive">{data.weeklyCard.returnRate !== null && Number.isFinite(data.weeklyCard.returnRate) ? `${data.weeklyCard.returnRate >= 0 ? "+" : ""}${data.weeklyCard.returnRate.toFixed(2)}%` : "—"}</span>
+              <span className="growth-hidden">가림</span>
               <small>통합 누적 수익률</small>
             </strong>
             <dl>
-              <div><dt>이번 주 거래</dt><dd>{data.weeklyCard.tradeCount}회</dd></div>
+              <div><dt>체결 주문</dt><dd>{data.weeklyCard.tradeCount}건</dd></div>
               <div><dt>투자일지</dt><dd>{data.weeklyCard.journalCount}회</dd></div>
               <div><dt>연속 참여</dt><dd>{data.weeklyCard.streak}일</dd></div>
             </dl>
-            <button onClick={shareCard}><Share2 size={15} /> 성과만 안전하게 공유</button>
+            <button type="button" onClick={shareGrowthLink}><Share2 size={15} aria-hidden="true" /> 성장 허브 링크만 공유</button>
           </div>
         ) : (
-          <div className="weekly-empty">로그인 후 거래와 챌린지를 시작하면 매주 공유 성적표가 만들어집니다.</div>
+          <div className="weekly-empty">{!data ? readError ? "최근 활동을 확인하지 못했어요." : "최근 활동을 확인하고 있어요…" : data.authenticated ? "최근 활동 자료가 아직 없어요." : "로그인하면 최근 체결 주문과 투자일지 수를 확인할 수 있어요."}</div>
         )}
-        {!!data?.badges.length && (
+        {feedback("share")}
+        {data?.authenticated && !!data.badges.length && (
           <div className="growth-badges">
             {data.badges.map((badge) => <span key={badge.key}><Medal size={13} /> {badge.label}</span>)}
           </div>
@@ -443,10 +508,12 @@ export default function GrowthHub() {
       <section className="journal-section" id="license-journal">
         <div className="growth-section-head">
           <span><BookOpenCheck size={18} /></span>
-          <div><p>PRIVATE JOURNAL</p><h2>투자일지와 자동 복기</h2></div>
+          <div><p>PRIVATE JOURNAL</p><h2>투자일지와 복기</h2></div>
           <em>본인에게만 공개</em>
         </div>
-        {!data?.authenticated ? (
+        {!data ? (
+          <p>{readError ? "일지를 불러오지 못했어요." : "투자일지를 확인하고 있어요…"}</p>
+        ) : !data.authenticated ? (
           <div className="journal-login">
             <BookOpenCheck size={25} />
             <span><b>거래 이유를 남기면 실력으로 쌓입니다</b><small>투자일지는 리그와 다른 사용자에게 공개되지 않습니다.</small></span>
@@ -454,52 +521,63 @@ export default function GrowthHub() {
           </div>
         ) : (
           <div className="journal-grid">
-            <form className="journal-form" onSubmit={createJournal}>
-              <h3>거래 전 계획 기록</h3>
-              {data.recentOrders.length ? (
+            {data.recentOrders.length ? (
+              <form className="journal-form" onSubmit={createJournal}>
+                <h3>매매 이유와 계획 기록</h3>
                 <label>최근 거래 종목<select required value={journalStock} onChange={(event) => setJournalStock(event.target.value)}>
                   {data.recentOrders.map((item) => (
                     <option key={`${item.exchange}:${item.symbol}`} value={`${item.symbol}|${item.exchange}`}>{item.name} · {item.symbol}</option>
                   ))}
                 </select></label>
-              ) : <p>가상주문을 한 번 체결하면 투자일지를 작성할 수 있어요.</p>}
-              <label>매수·매도한 이유<textarea required minLength={5} maxLength={500} value={thesis} onChange={(event) => setThesis(event.target.value)} placeholder="예: 실적 발표 후에도 추세가 유지되고 손절 기준이 명확해서" /></label>
-              <div>
-                <label>예상 기간<select value={horizon} onChange={(event) => setHorizon(event.target.value as typeof horizon)}>
-                  {Object.entries(HORIZON_LABEL).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-                </select></label>
-                <label>확신 정도<select value={confidence} onChange={(event) => setConfidence(event.target.value)}>
-                  {[1, 2, 3, 4, 5].map((value) => <option key={value} value={value}>{value} / 5</option>)}
-                </select></label>
+                <label>매수·매도한 이유<textarea required minLength={5} maxLength={500} value={thesis} onChange={(event) => setThesis(event.target.value)} placeholder="예: 실적 발표 후 추세가 유지되는지 확인했어요." /></label>
+                <div>
+                  <label>예상 기간<select value={horizon} onChange={(event) => setHorizon(event.target.value as typeof horizon)}>
+                    {Object.entries(HORIZON_LABEL).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                  </select></label>
+                  <label>확신 정도<select value={confidence} onChange={(event) => setConfidence(event.target.value)}>
+                    {[1, 2, 3, 4, 5].map((value) => <option key={value} value={value}>{value} / 5</option>)}
+                  </select></label>
+                </div>
+                <div>
+                  <label>목표 수익률(%) · 선택<input type="number" min="-100" max="1000" step="any" value={targetReturn} onChange={(event) => setTargetReturn(event.target.value)} /></label>
+                  <label>손절 기준(%) · 선택<input type="number" min="-100" max="0" step="any" value={stopLoss} onChange={(event) => setStopLoss(event.target.value)} /></label>
+                </div>
+                <button disabled={busy}><Send size={14} /> 비공개 계획 저장</button>
+                {feedback("journal")}
+              </form>
+            ) : (
+              <div className="journal-empty">
+                <b>모의 체결 후 종목을 선택할 수 있어요.</b>
+                <Link href="/#search-card">시장에서 종목 찾기</Link>
+                {feedback("journal")}
               </div>
-              <div>
-                <label>목표수익률<input type="number" value={targetReturn} onChange={(event) => setTargetReturn(event.target.value)} /></label>
-                <label>손절기준<input type="number" max="0" value={stopLoss} onChange={(event) => setStopLoss(event.target.value)} /></label>
-              </div>
-              <button disabled={busy || !data.recentOrders.length}><Send size={14} /> 비공개 계획 저장</button>
-            </form>
+            )}
             <div className="journal-list">
               {data.journals.length ? data.journals.map((journal) => (
-                <article key={journal.id}>
+                <article key={journal.id} id={journal === nextReview ? "growth-next-review" : undefined} tabIndex={-1}>
                   <header>
                     <span><b>{journal.name}</b><small>{HORIZON_LABEL[journal.horizon]} 계획 · 확신 {journal.confidence}/5</small></span>
-                    <button aria-label="투자일지 삭제" onClick={() => removeJournal(journal.id)}><Trash2 size={13} /></button>
+                    <button type="button" disabled={busy} aria-label={`${journal.name} 투자일지 삭제`} onClick={() => removeJournal(journal.id)}><Trash2 size={16} /></button>
                   </header>
-                  <p>{journal.thesis}</p>
-                  <div><span>목표 {journal.targetReturn ?? "-"}%</span><span>손절 {journal.stopLoss ?? "-"}%</span><span>{new Date(journal.createdAt).toLocaleDateString("ko-KR")}</span></div>
-                  {journal.review ? (
-                    <blockquote><b>{journal.outcome ? OUTCOME_LABEL[journal.outcome] : "복기"}</b>{journal.review}</blockquote>
-                  ) : reviewing === journal.id ? (
-                    <form onSubmit={(event) => submitReview(event, journal.id)}>
-                      <select value={outcome} onChange={(event) => setOutcome(event.target.value as typeof outcome)}>
-                        {Object.entries(OUTCOME_LABEL).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-                      </select>
-                      <textarea required minLength={5} maxLength={500} value={review} onChange={(event) => setReview(event.target.value)} placeholder="계획과 실제 결과가 달랐던 이유를 적어보세요." />
-                      <button disabled={busy}>복기 저장</button>
-                    </form>
+                  <p className="growth-sensitive">{journal.thesis}</p>
+                  <p className="growth-hidden">금액 가리기 · 일지 본문과 목표, 복기 내용을 숨겼어요.</p>
+                  <div><span className="growth-sensitive">목표 {rateLabel(journal.targetReturn)}</span><span className="growth-sensitive">손절 {rateLabel(journal.stopLoss)}</span><span>{new Date(journal.createdAt).toLocaleDateString("ko-KR")}</span></div>
+                  {journal.review?.trim() ? (
+                    <blockquote className="growth-sensitive"><b>{journal.outcome ? OUTCOME_LABEL[journal.outcome] : "복기"}</b>{journal.review}</blockquote>
                   ) : (
-                    <button className="review-open" onClick={() => setReviewing(journal.id)}>거래 후 복기하기</button>
+                    <details open={journal === nextReview}>
+                      <summary>거래 후 복기하기</summary>
+                      <p>{reviewPrompt(journal)}</p>
+                      <form onSubmit={(event) => submitReview(event, journal.id)}>
+                        <select name="outcome" aria-label="직접 평가한 계획 결과" defaultValue="OPEN">
+                          {Object.entries(OUTCOME_LABEL).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                        </select>
+                        <textarea required name="review" aria-label="복기 내용" minLength={5} maxLength={500} placeholder="계획과 실제 행동을 비교해 5자 이상 적어보세요." />
+                        <button disabled={busy}>복기 저장</button>
+                      </form>
+                    </details>
                   )}
+                  {feedback(journal.id)}
                 </article>
               )) : (
                 <div className="journal-empty"><BookOpenCheck size={26} /><b>아직 투자일지가 없어요</b><p>첫 계획을 적고 결과를 복기해 보세요.</p></div>

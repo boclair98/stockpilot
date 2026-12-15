@@ -33,7 +33,8 @@ class TrafficStore:
         self._single_flight: dict[str, asyncio.Lock] = {}
         self.available = False
 
-    async def start(self) -> None:
+    def configure(self) -> None:
+        """Construct the pool without waiting for the first network round trip."""
         if not settings.redis_url:
             logger.info("REDIS_URL is unset; using process-local traffic store")
             return
@@ -47,8 +48,10 @@ class TrafficStore:
             )
         except Exception:
             logger.warning("Shared cache client could not be initialized")
-            return
-        if not await self.check_available():
+
+    async def start(self) -> None:
+        self.configure()
+        if self._redis is not None and not await self.check_available():
             logger.warning("Shared cache not ready at startup; connection will be retried")
 
     async def check_available(self) -> bool:

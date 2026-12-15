@@ -20,13 +20,17 @@ function harness(file, initialProps = {}, failCanvas = false) {
   dialog.open=false;dialog.showModal=()=>{dialog.open=true;observations.shown++;};dialog.close=()=>{dialog.open=false;observations.closed++;};
   const library={ColorType:{Solid:"solid"},LineStyle:{Dotted:2,Dashed:1},CrosshairMode:{Normal:0},AreaSeries:"Area",CandlestickSeries:"Candlestick",LineSeries:"Line",HistogramSeries:"Histogram",
     createChart(node,options){if(failCanvas)throw new Error("canvas unavailable");const record={node,options,series:[],removed:0,fit:0,ranges:[],crosshair:null};
-      const api={addSeries(type,options,pane){const value={type,options,pane,data:[],applyOptions(next){Object.assign(value.options,next);},setData(next){value.data=next;}};record.series.push(value);return value;},panes:()=>[{}, {setHeight(value){record.volumeHeight=value;}}],timeScale:()=>({fitContent(){record.fit++;},getVisibleLogicalRange:()=>({from:0,to:19}),setVisibleLogicalRange(range){record.ranges.push(range);}}),subscribeCrosshairMove(fn){record.crosshair=fn;},unsubscribeCrosshairMove(){record.crosshair=null;},resize(w,h){record.size=[w,h];},applyOptions(next){record.theme=next;},remove(){record.removed++;},setCrosshairPosition(price,date){record.inspected={price,date};}};charts.push(record);return api;}
+      const api={addSeries(type,options,pane=0){const value={type,options:{...options},pane,data:[],applyOptions(next){Object.assign(value.options,next);},setData(next){value.data=next;}};record.series.push(value);return value;},
+        clearCrosshairPosition(){record.inspected=null;},
+        removeSeries(series){assert(record.series.includes(series));record.series.splice(record.series.indexOf(series),1);},
+        panes:()=>Array.from(new Set(record.series.map(series=>series.pane)),()=>({setStretchFactor(){},priceScale:()=>({setAutoScale(){}})})),
+        timeScale:()=>({fitContent(){record.fit++;},getVisibleLogicalRange:()=>record.ranges.at(-1)??({from:0,to:19}),setVisibleLogicalRange(range){record.ranges.push(range);}}),subscribeCrosshairMove(fn){record.crosshair=fn;},unsubscribeCrosshairMove(){record.crosshair=null;},resize(w,h){record.size=[w,h];},applyOptions(next){record.theme=next;},remove(){record.removed++;},setCrosshairPosition(price,date){record.inspected={price,date};}};charts.push(record);return api;}
   };
   const context=vm.createContext({AbortController,URLSearchParams,Intl,HTMLElement:Element,
     requestAnimationFrame:fn=>{const id=++timer;timers.set(id,{fn,ms:16});return id;},cancelAnimationFrame:id=>timers.delete(id),
     setTimeout(fn,ms){const id=++timer;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),
     localStorage:{getItem(){throw Error("blocked storage");},setItem(){throw Error("blocked storage");},removeItem(){throw Error("blocked storage");}},
-    window:{setTimeout:fn=>{const id=++timer;timers.set(id,{fn,ms:0});return id;},clearTimeout:id=>timers.delete(id),setInterval:()=>999,clearInterval(){}},
+    window:{matchMedia:()=>({addEventListener(){},removeEventListener(){}}),setTimeout:fn=>{const id=++timer;timers.set(id,{fn,ms:0});return id;},clearTimeout:id=>timers.delete(id),setInterval:()=>999,clearInterval(){}},
     document:{activeElement:previousFocus,body:{style:{overflow:"auto"}},documentElement:{}},
     ResizeObserver:class {observe(){observations.resize++;}disconnect(){observations.disconnected++;}},MutationObserver:class{observe(){observations.theme++;}disconnect(){observations.disconnected++;}},
     getComputedStyle:()=>({getPropertyValue:key=>({"--ws-up":"#cf3553","--ws-down":"#2763ce","--ws-brand":"#4053c4","--ws-line":"#e4e7ef","--ws-muted":"#58667a"})[key]||""}),
@@ -34,6 +38,7 @@ function harness(file, initialProps = {}, failCanvas = false) {
   });
   function load(relative){if(modules.has(relative))return modules.get(relative);const output={};modules.set(relative,output);const code=ts.transpileModule(fs.readFileSync(path.join(root,relative),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
     vm.runInContext(`(function(require,exports){${code}\n})`,context)(id=>{if(id==="react")return react;if(id==="react/jsx-runtime")return{jsx,jsxs:jsx};if(id==="lucide-react")return new Proxy({},{get:()=>"icon"});if(id==="lightweight-charts")return library;
+      if(id.endsWith(".css"))return {};
       let target=id.startsWith("@/")?id.slice(2):path.posix.join(path.posix.dirname(relative),id);if(!/\.[jt]sx?$/.test(target))target+=fs.existsSync(path.join(root,target+".ts"))?".ts":".tsx";return load(target);},output);return output;}
   const component=file?load(file).default:null;
   const render=()=>{cursor=0;effects=[];dirty=false;tree=component(props);for(const node of nodes(tree)){if(node.props?.ref){node.props.ref.current=node.type==="dialog"?dialog:node.type==="button"?close:host;}}effects.forEach(fn=>fn());return tree;};
@@ -75,6 +80,36 @@ test("expanded chart preserves missing calendar days, known zero volume and real
   const partial=lib.explorerSeriesData([{...prices[0],volume:null,candleValid:false,open:null,high:null,low:null}],5);assert.equal(partial.canCandle,false);assert(!("value"in partial.volume[0]));assert(!("open"in partial.candles[0]));
   assert.equal(lib.explorerSeriesData([],60),null);assert.equal(lib.explorerSeriesData([prices[0],{...prices[1],date:"2030-01-01"}],60),null);
 });
+test("indicators exclude gaps and future prices, retaining their warm-up across short views",()=>{
+  const {explorerSeriesData}=harness().load("lib/chart-explorer.ts");
+  const points=Array.from({length:35},(_,i)=>({...prices[0],date:new Date(Date.UTC(2026,8,i+1+(i>25?2:0))).toISOString().slice(0,10),close:i===34?70:i+1}));
+  const full=explorerSeriesData(points,60),short=explorerSeriesData(points,5);
+  for(const key of ["rsi","average","upper","lower","macd","signal","histogram"]){
+    assert(!("value" in full[key][26]),key);
+    assert.deepEqual(short[key],full[key].slice(-5),key);
+  }
+  const row=i=>full.readings.get(points[i].date);
+  assert.equal(row(13).rsi,null);assert.equal(row(14).rsi,100);
+  assert.equal(row(18).upper,null);assert.equal(row(19).average,10.5);
+  assert.equal(row(19).upper,10.5+Math.sqrt(133));assert.equal(row(19).lower,10.5-Math.sqrt(133));
+  assert.equal(row(24).macd,null);assert.equal(row(25).macd,7);
+  assert.equal(row(32).signal,null);assert.equal(row(33).signal,7);assert.equal(row(33).histogram,0);
+  // One +35 shock above a linear trend has a closed-form EMA response.
+  const shock=35*(2/13-2/27);
+  assert(Math.abs(row(34).macd-(7+shock))<1e-12);
+  assert(Math.abs(row(34).signal-(7+shock/5))<1e-12);
+  assert(Math.abs(row(34).histogram-4*shock/5)<1e-12);
+});
+test("Wilder smoothing distinguishes unchanged closes from genuine RSI zero",()=>{
+  const {explorerSeriesData}=harness().load("lib/chart-explorer.ts");
+  const flat=explorerSeriesData(prices.map(p=>({...p,close:.1})),5);
+  assert.equal(flat.rsi.at(-1).value,undefined);assert.equal(flat.macd.at(-1).value,0);
+  assert.equal(flat.upper.at(-1).value,.1);assert.equal(flat.lower.at(-1).value,.1);
+  assert.equal(explorerSeriesData(prices.map((p,i)=>({...p,close:50-i})),5).rsi.at(-1).value,0);
+  const series=explorerSeriesData(prices.map((p,i)=>({...p,close:i<8?100+2*i:114-(i-7)})),60);
+  assert(Math.abs(series.rsi[14].value-100*14/21)<1e-10);
+  assert(Math.abs(series.rsi[15].value-100*13/20.5)<1e-10);
+});
 test("zoom has bounded logical ranges and invalid input does not change the chart",()=>{
   const lib=harness().load("lib/chart-explorer.ts");let range={from:0,to:29};for(let i=0;i<30;i++)range=lib.zoomExplorerRange(range,30,"in");assert(range.to-range.from>=5);for(let i=0;i<30;i++)range=lib.zoomExplorerRange(range,30,"out");assert(range.from>=-1);assert(range.to<=31);assert.equal(lib.zoomExplorerRange(null,30,"in"),null);assert.equal(lib.zoomExplorerRange({from:NaN,to:2},30,"out"),null);
 });
@@ -89,13 +124,41 @@ test("KOSPI blocked storage and failed reads are finite, retain real data and re
 test("native expanded dialog opens, retains keyboard controls and restores focus/scroll lock",async()=>{
   let dismissed=0;const h=harness("components/ChartExplorer.tsx",{points:prices,currency:"KRW",symbol:"005930",name:"삼성전자",initialDays:20,onDismiss:()=>dismissed++});h.render();assert.equal(h.dialog.open,true);assert.equal(h.context.document.body.style.overflow,"hidden");assert.equal(h.observations.focus.at(-1),"close");h.click("1주");await h.flush();const chart=h.nodes().find(node=>typeof node.type==="function"&&node.props?.selectedDate);assert.equal(chart.props.days,5);h.click("차트 확대");await h.flush();assert.equal(h.nodes().find(node=>typeof node.type==="function"&&node.props?.selectedDate).props.zoom.action,"in");h.click("확대 차트 닫기");h.tree().props.onClose();assert.equal(dismissed,1);h.unmount();assert.equal(h.context.document.body.style.overflow,"auto");assert.equal(h.observations.focus.at(-1),"trigger");
 });
+test("indicator readout identifies missing history and the selected US trading date",async t=>{
+  const h=harness("components/ChartExplorer.tsx",{points:prices,currency:"USD",symbol:"AAPL",name:"애플",initialDays:60,onDismiss(){}});
+  t.after(h.unmount);h.render();h.click("볼린저 밴드");h.click("MACD");await h.flush();
+  assert.match(h.text(),/MA20 (?:US)?\$124\.50/);assert(h.text().includes("신호선 34개"));assert(h.text().includes("신호선(9) —"));
+  const slider=()=>h.nodes().find(node=>node.type==="input");
+  slider().props.onChange({target:{value:"1"}});await h.flush();
+  assert(slider().props["aria-valuetext"].includes("이날까지 종가 2개"));assert(h.text().includes("MA20 —"));
+  h.click("이전 거래일");await h.flush();assert.equal(slider().props.value,0);
+  h.click("RSI");await h.flush();assert(h.text().includes("RSI(14) —"));assert(!h.text().includes("MACD(12, 26)"));
+});
+test("auxiliary chart switches scales and the date slider pans the zoomed viewport",async t=>{
+  const base={points:prices,days:20,mode:"line",average:false,bands:true,oscillator:"rsi",currency:"USD",name:"애플",selectedDate:prices.at(-1).date,onInspect(){},zoom:{revision:0,action:"fit"}};
+  const h=harness("components/InteractiveChart.tsx",base);t.after(h.unmount);h.render();await h.flush();
+  const chart=h.charts[0],aux=()=>chart.series.filter(s=>s.pane===2);
+  assert.equal(aux().length,1);assert.equal(aux()[0].data.at(-1).value,100);assert.equal(aux()[0].options.priceFormat.type,"price");
+  const zoom={revision:1,action:"in"};
+  h.props({...base,bands:false,oscillator:"macd",zoom});await h.flush();
+  assert.equal(aux().length,3);assert.match(aux().find(s=>s.type==="Line").options.priceFormat.formatter(7),/^(?:US)?\$7\.00$/);
+  assert.equal(chart.ranges.length,1);
+  assert(chart.ranges[0].to>=19, "zoom keeps the last selected candle in view");
+  h.props({...base,bands:false,oscillator:null,zoom,selectedDate:prices[10].date});await h.flush();
+  assert.equal(aux().length,0);assert.equal(chart.series.length,4);
+  assert(chart.ranges[1].from<=0);assert.equal(chart.ranges[1].to-chart.ranges[1].from,chart.ranges[0].to-chart.ranges[0].from);
+  h.tick(16);assert.equal(chart.inspected.date,prices[10].date);assert.equal(chart.fit,1);
+});
 test("canvas enhancement keeps one chart across modes and cleans up observers/handlers",async()=>{
   const inspected=[],base={points:prices,days:20,mode:"line",average:false,currency:"KRW",name:"삼성전자",selectedDate:prices.at(-1).date,onInspect:date=>inspected.push(date),zoom:{revision:0,action:"fit"}};
   const h=harness("components/InteractiveChart.tsx",base);h.render();await h.flush();assert.equal(h.charts.length,1);const chart=h.charts[0];assert.equal(chart.series.length,4);assert.equal(h.observations.resize,1);assert.equal(h.observations.theme,1);
   assert.equal(chart.series[3].options.priceFormat.formatter(2000),"2,000주");assert.equal(chart.series[3].options.priceFormat.minMove,1);
   assert.equal(chart.options.localization.priceFormatter,undefined);assert.equal(chart.series[0].options.priceFormat.formatter(2000),"₩2,000");
   h.props({...base,mode:"candle",average:true});await h.flush();assert.equal(h.charts.length,1);assert.equal(chart.series[1].options.visible,true);assert.equal(chart.series[2].options.visible,true);
-  chart.crosshair({time:{year:2026,month:9,day:29}});assert.equal(inspected.at(-1),"2026-09-29");chart.crosshair({time:"2026-08-01"});assert.equal(inspected.length,1);
+  chart.crosshair({time:"2026-09-28",sourceEvent:{}});assert.equal(inspected.length,0);
+  h.nodes().find(node=>node.props.className==="interactive-chart-host").props.onPointerDownCapture();
+  chart.crosshair({time:{year:2026,month:9,day:29},sourceEvent:{}});assert.equal(inspected.at(-1),"2026-09-29");
+  chart.crosshair({time:"2026-08-01",sourceEvent:{}});chart.crosshair({time:"2026-09-28"});assert.equal(inspected.length,1);
   h.props({...base,zoom:{revision:1,action:"in"}});assert.equal(chart.ranges.length,1);h.unmount();assert.equal(chart.removed,1);assert.equal(chart.crosshair,null);assert.equal(h.observations.disconnected,2);
 });
 test("canvas failure remains recoverable and never removes the basic chart",async()=>{

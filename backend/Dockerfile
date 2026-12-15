@@ -15,6 +15,10 @@ RUN test -s /app/app/main.py && chmod a+rx /app && chmod -R a+rX app scripts ale
     chmod a+r alembic.ini && sed -i 's/\r$//' entrypoint.sh && chmod 755 entrypoint.sh && \
     useradd --system --no-create-home --uid 1001 appuser
 
+# Populate bytecode for just the API import graph in the image. The runtime
+# user can read it without needing write access to application packages.
+RUN PYTHONDONTWRITEBYTECODE= python -c "import uvicorn; from app.main import app; assert app"
+
 USER appuser
 RUN test -r /app/app/main.py && python -c "import uvicorn; from app.main import app; assert app"
 

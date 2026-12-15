@@ -3,12 +3,14 @@
 import io
 import logging
 import zipfile
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 from app.core.config import settings
 from app.routes import company as routes
-from app.services.dart_company import DartCompanyService
+from app.services.dart_company import CORP_CODE_KEY, DartCompanyService, traffic_store
 from fastapi import FastAPI
 
 
@@ -41,10 +43,75 @@ def upstream(monkeypatch):
         return httpx.Response(200, **({"content": answer} if isinstance(answer, bytes) else {"json": answer}))
 
     monkeypatch.setattr(settings, "dart_api_key", "private-test-marker")
+    monkeypatch.setattr(settings, "redis_url", None)
     monkeypatch.setattr(routes, "dart_company", DartCompanyService(transport=httpx.MockTransport(handle)))
     app = FastAPI()
     app.include_router(routes.router)
     return responses, calls, httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test")
+
+
+@pytest.fixture
+def shared_directory(monkeypatch):
+    monkeypatch.setattr(settings, "redis_url", "redis://127.0.0.1:1")
+    monkeypatch.setattr(traffic_store, "available", True)
+    monkeypatch.setattr(traffic_store, "acquire_lock", AsyncMock(return_value="lease"))
+    monkeypatch.setattr(traffic_store, "release_lock", AsyncMock())
+    monkeypatch.setattr(traffic_store, "get_json", AsyncMock(return_value=None))
+    monkeypatch.setattr(traffic_store, "set_json", AsyncMock())
+    return traffic_store
+
+
+async def test_warmup_shares_only_public_identifiers_across_cold_replicas(
+    upstream, shared_directory, monkeypatch
+):
+    _, calls, client = upstream
+    service = routes.dart_company
+    await service.warm_directory()
+    assert calls == ["corpCode.xml"]
+    shared_directory.release_lock.assert_awaited_once_with(CORP_CODE_KEY, "lease")
+    key, stored, ttl = shared_directory.set_json.await_args.args
+    assert key == CORP_CODE_KEY and ttl == 86400
+    assert stored == {"loadedAt": service._corp_codes_at.isoformat(), "codes": {"005930": "00126380"}}
+
+    shared_directory.get_json.return_value = stored
+    replica = DartCompanyService(transport=service._transport)
+    monkeypatch.setattr(routes, "dart_company", replica)
+    async with client:
+        result = await client.get("/api/company/005930")
+    assert result.json()["sectionStatus"]["disclosures"] == "ready"
+    assert replica._corp_codes_at == service._corp_codes_at
+    assert calls.count("corpCode.xml") == 1
+    shared_directory.set_json.assert_awaited_once()
+
+
+@pytest.mark.parametrize("invalid", ["expired", "malformed", "empty"])
+async def test_invalid_shared_directory_refetches_and_failure_is_not_shared(
+    upstream, shared_directory, invalid
+):
+    responses, calls, client = upstream
+    timestamp = datetime.now(UTC) - timedelta(hours=25 if invalid == "expired" else 1)
+    codes = {"005930": "invalid" if invalid == "malformed" else "00126380"}
+    shared_directory.get_json.return_value = {
+        "loadedAt": timestamp.isoformat(), "codes": {} if invalid == "empty" else codes,
+    }
+    responses["corpCode.xml"] = b"not a ZIP"
+    async with client:
+        result = await client.get("/api/company/005930")
+    assert calls == ["corpCode.xml"] and result.status_code == 502
+    shared_directory.set_json.assert_not_awaited()
+
+
+async def test_directory_warmup_skips_unhealthy_or_busy_cache(upstream, shared_directory):
+    _, calls, client = upstream
+    async with client:
+        shared_directory.available = False
+        await routes.dart_company.warm_directory()
+        shared_directory.acquire_lock.assert_not_awaited()
+        shared_directory.available = True
+        shared_directory.acquire_lock.return_value = None
+        await routes.dart_company.warm_directory()
+    shared_directory.release_lock.assert_not_awaited()
+    assert not calls
 
 
 async def test_financial_failure_keeps_official_filings_and_recovers_without_restart(upstream):

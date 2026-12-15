@@ -26,7 +26,7 @@ html[data-theme] main:is(.learn-page, .growth-app, .lounge-app, .league-app,
   padding: clamp(20px, 5vw, 48px);
   background: radial-gradient(ellipse at top right, var(--pilot-glow), transparent), var(--ws-surface);
   border: 1px solid var(--ws-line);
-  border-radius: 22px;
+  border-radius: var(--sp-radius-card);
   color: var(--ws-ink);
   word-break: keep-all;
 }
@@ -165,7 +165,7 @@ html[data-theme] main .pilot-hero {
   margin-block: 18px 22px;
   padding: var(--hero-pad);
   border: 1px solid transparent;
-  border-radius: 22px;
+  border-radius: calc(var(--sp-radius-card) + 4px);
   color: var(--ws-ink);
   background:
     radial-gradient(ellipse 60% 135% at 94% 0, var(--pilot-halo), transparent 90%) padding-box,
@@ -212,9 +212,9 @@ html[data-theme] main .pilot-hero :is(.learn-progress-card, aside, .lounge-stat,
   margin: 0;
   padding: clamp(14px, 1.6vw, 24px);
   border: 1px solid var(--ws-line);
-  border-radius: 16px;
+  border-radius: var(--sp-radius-card);
   background: color-mix(in srgb, var(--ws-surface) 90%, transparent);
-  box-shadow: var(--pilot-shadow);
+  box-shadow: none;
   color: var(--ws-ink);
 }
 html[data-theme] main .pilot-hero :is(aside, .lounge-stat, .pricing-hero-proof) small {
@@ -272,7 +272,7 @@ html[data-theme] main :is(.comparison-panel, .learn-panel, .league-stats > div,
   background: var(--ws-surface);
   color: var(--ws-ink);
   border: 1px solid var(--ws-line);
-  border-radius: 16px;
+  border-radius: var(--sp-radius-card);
   box-shadow: var(--pilot-shadow);
 }
 html[data-theme] main :is(.personal-tabs button[aria-pressed="true"], .learn-tabs button.active,
@@ -281,8 +281,23 @@ html[data-theme] main :is(.personal-tabs button[aria-pressed="true"], .learn-tab
   background: var(--pilot-action);
   color: white;
   border-color: transparent;
-  box-shadow: inset 0 1px #ffffff40, 0 4px 14px var(--pilot-glow);
+  border-radius: var(--sp-radius-control);
+  box-shadow: var(--pilot-lift);
   min-height: 44px;
+}
+html[data-theme] main :is(.growth-section-head, .learn-section-heading, .personal-panel, .comparison-panel) h2 > svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.stitch-workspace, .pilot-nav, .practice-app, .growth-app, .learn-page, .investor-mobile-nav)
+    :is(button:enabled, a[href], summary):not(.stock-row-open, .command-trigger) {
+    transition: background-color .14s, border-color .14s, box-shadow .14s, scale .12s;
+  }
+  :is(.stitch-workspace, .pilot-nav, .practice-app, .growth-app, .learn-page, .investor-mobile-nav)
+    :is(button:enabled, a[href], summary):active:not(.stock-row-open, .command-trigger) { scale: .975; }
 }
 .comparison-page .comparison-panel :is(h2, h3) > svg { color: var(--ws-brand); }
 .comparison-page .personal-simulation { border-color: var(--ws-line); background: var(--ws-tint); }

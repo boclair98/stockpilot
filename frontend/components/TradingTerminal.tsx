@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   ArrowDownLeft,
@@ -48,7 +49,8 @@ import RankedMarketBrowser from "./RankedMarketBrowser";
 import MarketHomeSettings from "./MarketHomeSettings";
 import { homeHref, readHome } from "@/lib/market-home";
 import { boardQuote, latestBoardQuote, type BoardQuote } from "@/lib/company-quotes";
-import { MARKET_BROWSE_EVENT, marketBrowseHref, marketReturnHref, navigateMarketBrowse, parseMarketBrowse, readMarketBrowse } from "@/lib/market-browse";
+import { MARKET_BROWSE_EVENT, marketBrowseHref, marketReturnHref, navigateMarketBrowse, parseMarketBrowse, readMarketBrowse, serverMarketBrowse, subscribeMarketBrowse } from "@/lib/market-browse";
+import { cancelDetailReads, startDetailReads } from "@/lib/detail-reads";
 import { embeddedDirectoryCriteria, embeddedDirectoryHref } from "@/lib/stock-directory";
 import { useDialogFocus } from "@/lib/dialog-focus";
 import { isInstrument } from "@/lib/instrument-identity";
@@ -70,6 +72,9 @@ import { confirmedSellCapacity, formatShares, MAX_ORDER_SHARES, UNKNOWN_SELL_CAP
 
 const InvestmentHistory = dynamic(() => import("./InvestmentHistory"), {
   loading: () => <p role="status">투자 기록 화면을 준비하고 있어요…</p>,
+});
+const AssetDashboard = dynamic(() => import("./AssetDashboard"), {
+  loading: () => <p role="status">자산 분석을 준비하고 있어요…</p>,
 });
 const KospiBenchmarkCard = dynamic(() => import("./KospiBenchmarkCard"), {
   loading: () => <p role="status">코스피 비교 지표를 준비하고 있어요…</p>,
@@ -402,6 +407,22 @@ function readTerminalRoute(search: string, hash: string): {view: WorkspaceView; 
 }
 
 export default function TradingTerminal() {
+  const [expired, setExpired] = useState(false);
+  const expireAccount = useCallback(() => setExpired(true), []);
+  // Discard the entire terminal, including private tables and in-flight reads,
+  // when the authenticated ledger no longer matches the profile.
+  if (expired) return <main className="account-expired">
+    <h1 role="alert">로그인 계정이 달라졌거나 만료됐어요.</h1>
+    <p>새로고침하면 현재 계정의 모의투자 내역을 다시 확인해요.</p>
+    <button type="button" onClick={() => location.reload()}>새로고침</button>
+  </main>;
+  return <TerminalWorkspace onSessionChange={expireAccount} />;
+}
+
+function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void }) {
+  const browseLocation = useSyncExternalStore(subscribeMarketBrowse, readMarketBrowse, serverMarketBrowse);
+  const isUS = parseMarketBrowse(browseLocation).market === "US";
+  const practiceHref = isUS ? "/practice?symbol=AAPL" : "/practice";
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [quoteReadError, setQuoteReadError] = useState<{id:string;message:string}|null>(null);
   const [quoteAttempt, setQuoteAttempt] = useState(0);
@@ -569,6 +590,7 @@ export default function TradingTerminal() {
     };
     const timer = window.setTimeout(sync, 0);
     const changeBrowse = () => {
+      cancelDetailReads();
       selectionRequest.current++;
       setSearching(false);
       sync();
@@ -577,6 +599,7 @@ export default function TradingTerminal() {
     window.addEventListener("hashchange", sync);
     window.addEventListener(MARKET_BROWSE_EVENT, changeBrowse);
     return () => {
+      cancelDetailReads();
       window.clearTimeout(timer);
       window.removeEventListener("popstate", sync);
       window.removeEventListener("hashchange", sync);
@@ -1270,6 +1293,8 @@ export default function TradingTerminal() {
         });
     };
     restoreInstrument();
+    const entry = readTerminalRoute(location.search, location.hash);
+    if (!quoteAttempt && entry.instrument) startDetailReads(entry.instrument, location.hash !== "#investor-tools");
     window.addEventListener("popstate", restoreInstrument);
     window.addEventListener("hashchange", restoreInstrument);
     return () => {
@@ -1334,8 +1359,11 @@ export default function TradingTerminal() {
     const request = ++selectionRequest.current;
     setSearching(true);
     try {
-      const data = await loadQuote(item);
+      const quoteRequest = loadQuote(item);
+      startDetailReads(item, true);
+      const data = await quoteRequest;
       if (request !== selectionRequest.current) return;
+      setDetailTab("RESEARCH");
       setWorkspaceView("DETAIL", data.id);
       const url = terminalDetailUrl(location.href, data);
       const fromWatch = location.hash === "#favorite-board-title";
@@ -1357,8 +1385,10 @@ export default function TradingTerminal() {
       // slide the heading beneath the sticky header, especially in WebKit.
       requestAnimationFrame(() => window.scrollTo(0, 0));
     } catch (error) {
-      if (request === selectionRequest.current)
+      if (request === selectionRequest.current) {
+        cancelDetailReads();
         notify(error instanceof Error ? error.message : "잠시 후 다시 시도해 주세요.");
+      }
     } finally {
       if (request === selectionRequest.current) setSearching(false);
     }
@@ -1922,7 +1952,7 @@ export default function TradingTerminal() {
         </nav>
         <div className="top-actions">
           {workspaceView === "MARKET" ? (
-            <Link className="replay-entry" href="/practice" aria-label="로그인 없이 과거 시세로 연습">
+            <Link className="replay-entry" href={practiceHref} aria-label="로그인 없이 과거 시세로 연습">
               <Play size={14} fill="currentColor" aria-hidden="true" />
               <span><span>로그인 없이 </span><span>과거 시세로 </span><span className="short-replay-label">시세 </span>연습</span>
             </Link>
@@ -1999,7 +2029,7 @@ export default function TradingTerminal() {
           ASSETS: "내 자산",
           RECORDS: "매매 기록",
         }[workspaceView]} />
-        {workspaceView === "MARKET" ? <p className="paper-intro">종목을 고르고 연습 자금으로 매수·매도해 보세요.</p> : null}
+        {workspaceView === "MARKET" ? <p className="paper-intro"><strong>내 돈 없이</strong> {isUS ? "미국" : "국내"} 주식 매수·매도를 연습해 보세요.</p> : null}
         {workspaceView === "MARKET" || workspaceView === "WATCH" ? (
           <MarketHomeSettings watching={workspaceView === "WATCH"} notify={notify} />
         ) : null}
@@ -2039,9 +2069,14 @@ export default function TradingTerminal() {
       }}/> : null}
       {workspaceView === "DETAIL" ? (
         <div className="instrument-breadcrumb" id="market-content" tabIndex={-1}>
-          <button type="button" className="back-to-market" onClick={detailFromWatch ? () => history.back() : showMarket}>
-            {detailFromWatch ? "← 관심종목으로 돌아가기" : "← 시장으로 돌아가기"}
+          <button type="button" className="back-to-market" aria-label={detailFromWatch ? "관심종목으로 돌아가기" : "시장으로 돌아가기"} onClick={detailFromWatch ? () => history.back() : showMarket}>
+            {detailFromWatch ? "← 관심종목" : "← 시장"}<span>으로 돌아가기</span>
           </button>
+          <button className="detail-jump" type="button" onClick={() => {
+            const tabs = document.querySelector<HTMLElement>(".workspace-detail-tabs");
+            tabs?.scrollIntoView({ block: "start", behavior: "instant" });
+            tabs?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+          }}>종목 분석<ChevronDown size={16} aria-hidden="true"/></button>
           <PaperLabel />
         </div>
       ) : null}
@@ -2050,6 +2085,11 @@ export default function TradingTerminal() {
         incomplete={holdingsIncomplete} cash={portfolio.cash} positionValues={positionValues}
         performance={performance} estimated={valuation} refreshing={accountRefreshing}
         onRefresh={() => void refreshPortfolio()} formatMoney={money} formatTime={(date) => marketTimeFormat.format(date)}
+      /> : null}
+      {workspaceView === "ASSETS" && holdingsReadState === "ready" ? <AssetDashboard
+        onSessionChange={onSessionChange}
+        key={me?.coders_id} owner={me?.coders_id} profileState={profile.kind} retryProfile={profile.retry}
+        portfolio={portfolio} formatMoney={money}
       /> : null}
       {workspaceView !== "MARKET" ? marketCheckup : null}
 
@@ -2316,6 +2356,15 @@ export default function TradingTerminal() {
         {workspaceView === "MARKET" || workspaceView === "WATCH" ? (
           <aside className={workspaceView === "MARKET" ? "consumer-personal market-auxiliary" : "consumer-personal"}>
             {workspaceView === "MARKET" ? marketOverview : null}
+            {workspaceView === "MARKET" && accountState === "ready" && !portfolio.authenticated ? (
+              <aside className="market-first-flight broker-welcome" aria-label="처음 시작하는 투자 연습">
+                <div><Compass size={18} aria-hidden="true" />{isUS ? "미국" : "국내"} 주식 · 첫 연습</div>
+                <strong>다음 종가를 맞혀 보세요</strong>
+                <p>{isUS ? "Apple" : "삼성전자"} 과거 차트에서 방향을 고르고, 다음 거래일의 종가와 비교해 보세요.</p>
+                <Link href={practiceHref}>로그인 없이 연습하기<ArrowUpRight size={17} aria-hidden="true"/></Link>
+                <Link href="/guide">모의투자 이용 가이드<ChevronRight size={16} aria-hidden="true"/></Link>
+              </aside>
+            ) : null}
             <MarketWatchlist
               key={cloudFavorites.owner ?? "browser"}
               accountSaved={cloudFavorites.authenticated===true}
@@ -2984,11 +3033,6 @@ export default function TradingTerminal() {
       </section>
       {workspaceView === "MARKET" ? marketCheckup : null}
       {workspaceView === "MARKET" ? <div className="workspace-secondary">
-        {workspaceView === "MARKET" && accountState === "ready" && !portfolio.authenticated ? <aside className="welcome-entry broker-welcome" aria-label="처음 시작하는 투자 연습">
-          <span className="welcome-entry-icon"><Compass size={24} aria-hidden="true"/></span>
-          <div><strong>첫 연습은 과거 시세로</strong><p>오늘의 종가만 보고 판단해 보세요. 다음 가격을 열면 내 메모와 비교할 수 있어요.</p></div>
-          <div className="welcome-entry-actions"><Link href="/practice">로그인 없이 연습하기<ArrowUpRight size={16} aria-hidden="true"/></Link><Link href="/guide">이용 가이드<ChevronRight size={16} aria-hidden="true"/></Link></div>
-        </aside> : null}
         {workspaceView === "MARKET" ? <details className="workspace-environment" open={environmentOpen} onToggle={event => setEnvironmentOpen(event.currentTarget.open)}>
           <summary><BarChart3 size={18} aria-hidden="true"/><span><strong>투자 환경·비교 지표</strong><small>KOSPI 비교와 모의 체결 기준</small></span><ChevronDown size={17} aria-hidden="true"/></summary>
           {environmentOpen ? (
@@ -3002,10 +3046,12 @@ export default function TradingTerminal() {
       <button
         type="button"
         className="mobile-ticket-trigger"
+        aria-haspopup="dialog"
+        aria-label={`${selectedName} ${activeSymbol} 모의주문 열기 · ${accountState === "error" ? "잔고 확인 필요" : "연습용 자금"}`}
         onClick={() => setMobileOrderOpen(true)}
       >
         <span>
-          {selectedName}
+          <span className="ticket-symbol">{selectedName.length <= 8 ? selectedName : activeSymbol}</span>
           <small>
             {accountState === "error" ? "잔고 확인 필요" : "연습용 자금"}
           </small>

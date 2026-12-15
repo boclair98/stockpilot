@@ -24,7 +24,7 @@ from app.models import (
 )
 from app.services.firebase_push import firebase_push
 from app.services.instrument_catalog import Instrument, instrument_catalog
-from app.services.kis_market import kis_market
+from app.services.kis_market import HistoryFailure, kis_market
 from app.services.personal_ledger import performance_equity
 from app.services.portfolio_snapshots import (
     INITIAL_KRW,
@@ -511,16 +511,27 @@ async def history(
     market: str = Query(pattern="^(KR|US)$"),
     exchange: str = Query(min_length=3, max_length=8),
 ) -> dict:
-    instrument = await instrument_catalog.get(
-        symbol.upper(), market.upper(), exchange.upper()
-    )
+    # An exact known ID (including the built-in featured list) needs no
+    # download of other exchanges' masters to display its daily candles.
+    instrument = instrument_catalog.get_cached(symbol, market, exchange)
+    if not instrument:
+        instrument = await instrument_catalog.get(
+            symbol.upper(), market.upper(), exchange.upper()
+        )
     if not instrument:
         raise HTTPException(404, "종목을 찾을 수 없습니다.")
-    items = await kis_market.daily_history(instrument)
+    items = await kis_market.daily_history_result(instrument)
+    if isinstance(items, HistoryFailure):
+        raise HTTPException(
+            status_code=503 if items is HistoryFailure.UNAVAILABLE else 502,
+            detail="일별 시세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+            headers={"Cache-Control": "no-store", "Retry-After": "5"},
+        )
     # Daily candles are intentionally cached for one hour by the market
     # service. Match that policy at the CDN boundary for high fan-out pages.
     response.headers["Cache-Control"] = (
         "public, max-age=300, s-maxage=3600, stale-while-revalidate=3600"
+        if items else "no-store"
     )
     return {
         "symbol": instrument.symbol,
