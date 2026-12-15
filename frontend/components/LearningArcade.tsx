@@ -19,7 +19,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { glossary } from "@/lib/learning-content";
 
@@ -69,6 +69,8 @@ function seededOffset(seed: number) {
 }
 
 function PulseGame({ quotes, onReward }: { quotes: ArcadeQuote[]; onReward: (xp: number, correct: boolean) => void }) {
+  const game = useRef<HTMLDivElement>(null);
+  const [started, setStarted] = useState(false);
   const [round, setRound] = useState(0);
   const [timeLeft, setTimeLeft] = useState(7);
   const [score, setScore] = useState(0);
@@ -77,25 +79,27 @@ function PulseGame({ quotes, onReward }: { quotes: ArcadeQuote[]; onReward: (xp:
   const quote = quotes[round % Math.max(quotes.length, 1)];
   const expected = !quote ? "FLAT" : quote.changePercent > 0.05 ? "UP" : quote.changePercent < -0.05 ? "DOWN" : "FLAT";
 
+  const playing = started && Boolean(quote);
   useEffect(() => {
-    if (answered || !quote) return;
-    const timer = window.setInterval(() => {
-      setTimeLeft((value) => {
-        if (value <= 1) {
-          window.clearInterval(timer);
-          setTimedOut(true);
-          setAnswered(expected === "FLAT" ? "UP" : "FLAT");
-          onReward(0, false);
-          return 0;
-        }
-        return value - 1;
-      });
+    if (!playing) return;
+    game.current?.focus({ preventScroll: true });
+    game.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [playing, round]);
+
+  useEffect(() => {
+    if (!playing || answered || timedOut) return;
+    const timer = window.setTimeout(() => {
+      setTimeLeft(timeLeft - 1);
+      if (timeLeft === 1) {
+        setTimedOut(true);
+        onReward(0, false);
+      }
     }, 1000);
-    return () => window.clearInterval(timer);
-  }, [answered, expected, onReward, quote]);
+    return () => window.clearTimeout(timer);
+  }, [playing, answered, timeLeft, timedOut, onReward]);
 
   function answer(value: "UP" | "DOWN" | "FLAT") {
-    if (answered) return;
+    if (answered || timedOut) return;
     setAnswered(value);
     const correct = value === expected;
     if (correct) setScore((current) => current + 1);
@@ -109,10 +113,17 @@ function PulseGame({ quotes, onReward }: { quotes: ArcadeQuote[]; onReward: (xp:
     setTimedOut(false);
   }
 
-  if (!quote) return <div className="arcade-empty">실제 시세를 연결하면 게임이 시작돼요.</div>;
+  if (!quote) return <div className="arcade-empty">시세를 불러오면 게임을 시작할 수 있어요.</div>;
+  if (!started) return (
+    <div className="word-start pulse-start">
+      <h3>시세 순발력</h3>
+      <p>시작하면 7초 안에 전 거래일 대비 상승·보합·하락을 선택하세요.</p>
+      <button type="button" onClick={() => setStarted(true)}>시세 게임 시작 <ArrowRight size={15} /></button>
+    </div>
+  );
 
   return (
-    <div className="pulse-game">
+    <div className="pulse-game" ref={game} tabIndex={-1} role="group" aria-label="시세 순발력">
       <div className="game-status-row"><span><Timer size={14} /> <b>{timeLeft}</b>초</span><span>연속 점수 <b>{score}</b></span></div>
       <div className="pulse-live-card">
         <div className="pulse-wave" aria-hidden>{[0, 1, 2, 3, 4, 5, 6, 7].map((item) => <i key={item} style={{ height: `${26 + Math.abs(Math.sin(round + item)) * 54}%` }} />)}</div>
@@ -124,12 +135,12 @@ function PulseGame({ quotes, onReward }: { quotes: ArcadeQuote[]; onReward: (xp:
       <p className="game-question">전 거래일 기준으로 이 시세를 어떻게 읽어야 할까요?</p>
       <div className="pulse-answers">
         {([['UP', ArrowUp, '상승'], ['FLAT', ArrowRight, '보합'], ['DOWN', ArrowDown, '하락']] as const).map(([value, Icon, label]) => {
-          const correct = answered && value === expected;
+          const correct = (answered || timedOut) && value === expected;
           const wrong = answered === value && value !== expected;
-          return <button type="button" className={correct ? "correct" : wrong ? "wrong" : ""} disabled={Boolean(answered)} onClick={() => answer(value)} key={value}><Icon size={18} />{label}{correct ? <Check size={14} /> : wrong ? <X size={14} /> : null}</button>;
+          return <button type="button" className={correct ? "correct" : wrong ? "wrong" : ""} disabled={Boolean(answered) || timedOut} onClick={() => answer(value)} key={value}><Icon size={18} />{label}{correct ? <Check size={14} /> : wrong ? <X size={14} /> : null}</button>;
         })}
       </div>
-      {answered && <div className="game-feedback"><b>{timedOut ? "시간이 끝났어요" : answered === expected ? "정확해요!" : "방향을 다시 확인해요"}</b><span>등락률의 부호는 전 거래일 종가와 비교한 방향입니다. 기업의 미래를 예측하는 신호는 아니에요.</span><button type="button" onClick={next}>다음 시세 <ArrowRight size={14} /></button></div>}
+      {(answered || timedOut) && <div className="game-feedback"><b>{timedOut ? "시간이 끝났어요" : answered === expected ? "정확해요!" : "방향을 다시 확인해요"}</b><span>등락률의 부호는 전 거래일 종가와 비교한 방향입니다. 기업의 미래를 예측하는 신호는 아니에요.</span><button type="button" onClick={next}>다음 시세 <ArrowRight size={14} /></button></div>}
     </div>
   );
 }
@@ -216,6 +227,7 @@ function RiskGame({ onReward }: { onReward: (xp: number, correct: boolean) => vo
 function WordGame({ onReward }: { onReward: (xp: number, correct: boolean) => void }) {
   const [playing, setPlaying] = useState(false);
   const [timeLeft, setTimeLeft] = useState(20);
+  const game = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState(0);
   const [score, setScore] = useState(0);
   const [flash, setFlash] = useState<"correct" | "wrong" | null>(null);
@@ -231,6 +243,8 @@ function WordGame({ onReward }: { onReward: (xp: number, correct: boolean) => vo
 
   useEffect(() => {
     if (!playing) return;
+    game.current?.focus({ preventScroll: true });
+    game.current?.scrollIntoView({ block: "start", behavior: "instant" });
     const timer = window.setInterval(() => {
       setTimeLeft((value) => {
         if (value <= 1) {
@@ -268,7 +282,7 @@ function WordGame({ onReward }: { onReward: (xp: number, correct: boolean) => vo
   if (!playing) return <div className="word-result"><span><Trophy size={30} /></span><small>최종 기록</small><h3>{score}개</h3><p>{score >= 8 ? "용어 감각이 아주 빨라요!" : score >= 4 ? "좋아요. 한 번 더 하면 기록이 오르겠어요." : "용어사전을 둘러본 뒤 다시 도전해 보세요."}</p><button type="button" onClick={start}><RefreshCw size={15} /> 다시 도전</button></div>;
 
   return (
-    <div className={`word-game ${flash || ""}`}>
+    <div className={`word-game ${flash || ""}`} ref={game} tabIndex={-1} role="group" aria-label="용어 스프린트">
       <div className="word-timer"><Clock3 size={15} /><b>{timeLeft}</b><span><i style={{ width: `${(timeLeft / 20) * 100}%` }} /></span><small>{score}점</small></div>
       <small>이 설명에 맞는 용어는?</small><h3>{question.short}</h3><div className="word-choices">{choices.map((item) => <button type="button" disabled={Boolean(flash)} onClick={() => choose(item.term)} key={item.term}>{item.term}</button>)}</div>
     </div>

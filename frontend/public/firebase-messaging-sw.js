@@ -11,7 +11,7 @@ firebase.initializeApp({
   appId: "1:1026331457392:web:b541f3b82ab325ba5841b5",
 });
 
-const SHELL_CACHE = "stockpilot-shell-20261215-1";
+const SHELL_CACHE = "stockpilot-shell-20261215-2";
 const CORE_ASSETS = [
   "/",
   "/offline.html",

@@ -13,7 +13,6 @@
 .broker-chart-state p { margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
 @media (max-width: 1023px) {
   .broker-chart-state:has(button) { min-height: 116px; padding-block: 16px; }
-  .broker-chart-state button { scroll-margin-bottom: calc(168px + env(safe-area-inset-bottom)); }
 }
 .broker-chart-period { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; margin: 12px 0; font-size: 13px; color: var(--ws-muted); font-variant-numeric: tabular-nums; }
 .broker-chart-period b { font-size: 18px; color: var(--ws-ink); }

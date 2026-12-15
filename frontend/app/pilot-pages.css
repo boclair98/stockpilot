@@ -251,12 +251,22 @@ html[data-theme] .service-document .profile-delete {
 }
 html[data-theme] .service-document .profile-delete p { color: var(--ws-ink); }
 html[data-theme] .service-document .profile-delete button {
+  justify-content: center;
+  padding-inline: 8px;
+  text-wrap: balance;
   background: var(--ws-surface);
   border-color: var(--ws-up);
   color: var(--ws-up);
   font-size: .875rem;
 }
 .service-document a { text-underline-offset: 3px; }
+.service-document .document-date a { min-height: 44px; display: inline-flex; align-items: center; }
+.service-page-footer, .service-page-footer div { flex-wrap: wrap; }
+.service-page-footer div { gap: 0 16px; }
+.service-page-footer div a { white-space: nowrap; }
+.personal-page .personal-panel > a { min-height: 44px; display: inline-flex; align-items: center; }
+.comparison-page .comparison-content { padding-bottom: 16px; }
+main.workspace-app.comparison-page { padding-bottom: 0; }
 html[data-theme] main :is(.comparison-panel, .learn-panel, .league-stats > div,
   .lounge-main, .lounge-sidebar section, .pricing-card, .service-document, .worker-access, .ops-card) {
   background: var(--ws-surface);
@@ -375,6 +385,101 @@ html[data-theme] .learn-page :is(.level-filter, .glossary-filters) button.active
 .learn-page .checklist-items label > span { flex: none; }
 .learn-page .checklist-items input:focus-visible + span { outline: 2px solid var(--ws-brand); outline-offset: 2px; }
 .learn-page .checklist-items input:checked + span { background: var(--pilot-action); }
+/* Game panels also appear outside .learn-section. Pair their type with each surface. */
+html[data-theme] .learn-page :is(.checklist-score, .arcade-level, .arcade-game-tabs, .game-feedback,
+  .word-game, .order-book-live, .arcade-footer, .order-mission, .risk-mission, .safety-strip) {
+  background: var(--ws-soft);
+  border-color: var(--ws-line);
+  color: var(--ws-ink);
+}
+.learn-page .learning-arcade, .learn-page .safety-strip {
+  font-size: .9375rem;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.learn-page .learning-arcade :is(b, small, button, .game-status-row, .book-label, .arcade-stage-head,
+  .arcade-empty, .book-mid span, .book-mid strong, .allocation-bars label > span, .game-feedback span,
+  .arcade-footer span, .risk-mission p, .order-mission > span, .pulse-live-card em, .word-start p, .word-result p),
+.learn-page .safety-strip :is(p, a, b), .learn-page .checklist-score b {
+  font-size: .875rem;
+  line-height: 1.5;
+}
+html[data-theme] .learn-page .learning-arcade :is(.arcade-header p, .arcade-header div > span, .arcade-game-tabs small,
+  .arcade-stage-head, .arcade-footer span, .book-label, .ask-row small, .bid-row small, .risk-mission p,
+  .order-mission small, .risk-mission small, .allocation-donut small, .word-start p, .word-result p, .word-result small,
+  .game-feedback span, .game-status-row, .word-timer, .arcade-empty), .learn-page .safety-strip p {
+  color: var(--ws-muted);
+  font-size: .8125rem;
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+.learn-page .learning-arcade :is(.arcade-level b, .allocation-bars label > span, .game-question) { color: var(--ws-ink); }
+.learn-page .learning-arcade :is(.game-question, .arcade-game-tabs b) { font-size: 1rem; }
+.learn-page .arcade-level { min-width: min(100%, 16rem); gap: 8px; }
+.learn-page .arcade-level > span { font-size: .8125rem !important; }
+.learn-page .arcade-level > small, .learn-page .word-game > small { color: var(--ws-brand); }
+.learn-page .arcade-level i { background: var(--ws-line); }
+.learn-page .arcade-level em { background: var(--pilot-mint); }
+.learn-page .arcade-game-tabs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.learn-page :is(.arcade-game-tabs button, .pulse-answers button, .order-choice-grid button,
+  .allocation-donut > span, .word-choices button, .order-mission > span) {
+  background: var(--ws-surface);
+  border-color: var(--ws-line);
+  color: var(--ws-ink);
+}
+.learn-page .arcade-game-tabs button.active {
+  background: var(--ws-tint);
+  border-color: var(--ws-brand);
+  color: var(--ws-brand);
+  box-shadow: inset 0 -3px var(--ws-brand);
+}
+.learn-page .arcade-game-tabs button > span { color: #126443; }
+.learn-page .arcade-game-tabs button > svg { color: var(--ws-muted); }
+.learn-page .learning-arcade :is(button, input), .learn-page .safety-strip a {
+  min-height: 44px;
+  height: auto;
+  scroll-margin-block: 90px;
+}
+.learn-page .learning-arcade :is(button, input):focus-visible,
+.learn-page .safety-strip a:focus-visible { outline: 2px solid var(--ws-brand); outline-offset: 2px; }
+.learn-page :is(.safety-strip a, .risk-check-button, .game-feedback button, .word-start button, .word-result button) {
+  background: var(--pilot-action);
+  color: white;
+  justify-content: center;
+}
+.learn-page .learning-arcade .pulse-live-card :is(h3, strong) { color: white; }
+.learn-page :is(.pulse-live-card, .live-quote-card) {
+  --ws-up: #ff9bad;
+  --ws-down: #92ccff;
+  --readable-muted: #a0edd4;
+}
+.learn-page .learning-arcade .arcade-footer b { color: var(--ws-ink); }
+.learn-page :is(.pulse-game, .word-game) { scroll-margin-top: 80px; }
+.learn-page .pulse-start { min-height: 0; padding-block: 24px; }
+.learn-page .allocation-bars input { margin-inline: 0; }
+.learn-page .pulse-wave { opacity: .16; }
+.learn-page .pulse-answers button { gap: 4px; padding: 8px 3px; }
+.learn-page :is(.pulse-answers button:first-child, .ask-row b) { color: var(--ws-up); }
+.learn-page :is(.pulse-answers button:last-child, .bid-row b) { color: var(--ws-down); }
+.learn-page .order-choice-grid button { --readable-muted: currentColor; }
+.learn-page .book-mid { flex-wrap: wrap; min-height: 46px; height: auto; border-color: var(--ws-line); }
+.learn-page .allocation-donut b { font-size: 1.5rem; }
+.learn-page .allocation-bars input { accent-color: var(--ws-brand); }
+.learn-page .order-mission { flex-wrap: wrap; }
+.learn-page .risk-mission > span { flex: none; }
+@media (max-width: 600px) {
+  .learn-page .learning-arcade .arcade-level { grid-template-columns: auto 1fr; min-width: 0; }
+  .learn-page .arcade-level > small { grid-column: 1 / -1; }
+  .learn-page .learning-arcade .pulse-live-card { padding: 16px; }
+  .learn-page .pulse-live-card h3, .learn-page .pulse-live-card strong { margin-top: 8px; }
+  .learn-page .word-game { padding: 14px; }
+  .learn-page .word-game > small { margin-top: 10px; }
+  .learn-page .word-game h3 { margin-block: 6px 12px; }
+  .learn-page .pulse-live-card strong { font-size: 1.375rem; }
+  .learn-page .pulse-answers button { flex-direction: column; }
+  .learn-page .order-choice-grid, .learn-page .word-choices { grid-template-columns: minmax(0, 1fr); }
+  .learn-page .risk-mission { flex-direction: column; align-items: flex-start; }
+}
 .learn-page :is(.glossary-search input, .calculator-inputs input) { min-width: 0; font-size: 1rem; color: var(--ws-ink); }
 .learn-page .calculator-inputs input { min-height: 44px; }
 .learn-page .calculator-inputs label { min-width: 0; }
@@ -391,6 +496,11 @@ html[data-theme] .learn-page :is(.level-filter, .glossary-filters) button.active
   .learn-page .learn-tabs { width: calc(100% - 24px); }
 }
 html[data-theme] .growth-app .growth-notice { margin-block: 16px; }
+.growth-app .challenge-unavailable { padding-block: 16px; color: var(--ws-muted); font-size: .9375rem; line-height: 1.6; }
+.growth-app .daily-challenge:has(.challenge-unavailable) { min-height: 0; }
+.growth-app .growth-section-head { flex-wrap: wrap; }
+.growth-app .growth-section-head > div { flex: 1 1 min(12rem, 70%); }
+.growth-app .growth-section-head > em { margin-inline-start: auto; }
 html[data-theme] .growth-app .growth-section-head em { background: var(--ws-tint); }
 html[data-theme] .growth-app :is(.growth-notice p, .skill-login b, .journal-login b, .weekly-empty, .challenge-actions p,
   .growth-section-head em, .duel-cta p, .analytics-quality span) { color: var(--ws-ink); font-size: .875rem; line-height: 1.55; }
@@ -441,6 +551,8 @@ html[data-theme] .lounge-app :is(.lounge-feed-head button, .lounge-notice a, .co
   font-size: .8125rem;
   color: var(--ws-brand);
 }
+.lounge-app .lounge-notice a { display: inline-flex; align-items: center; min-height: 44px; }
+.lounge-app .composer-actions button { min-height: 44px; font-size: .875rem; }
 html[data-theme] .pricing-page :is(.pricing-popular, .pricing-footnote, .pricing-value-grid b, .pricing-value-grid p, .pricing-table-wrap th) {
   font-size: .8125rem;
   color: var(--ws-muted);
@@ -469,12 +581,48 @@ html[data-theme] .pricing-page .pricing-card.featured {
   border-color: var(--ws-brand);
 }
 .pricing-page .pricing-popular { color: var(--ws-brand); background: var(--ws-tint); }
-.pricing-page .pricing-price { font-variant-numeric: tabular-nums; }
+.pricing-page .pricing-price { font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.pricing-page .pricing-price strong { white-space: nowrap; }
 html[data-theme] .ops-shell.ops-gate { background: radial-gradient(ellipse at 50% 40%, var(--pilot-glow), transparent 60%), var(--ws-canvas); }
 .ops-shell.ops-gate p:not(.ops-error) { color: var(--ws-muted); }
 .worker-page .worker-header.pilot-hero { margin-top: 12px; }
-.route-state .route-state-card { border-radius: 22px; border: 1px solid var(--ws-line); box-shadow: var(--pilot-shadow); }
+.route-state {
+  min-height: calc(100dvh - var(--mobile-nav-height, 0px) - env(safe-area-inset-bottom));
+  padding: max(16px, env(safe-area-inset-top)) var(--investor-gutter) 16px;
+}
+.route-state .route-state-card {
+  padding: clamp(20px, 5vw, 34px);
+  border-radius: 22px;
+  border: 1px solid var(--ws-line);
+  box-shadow: var(--pilot-shadow);
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+}
 .route-state .route-state-icon { background: var(--ws-tint); color: var(--ws-brand); }
+.route-state-card h1, .stock-directory.directory-redirect h1 {
+  font-size: clamp(1.375rem, 3vw, 1.625rem);
+  line-height: 1.35;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+.route-state-card p, .stock-directory.directory-redirect p {
+  font-size: var(--reading-size);
+  color: var(--ws-muted);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.route-state-actions { flex-wrap: wrap; }
+.route-state-actions :is(a, button) {
+  min-height: 44px;
+  padding-block: 10px;
+  background: var(--ws-soft);
+  color: var(--ws-ink);
+  border-color: var(--ws-line);
+  font-size: .9375rem;
+  font-weight: 680;
+  line-height: 1.4;
+}
+.route-state-actions :focus-visible { outline: 2px solid var(--ws-brand); outline-offset: 3px; }
 
 @media (max-width: 1023px) {
   html[data-theme] main .pilot-hero:is(.learn-hero, .guide-hero) { grid-template-columns: minmax(0, 1fr); }
@@ -487,7 +635,14 @@ html[data-theme] .ops-shell.ops-gate { background: radial-gradient(ellipse at 50
   html[data-theme] main .pilot-hero .lounge-stat { display: flex; width: fit-content; padding: 8px 12px; }
   .pilot-hero .lounge-stat span { display: flex; gap: 6px; align-items: baseline; }
   .pilot-hero.comparison-heading > button { align-self: flex-start; }
-  .guide-page { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  /* The body already reserves the fixed navigation and bottom safe area. */
+  main:is(.guide-page, .service-page, .pricing-page, .learn-page, .league-app, .lounge-app, .growth-app) {
+    padding-bottom: 16px;
+  }
+  main :is(.learn-footer, .growth-footer, .league-footer, .lounge-footer, .guide-footer, .service-page-footer) {
+    padding-bottom: 12px;
+    margin-bottom: 0;
+  }
 }
 @media (max-width: 600px) {
   html[data-theme] .worker-page .worker-header.pilot-hero { display: grid; grid-template-columns: minmax(0, 1fr); }

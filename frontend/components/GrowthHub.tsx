@@ -328,7 +328,12 @@ export default function GrowthHub() {
           </div>
           {!data && !readError ? (
             <div className="growth-loading"><RefreshCw className="spin" size={19} /> 문제를 준비하고 있어요</div>
-          ) : !data ? null : !data.challenge.available ? (
+          ) : !data ? (
+            <div className="challenge-unavailable">
+              <p>오늘의 차트를 불러오지 못했어요.</p>
+              <button type="button" className="audit-retry" disabled={busy} onClick={() => void load()}>차트 다시 조회</button>
+            </div>
+          ) : !data.challenge.available ? (
             <div className="growth-loading">KIS 과거 시세를 준비하고 있어요. 잠시 후 다시 확인해 주세요.</div>
           ) : (
             <>

@@ -555,7 +555,8 @@
   border-radius: 5px;
   background: var(--ws-tint);
   color: var(--ws-brand);
-  font-size: .6875rem;
+  font-size: .75rem;
+  white-space: nowrap;
   letter-spacing: .03em;
 }
 
@@ -779,8 +780,20 @@
   box-shadow: none;
 }
 
-.product-edition.stitch-workspace.view-records .history-advanced > div {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.product-edition.stitch-workspace :is(.decision-notebook small,
+  .quick-quantity > span, .quick-quantity button, .order-stock div p, .company-state span small,
+  .broker-chart-scale small, .lens-pulse-copy small, .lens-result small, summary > span > small) {
+  font-size: .75rem;
+  line-height: 1.5;
+}
+
+.product-edition.stitch-workspace :is(.history-query, .watchlist-query) input::placeholder {
+  color: var(--ws-muted);
+  opacity: 1;
+}
+.product-edition.stitch-workspace .watchlist-toolbar :is(input, select, button, summary):focus-visible {
+  outline: 2px solid var(--ws-brand);
+  outline-offset: -3px;
 }
 
 @media (min-width: 900px) {
@@ -910,10 +923,6 @@
   .asset-currency dl > div:not(.asset-currency-primary) dd { text-align: start; }
 
   .product-edition.stitch-workspace.view-records .history-day { margin-inline: 0; }
-  .product-edition.stitch-workspace.view-records .history-advanced > div {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .product-edition.stitch-workspace.view-detail .workspace-detail-tabs {
     gap: 3px 5px;
   }
@@ -961,7 +970,7 @@
   .asset-currencies { grid-template-columns: minmax(0, 1fr); }
   .asset-currency {
     display: grid;
-    grid-template-columns: minmax(46px, 19%) minmax(0, 1fr);
+    grid-template-columns: max(2.75rem, 19%) minmax(0, 1fr);
     gap: 8px;
   }
   .asset-currency + .asset-currency {

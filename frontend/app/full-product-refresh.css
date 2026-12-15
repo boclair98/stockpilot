@@ -1098,22 +1098,22 @@ html[data-theme="dark"] .service-page .service-page-hero > p {
   border-radius: var(--sp-radius-control);
 }
 
-/* Operations remain a separate operator workspace with their own dark semantics. */
+/* Operator status badges keep their own semantic colors; panels follow display settings. */
 .ops-shell {
-  background: #0b1018;
-  color: #eef2f8;
+  background: var(--ws-canvas);
+  color: var(--ws-ink);
 }
 
 .ops-shell .ops-card,
 .ops-shell .ops-metrics article {
-  border-color: #2b3442;
+  border-color: var(--ws-line);
   border-radius: var(--sp-radius-card);
-  background: #141b27;
+  background: var(--ws-surface);
   box-shadow: none;
 }
 
 .ops-shell :is(.ops-card h1, .ops-card h2, .ops-card h3, .ops-metrics strong) {
-  color: #eef2f8;
+  color: var(--ws-ink);
 }
 
 .ops-shell .ops-card h1 {
@@ -1126,13 +1126,37 @@ html[data-theme="dark"] .service-page .service-page-hero > p {
   line-height: 1.35;
 }
 
-.ops-shell :is(.ops-card label, .ops-note, .ops-row span, .ops-row time) {
-  color: #b2bdcc;
-  font-size: var(--sp-meta-size);
+.ops-shell :is(.ops-card label, .ops-note, .ops-row span, .ops-row time,
+  .ops-metrics small, .ops-metrics span, .ops-footer, .ops-boundary span) {
+  color: var(--ws-muted);
+  font-size: .875rem;
+  line-height: 1.55;
 }
-
-.ops-shell .ops-card input {
+.ops-shell .ops-card-title span {
+  font-size: .8125rem;
+  letter-spacing: .04em;
+  color: var(--ws-brand);
+}
+.ops-shell :is(.ops-card input, .ops-switch, .ops-boundary, .ops-icon, .ops-secondary) {
+  background: var(--ws-soft);
+  color: var(--ws-ink);
+  border-color: var(--ws-line);
+}
+.ops-shell .ops-card input:not([type="checkbox"]) {
   min-height: 44px;
+  min-width: 0;
+  font-size: 1rem;
+}
+.ops-shell .ops-card input::placeholder { color: var(--ws-muted); opacity: 1; }
+.ops-shell .ops-icon { min-width: 44px; min-height: 44px; }
+.ops-shell .ops-grid > *, .ops-shell .ops-card label { min-width: 0; }
+.ops-shell .ops-form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.ops-shell .ops-row { border-color: var(--ws-line); }
+.ops-shell .ops-footer a { color: var(--ws-brand); display: inline-flex; align-items: center; min-height: 44px; }
+.ops-shell ~ .global-display-controls {
+  position: static;
+  width: fit-content;
+  margin: 0 auto 24px;
 }
 
 @media (max-width: 900px) {

@@ -545,7 +545,7 @@ function InboxFeed({ category }: { category: string }) {
           }}
         >
           <RefreshCw size={16} />
-          다시 조회
+          최신 알림부터 조회
         </button>
         <button
           type="button"
@@ -784,9 +784,11 @@ function Support() {
       </Panel>
       <Panel title="내 문의 내역">
         <LoadState {...state} retry={state.refresh} />
-        <button type="button" onClick={state.refresh}>
-          진행 상황 다시 조회
-        </button>
+        {!state.error && !state.loading && (
+          <button type="button" onClick={state.refresh}>
+            진행 상황 다시 조회
+          </button>
+        )}
         {state.data?.items.map((row) => (
           <TicketRow key={row.id} row={row} />
         ))}

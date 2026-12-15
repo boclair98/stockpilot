@@ -3,6 +3,7 @@
 .practice-app .practice-topbar .workspace-controls { display: flex; gap: 2px; border: 0; background: transparent; padding: 0; }
 .practice-app .practice-topbar .workspace-controls button { width: 44px; min-height: 44px; padding: 0; }
 .practice-app .practice-topbar .practice-market-link { margin-inline-start: auto; }
+.practice-app .replay-trades > b { font-size: .875rem; line-height: 1.5; }
 .practice-app .replay-chart {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;

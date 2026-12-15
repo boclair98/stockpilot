@@ -148,6 +148,51 @@ async function lessonChecks(page) {
   })), "Glossary filters must wrap inside the viewport");
 }
 
+// Use real sequential keyboard focus: scrollIntoView() would hide a tab-bar regression.
+async function focusChecks(page, id) {
+  const target = {
+    "detail-kr": ".broker-chart-modes button",
+    compare: ".comparison-note textarea",
+    "account-tools": ".personal-form select",
+    support: ".personal-form .personal-primary",
+    notifications: ".personal-check input",
+  }[id];
+  if (!target) return;
+  for (let step = 0; step < 45; step++) {
+    await page.keyboard.press("Tab");
+    const result = await page.evaluate(async (selector) => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const element = document.activeElement;
+      const rect = element.getBoundingClientRect();
+      const bottom = [...document.querySelectorAll(".mobile-service-nav,.mobile-ticket-trigger")]
+        .reduce((edge, item) => item.getBoundingClientRect().height ? Math.min(edge, item.getBoundingClientRect().top) : edge, innerHeight);
+      return { found: element.matches(selector), y: rect.bottom, bottom, tag: element.tagName, className: element.className };
+    }, target);
+    if (result.tag === "BODY") break;
+    assert(result.y <= result.bottom + 1, `Fixed controls obscure keyboard focus: ${JSON.stringify(result)}`);
+    if (result.found) return;
+  }
+  assert.fail("Keyboard did not reach " + target);
+}
+
+async function historyDateChecks(page) {
+  await page.getByRole("button", { name: /검색·필터/ }).click();
+  await page.locator(".history-advanced summary").click();
+  const dates = page.locator(".history-advanced input[type=date]");
+  assert.equal(await dates.count(), 2);
+  for (const input of await dates.all()) {
+    await input.fill("2026-12-31");
+    const fits = await input.evaluate(element => {
+      const style = getComputedStyle(element);
+      const context = document.createElement("canvas").getContext("2d");
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const available = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return available >= context.measureText("12/31/2026").width + parseFloat(style.fontSize) + 8;
+    });
+    assert(fits, "Date field must fit the year and calendar control");
+  }
+}
+
 async function marketChecks(page, surface, width, releaseImages, armImageProbe) {
   const search = surface.locator("#search-card").getByRole("textbox").or(surface.locator("#search-card").getByRole("searchbox")).first();
   const ranked = surface.locator(".market-rankings-panel .ranked-list li").first();
@@ -328,6 +373,12 @@ async function scenario(width, theme, specs, { fontFallback = false, textScale =
         assert.deepEqual(current.errors, [], "Uncaught page errors");
         assert.deepEqual(current.writes, [], "Unexpected HTTP writes");
         if (stress || width === 390 || width === 1440) await capture(page, label);
+        if (stress && width === 320) {
+          await focusChecks(page, spec.id);
+          if (spec.id === "history") await historyDateChecks(page);
+          assert.deepEqual(current.errors, []);
+          assert.deepEqual(current.writes, []);
+        }
         if (spec.id === "learn") {
           await lessonChecks(page);
           assert.deepEqual(current.errors, []);
@@ -360,7 +411,7 @@ try {
     await scenario(720, "light", important, { zoomEquivalent: 2 });
     await scenario(390, "dark", important, { textScale: 1.25 });
     await scenario(320, "light", [
-      ...important, ...secondary.filter(({id}) => ["learn", "league", "profile", "worker"].includes(id)),
+      ...important, primary[5], ...secondary,
     ], { textScale: 1.25 });
     await scenario(390, "light", [recentSnapshot]);
   } else {

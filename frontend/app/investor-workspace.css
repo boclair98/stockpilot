@@ -54,6 +54,11 @@
 }
 
 html[data-theme="light"] { color-scheme: light; }
+.app .skip-link { font-size: .875rem; min-height: 44px; line-height: 1.6; }
+.stitch-workspace.product-edition :is(.watchlist-header-actions .watchlist-source, .command-trigger kbd) {
+  font-size: .75rem;
+  line-height: 1.5;
+}
 html[data-text="large"] { font-size: 112.5%; }
 html[data-theme="dark"] {
   color-scheme: dark;
@@ -117,6 +122,7 @@ html[data-theme],
   backdrop-filter: none;
 }
 
+.workspace-app .topbar .brand { min-height: 44px; align-items: center; }
 .stitch-workspace.product-edition .topbar .brand {
   margin: 0;
   gap: 8px;
@@ -1486,6 +1492,7 @@ main.comparison-page .topbar .brand > .pilot-mark,
   .stitch-workspace.product-edition.view-market .broker-rankings .stock-row-metric-label {
     display: inline;
     color: var(--ws-muted);
+    font-size: .75rem;
     font-weight: 600;
   }
   .stitch-workspace.product-edition.view-market .broker-rankings .consumer-stock-row :is(.stock-row-save, .stock-row-compare) {

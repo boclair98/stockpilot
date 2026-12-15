@@ -137,7 +137,7 @@ export function Profile() {
           </p>
           <a
             href="/api/me/export"
-            className="mt-3 inline-flex items-center rounded-md border bg-background px-3 py-2 text-[13px] font-medium hover:bg-muted"
+            className="mt-3 inline-flex min-h-11 items-center rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-muted"
           >
             내 데이터 다운로드
           </a>

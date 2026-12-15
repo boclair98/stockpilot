@@ -120,6 +120,11 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
     --mobile-nav-min-height: max(68px, calc(45px + 1.45rem));
     /* Other fixed elements reserve room for either one or two tab label lines. */
     --mobile-nav-height: max(var(--mobile-nav-min-height), calc(46px + 1.8rem));
+    scroll-padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + 12px);
+  }
+  :root:has(.view-detail .mobile-ticket-trigger) {
+    scroll-padding-top: calc(var(--sp-topbar-height) + 108px + env(safe-area-inset-top));
+    scroll-padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + 88px);
   }
 
   /* These controls are now available without leaving the current page. */
@@ -129,6 +134,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
   }
 
   html .mobile-service-nav.investor-mobile-nav {
+    grid-template-columns: 1fr 1fr 1.1fr 1.25fr 1fr;
     min-height: calc(var(--mobile-nav-min-height, var(--mobile-nav-height)) + env(safe-area-inset-bottom));
     height: auto;
     padding: 6px max(8px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
@@ -150,6 +156,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
     gap: 5px;
     border-radius: 8px;
     color: var(--ws-muted);
+    justify-content: flex-start;
   }
 
   .investor-mobile-nav > :is(a, button) > span {
