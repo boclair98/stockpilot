@@ -92,8 +92,12 @@ const money = (value: number, currency: Currency) =>
 
 export default function SimulationControlCenter({
   authenticated,
+  owner,
+  onSessionChange,
   onNotice,
 }: {
+  owner?: string;
+  onSessionChange?: () => void;
   authenticated: boolean;
   onNotice: (message: string) => void;
 }) {
@@ -114,13 +118,16 @@ export default function SimulationControlCenter({
       const request = new AbortController(); pending = request;
       setResult(previous => ({ owner: authenticated, statement: previous?.owner === authenticated ? previous.statement : null, loading: true, error: "", unauthorized: false }));
       try {
-        const payload = await requestJson<unknown>("/api/trading/statement", { credentials: "include", cache: "no-store", signal: request.signal }, 15_000);
+        const payload = await requestJson<unknown>("/api/trading/statement", { credentials: "include", cache: "no-store", signal: request.signal,
+          headers: owner ? {"X-StockPilot-Owner":owner} : undefined }, 15_000);
         if (controller.signal.aborted) return;
         if (!isStatementResponse(payload)) throw new Error("거래 명세서 응답을 확인하지 못했어요. 다시 조회해 주세요.");
+        if (payload.authenticated !== authenticated && onSessionChange) return onSessionChange();
         setResult({ owner: authenticated, statement: payload, loading: false, error: "", unauthorized: false });
       } catch (error: unknown) {
         if (controller.signal.aborted) return;
-        const unauthorized = error instanceof ApiRequestError && [401,403].includes(error.status || 0);
+        const unauthorized = error instanceof ApiRequestError && [401,403,412].includes(error.status || 0);
+        if (unauthorized && authenticated) onSessionChange?.();
         setResult(previous => ({ owner: authenticated, statement: !unauthorized && previous?.owner === authenticated ? previous.statement : null, loading: false, error: error instanceof Error ? error.message : "거래 명세서를 불러오지 못했어요.", unauthorized }));
       } finally { pending = null; }
     };
@@ -131,7 +138,7 @@ export default function SimulationControlCenter({
       window.clearTimeout(initial);
       window.clearInterval(timer);
     };
-  }, [expanded, authenticated, attempt]);
+  }, [expanded, authenticated, attempt, owner, onSessionChange]);
 
   const updatedAt = statement?.authenticated && statement.asOf
     ? new Date(statement.asOf).toLocaleTimeString("ko-KR", {
@@ -211,6 +218,7 @@ export default function SimulationControlCenter({
           {current?.error ? <div className="analytics-recovery" role="alert"><div><b>거래 명세서를 불러오지 못했어요</b><p>{current.error} {statement?.authenticated ? "아래는 마지막으로 확인한 이전 자료예요." : "확인되지 않은 잔액은 표시하지 않아요."}</p></div>{current.unauthorized ? <a href={signInHref("/")}>Google로 다시 로그인</a> : null}<button type="button" disabled={loading} onClick={() => setAttempt(value => value + 1)}>{loading ? "조회 중…" : "명세서 다시 조회"}</button></div> : null}
           {statement?.authenticated ? (
             <>
+              <p className="simulation-masked">금액 가리기를 해제하면 계좌 명세를 볼 수 있어요.</p>
               <div className="simulation-summary-grid">
                 <article><small>원화 총자산</small><b>{money(statement.equity.KRW, "KRW")}</b><span>현금 {money(statement.cash.KRW, "KRW")}</span></article>
                 <article><small>달러 총자산</small><b>{money(statement.equity.USD, "USD")}</b><span>현금 {money(statement.cash.USD, "USD")}</span></article>

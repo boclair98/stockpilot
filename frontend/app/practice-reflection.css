@@ -197,7 +197,7 @@ html[data-theme] .practice-app .practice-advance .next-day {
   font-size: .9375rem;
 }
 .prediction-report-head, .prediction-score { justify-content: space-between; }
-.prediction-report h2, .prediction-report a, .replay-review .replay-back {
+.prediction-report h2, .prediction-report a, .replay-review .replay-back, .replay-journal a {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -237,6 +237,13 @@ html[data-theme] .practice-app .practice-advance .next-day {
 .replay-review summary span { font-size: 14px; font-variant-numeric: tabular-nums; }
 .replay-review summary b { margin-inline-start: 8px; color: var(--ws-ink); }
 .replay-review .replay-memo { margin: 2px 0 14px; padding-inline-start: 12px; border-inline-start: 3px solid var(--ws-brand); overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.55; }
+.replay-review .replay-memo-hidden,
+html[data-private="true"] .replay-review .replay-memo { display: none; }
+html[data-private="true"] .replay-review .replay-memo-hidden { display: block; color: var(--ws-muted); font-size: .875rem; }
+.replay-journal { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ws-line); }
+.replay-journal p { margin: 0; color: var(--ws-muted); font-size: .875rem; line-height: 1.55; }
+.replay-journal #practice-exit-note { color: var(--ws-ink); font-weight: 600; margin-bottom: 4px; }
+.replay-journal a:focus-visible { outline: 2px solid var(--ws-brand); outline-offset: 2px; }
 .replay-review dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(135px,100%),1fr)); gap: 12px; padding: 14px; margin: 0 0 12px; background: var(--ws-soft); border-radius: 10px; }
 .replay-review dt { color: var(--ws-muted); font-size: 13px; }
 .replay-review dd { margin: 5px 0 0; color: var(--ws-ink); font-weight: 700; font-variant-numeric: tabular-nums; }

@@ -11,11 +11,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
+from app.core.identity import verify_web_owner
 from app.core.practice import require_practice_identity
 from app.models import TradeOrder
 from app.routes.order_history import DOMESTIC_EXCHANGES, US_EXCHANGES
 
-router = APIRouter(prefix="/api/trading", tags=["trading"])
+router = APIRouter(
+    prefix="/api/trading", tags=["trading"], dependencies=[Depends(verify_web_owner)]
+)
 KST = ZoneInfo("Asia/Seoul")
 METRICS = ("buyAmount", "sellAmount", "fees", "taxes", "realizedPnl")
 

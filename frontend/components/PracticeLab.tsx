@@ -448,6 +448,7 @@ export default function PracticeLab() {
                   <PredictionResult record={r} />
                 </summary>
                 <p className="replay-memo">{r.note || "남긴 메모가 없어요."}</p>
+                <p className="replay-memo-hidden">금액 가리기 · 판단 메모를 숨겼어요.</p>
                 <dl><div><dt>판단한 날 · {r.date}</dt><dd>{money(r.close, preset.currency)}</dd></div>
                   <div><dt>다음 자료 · {r.nextDate}</dt><dd>{money(r.nextClose, preset.currency)}</dd></div>
                   <div><dt>종가 등락률</dt><dd className={r.nextClose > r.close ? "price-rise" : r.nextClose < r.close ? "price-fall" : ""}>{r.nextClose > r.close ? "+" : ""}{((r.nextClose - r.close) / r.close * 100).toFixed(2)}%</dd></div></dl>
@@ -456,6 +457,15 @@ export default function PracticeLab() {
             {records.length > 0 && <p>두 날짜의 종가 차이예요. 내 계좌 수익률과는 달라요.</p>}
             {latest && !finished && <a className="replay-back" href="#practice-market">차트로 돌아가기</a>}
             <button type="button" className="reset-replay" onClick={reset}><RotateCcw size={15} aria-hidden="true" /> 처음부터 다시</button>
+            {latest && (
+              <div className="replay-journal">
+                <p id="practice-exit-note">화면을 나가면 연습 기록과 메모가 사라져요. 모의계좌나 투자일지에 저장되지 않아요.</p>
+                <p>투자일지는 로그인 후 모의계좌에서 체결한 종목을 골라 직접 작성해요.</p>
+                <Link href="/growth#license-journal" aria-describedby="practice-exit-note">
+                  연습을 마치고 투자일지 보기 <ArrowRight size={16} aria-hidden="true" />
+                </Link>
+              </div>
+            )}
           </section>
         </section>
       )}

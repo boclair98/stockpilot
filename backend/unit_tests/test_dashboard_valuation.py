@@ -1,5 +1,6 @@
 """Actual report response checks with all database and external boundaries stubbed."""
 
+from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
@@ -31,7 +32,8 @@ async def isolated_dashboard(monkeypatch, positions, quotes, missing=()):
 
     class ReadOnlySession:
         def __init__(self):
-            self.rows = [[], positions, orders, []]
+            history = [SimpleNamespace(snapshot_date=date(2026, 3, 12), return_rate=Decimal("1.25"))]
+            self.rows = [[], positions, orders, history]
 
         async def get(self, model, actual_owner):
             assert model is engagement.TradingAccount and actual_owner == owner
@@ -82,14 +84,16 @@ async def isolated_dashboard(monkeypatch, positions, quotes, missing=()):
     session = ReadOnlySession()
     body = await engagement.dashboard(owner, session)
     assert not session.rows
-    assert len(snapshots) == len(performance_inputs) == 1
-    assert snapshots == performance_inputs
-    return body["report"], snapshots[0]
+    report = body["report"]
+    assert report["history"] == [{"date": "2026-03-12", "returnRate": 1.25}]
+    assert len(performance_inputs) == 1
+    assert snapshots == (performance_inputs if report["valuationComplete"] else [])
+    return report, performance_inputs[0]
 
 
 @pytest.mark.asyncio
 async def test_report_quotes_are_complete_and_existing_financial_numbers_unchanged(monkeypatch):
-    report, snapshot = await isolated_dashboard(
+    report, equity = await isolated_dashboard(
         monkeypatch,
         [position("005930", "KRX", "3", "20"), position()],
         {"005930": {"price": "15"}, "AAPL": {"price": "12.5"}},
@@ -99,10 +103,10 @@ async def test_report_quotes_are_complete_and_existing_financial_numbers_unchang
     assert all(row["valuationBasis"] == "QUOTE" for row in report["allocations"])
     assert [row["value"] for row in report["allocations"]] == [45, 25]
     assert report["equity"] == {"KRW": 1045, "USD": 125}
-    assert snapshot == (Decimal("1045"), Decimal("125"))
-    assert report["returnRate"]["KRW"] == float(engagement.return_rate(snapshot[0], engagement.INITIAL_KRW))
-    assert report["returnRate"]["USD"] == float(engagement.return_rate(snapshot[1], engagement.INITIAL_USD))
-    assert report["returnRate"]["combined"] == float(engagement.combined_return_rate(*snapshot))
+    assert equity == (Decimal("1045"), Decimal("125"))
+    assert report["returnRate"]["KRW"] == float(engagement.return_rate(equity[0], engagement.INITIAL_KRW))
+    assert report["returnRate"]["USD"] == float(engagement.return_rate(equity[1], engagement.INITIAL_USD))
+    assert report["returnRate"]["combined"] == float(engagement.combined_return_rate(*equity))
     assert report["tradeCount"] == 1 and report["winRate"] == 100
     assert report["realizedPnl"] == {"KRW": 0, "USD": 3.5}
     assert report["totalCosts"] == {"KRW": 0, "USD": 0.35}
@@ -110,8 +114,8 @@ async def test_report_quotes_are_complete_and_existing_financial_numbers_unchang
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("quote", [None, {}, {"price": None}])
-async def test_missing_quote_marks_cost_without_changing_fallback_snapshot_or_filled_stats(monkeypatch, quote):
-    report, snapshot = await isolated_dashboard(monkeypatch, [position()], {"AAPL": quote})
+async def test_missing_quote_preserves_cost_and_filled_stats_without_writing_snapshot(monkeypatch, quote):
+    report, equity = await isolated_dashboard(monkeypatch, [position()], {"AAPL": quote})
     assert report["valuationComplete"] is False
     assert report["estimatedPositions"] == 1 and report["unavailablePositions"] == 0
     assert report["allocations"] == [{
@@ -119,25 +123,26 @@ async def test_missing_quote_marks_cost_without_changing_fallback_snapshot_or_fi
         "value": 20, "valuationBasis": "COST",
     }]
     assert report["equity"] == {"KRW": 1000, "USD": 120}
-    assert snapshot == (Decimal("1000"), Decimal("120"))
+    assert equity == (Decimal("1000"), Decimal("120"))
+    assert report["returnRate"]["combined"] == float(engagement.combined_return_rate(*equity))
     assert report["tradeCount"] == 1 and report["realizedPnl"]["USD"] == 3.5
 
 
 @pytest.mark.asyncio
 async def test_missing_catalog_counts_excluded_positions_without_inventing_currency_or_value(monkeypatch):
-    report, snapshot = await isolated_dashboard(
+    report, equity = await isolated_dashboard(
         monkeypatch, [position("MISSING", "OLD", "100", "999")], {}, missing={"MISSING"},
     )
     assert report["valuationComplete"] is False
     assert report["unavailablePositions"] == 1 and report["estimatedPositions"] == 0
     assert report["allocations"] == []
     assert report["equity"] == {"KRW": 1000, "USD": 100}
-    assert snapshot == (Decimal("1000"), Decimal("100"))
+    assert equity == (Decimal("1000"), Decimal("100"))
 
 
 @pytest.mark.asyncio
 async def test_mixed_catalog_and_cost_fallbacks_preserve_separate_counts_and_existing_values(monkeypatch):
-    report, snapshot = await isolated_dashboard(
+    report, equity = await isolated_dashboard(
         monkeypatch,
         [position("005930", "KRX", "3", "20"), position(), position("MISSING", "OLD")],
         {"005930": {"price": "15"}}, missing={"MISSING"},
@@ -146,4 +151,12 @@ async def test_mixed_catalog_and_cost_fallbacks_preserve_separate_counts_and_exi
     assert report["estimatedPositions"] == report["unavailablePositions"] == 1
     assert [row["valuationBasis"] for row in report["allocations"]] == ["QUOTE", "COST"]
     assert [row["value"] for row in report["allocations"]] == [45, 20]
-    assert snapshot == (Decimal("1045"), Decimal("120"))
+    assert equity == (Decimal("1045"), Decimal("120"))
+
+
+@pytest.mark.asyncio
+async def test_cash_only_dashboard_still_records_snapshot(monkeypatch):
+    report, equity = await isolated_dashboard(monkeypatch, [], {})
+    assert report["valuationComplete"] is True
+    assert report["allocations"] == []
+    assert equity == (Decimal("1000"), Decimal("100"))

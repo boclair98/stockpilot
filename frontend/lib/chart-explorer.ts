@@ -19,9 +19,13 @@ function ema(period: number) {
 function indicators(history: StockHistoryPoint[]) {
   const fast = ema(12), slow = ema(26), signalLine = ema(9);
   let gain = 0, loss = 0;
-  return history.map(({ close, date }, index) => {
+  return history.map(({ close, date, volume }, index) => {
+    const previous = history[index - 1];
+    // Compare adjacent observations before cropping. A missing volume is
+    // neither zero nor a reason to skip back to an older trading date.
+    const volumeChange = volume == null || previous?.volume == null ? null : volume - previous.volume;
     if (index) {
-      const delta = close - history[index - 1].close;
+      const delta = close - previous.close;
       // Wilder's first 14 changes have equal weights, then smooth by 1/14.
       const divisor = Math.min(index, 14);
       gain += (Math.max(0, delta) - gain) / divisor;
@@ -35,7 +39,7 @@ function indicators(history: StockHistoryPoint[]) {
     const window = history.slice(Math.max(0, index - 19), index + 1);
     const average = index < 19 ? null : close + window.reduce((sum, item) => sum + (item.close - close), 0) / 20;
     const spread = average === null ? 0 : 2 * Math.sqrt(window.reduce((sum, item) => sum + (item.close - average) ** 2, 0) / 20);
-    return { date, count: index + 1, rsi, macd, signal, histogram, average,
+    return { date, count: index + 1, previousDate: previous?.date, volumeChange, rsi, macd, signal, histogram, average,
       upper: average === null ? null : average + spread, lower: average === null ? null : average - spread };
   });
 }
@@ -66,11 +70,15 @@ export function explorerSeriesData(history: StockHistoryPoint[], days: number) {
   };
 }
 
-export function zoomExplorerRange(range: { from: number; to: number } | null, total: number, direction: "in" | "out", selected = -1) {
-  if (!range || !Number.isFinite(range.from) || !Number.isFinite(range.to) || range.to <= range.from || !Number.isInteger(total) || total < 1) return null;
-  const minimum = total <= 7 ? Math.min(2, total) : 5;
-  const width = Math.max(minimum, Math.min(total + 2, (range.to - range.from) * (direction === "in" ? .65 : 1.5)));
+export function zoomExplorerRange(range: { from: number; to: number } | null, total: number, direction: "in" | "out" | "pan", selected = -1) {
+  if (!range || !Number.isFinite(range.from) || !Number.isFinite(range.to) || range.to <= range.from || !Number.isInteger(total) || total < 2) return null;
+  if (direction === "pan" && (selected < 0 || selected >= total || (selected >= range.from && selected <= range.to))) return null;
+  // Logical indices include both endpoints. Pan at the current scale, even
+  // after pinch-zooming further in than the button's minimum window.
+  const span = range.to - range.from;
+  const minimum = Math.min(span, total <= 7 ? 2 : 5);
+  const width = Math.min(total - 1, direction === "pan" ? span : direction === "in" ? Math.max(minimum, span * .65) : span * 1.5);
   const center = selected >= 0 && selected < total ? selected : (range.to + range.from) / 2;
-  const from = Math.max(-1, Math.min(total + 1 - width, center - width / 2));
+  const from = Math.max(0, Math.min(total - 1 - width, center - width / 2));
   return { from, to: from + width };
 }

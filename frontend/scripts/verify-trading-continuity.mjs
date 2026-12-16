@@ -11,7 +11,12 @@ const { chromium } = require(process.env.STOCKPILOT_PLAYWRIGHT || "playwright");
 const mobile = { width: 390, height: 844 };
 const desktop = { width: 1440, height: 900 };
 const profile = { coders_id: "00000000-0000-0000-0000-000000000123", display_name: "격리 검증", email: null, picture: null };
+const filled = {
+  id: "00000000-0000-0000-0000-000000000031", side: "BUY", quantity: 1, currency: "KRW",
+  status: "FILLED", fillPrice: 72_000, executionGross: "72000",
+};
 const portfolio = {
+  webOwner: profile.coders_id,
   authenticated: true, cash: { KRW: 90_000, USD: 0 }, positions: [], orders: [], protections: [],
   positionCoverageComplete: true, estimatedPositions: 0,
 };
@@ -44,12 +49,15 @@ async function verify(viewport, run) {
       const path = url.pathname;
       if (url.origin !== origin) return route.abort();
       if (path === "/api/trading/orders" && req.method() === "POST") {
+        assert.equal(req.headers()["x-stockpilot-owner"], profile.coders_id);
         state.orders.push({ body: req.postDataJSON(), key: req.headers()["idempotency-key"] });
         await state.receipt.ready;
-        return route.fulfill({ status: 201, json: {
-          id: "00000000-0000-0000-0000-000000000031", side: "BUY", quantity: 1, currency: "KRW",
-          status: "FILLED", fillPrice: 72_000, executionGross: "72000",
+        if (state.lost) return route.abort("connectionreset");
+        if (state.reject) return route.fulfill({ status: 422, json: {
+          ...filled, status: "REJECTED", riskCode: state.reject, fillPrice: null, executionGross: null, detail: "격리 주문 거절",
         } });
+        if (state.inFlight) return route.fulfill({ status: 409, headers: { "Retry-After": "2" }, body: "{" });
+        return route.fulfill({ status: 201, json: filled });
       }
       if (!["GET", "HEAD"].includes(req.method()) || path.startsWith("/api/auth/")) {
         errors.push(`Unexpected ${req.method()} ${path}`);
@@ -58,8 +66,25 @@ async function verify(viewport, run) {
       if (!path.startsWith("/api/")) return route.continue();
       const asOf = new Date().toISOString();
       const respond = (json, status = 200) => route.fulfill({ status, json });
+      if (path.startsWith("/api/trading/orders/request/")) {
+        assert.equal(req.headers()["x-stockpilot-owner"], profile.coders_id);
+        assert.equal(path, "/api/trading/orders/request/" + state.orders[0].key);
+        if (state.notFound) return respond({}, 404);
+        return respond(filled);
+      }
+      if (path === "/api/trading/orders/history") {
+        assert.equal(req.headers()["x-stockpilot-owner"], profile.coders_id);
+        assert.equal(url.searchParams.get("orderId"), filled.id);
+        if (state.expired) return respond({}, 412);
+        const row = { ...filled, symbol: "005930", name: "삼성전자", market: "KR", exchange: "KRX",
+          orderType: "MARKET", fee: 10.8, tax: 0, grossAmount: 72000, realizedPnl: null, createdAt: asOf,
+          executionAmounts: { gross: "72000", costs: "10.8", net: "72010.8", realized: null } };
+        if (state.wrongId) row.id = "99999999-9999-9999-9999-000000000031";
+        return respond({ items: state.empty ? [] : [row], asOf, hasMore: false, nextCursor: null });
+      }
       if (path === "/api/trading/portfolio") {
-        if (state.guest) return respond({ ...portfolio, authenticated: false });
+        if (state.guest) return respond({ ...portfolio, webOwner: undefined, authenticated: false });
+        if (state.mismatch) return respond({ ...portfolio, webOwner: "another-owner" });
         return state.failPortfolio ? respond({}, 503) : respond(portfolio);
       }
       if (state.guest && (path === "/api/personal/saved" || path === "/api/me")) {
@@ -73,6 +98,7 @@ async function verify(viewport, run) {
       }
       const stock = stocks.find(item => item.symbol === url.searchParams.get("symbol"));
       if (path === "/api/trading/quote" && stock) {
+        state.quotes = (state.quotes || 0) + 1;
         const held = state.quote;
         if (held?.symbol === stock.symbol) {
           await held.ready;
@@ -81,7 +107,10 @@ async function verify(viewport, run) {
         return respond({ ...stock, asOf });
       }
       if (path === "/api/features/history") return respond({ ...stock, asOf, items: [] });
-      if (path.startsWith("/api/company/")) return respond({ available: false, configured: false });
+      if (path.startsWith("/api/company/")) {
+        if (state.preparing) return respond({ detail: "DART 기업 목록을 불러오고 있습니다. 10초 후 다시 조회해 주세요." }, 503);
+        return respond({ symbol: path.split("/").pop(), available: false, configured: true });
+      }
       if (path === "/api/features/dashboard") return respond({ authenticated: true, watchlist: [], alerts: [], unreadAlerts: 0 });
       return respond({ items: [] });
     });
@@ -259,7 +288,14 @@ async function verifyTicket(page, state) {
   const key = order.headers()["idempotency-key"];
   assert(key);
   assert.deepEqual(await pending(), { key, owner: profile.coders_id }, "Persist only the key and verified owner");
+  state.inFlight = isMobile;
   state.receipt.release();
+  if (isMobile) {
+    const check = page.getByRole("button", { name: "처리 결과 조회" });
+    await check.waitFor();
+    assert.equal((await pending()).key, key, "A truncated in-flight reply cannot release the order key");
+    await check.click();
+  }
   await page.getByRole("region", { name: "최근 주문 처리 결과" }).getByText("모의 매수 체결").waitFor();
   assert.equal(await pending(), null);
   await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -270,6 +306,87 @@ async function verifyTicket(page, state) {
     symbol: "005930", market: "KR", exchange: "KRX", side: "BUY", orderType: "MARKET",
     quantity: 1, limitPrice: null, triggerPrice: null,
   });
+  state.wrongId = true;
+  const open = page.getByRole("button", { name: "이 주문 상세" });
+  await open.press("Enter");
+  const detail = page.getByRole("dialog", { name: "주문 상세 기록" });
+  await detail.getByRole("alert").waitFor();
+  assert.equal(await detail.locator(".history-row").count(), 0, "Same suffix is not an identity");
+  state.wrongId = false;
+  state.empty = true;
+  const retry = detail.getByRole("button", { name: "다시 조회" });
+  await retry.click();
+  await detail.getByText(/해당 주문을 찾지 못했어요/).waitFor();
+  state.empty = false;
+  await retry.click();
+  await detail.getByText(filled.id).waitFor();
+  assert.match(await detail.innerText(), /72,010\.8/);
+  assert(!page.url().includes(filled.id));
+  await page.evaluate(() => document.documentElement.dataset.private = "true");
+  assert(await detail.getByText(filled.id).isHidden());
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.activeElement?.textContent === "이 주문 상세");
+  state.expired = true;
+  await open.click();
+  await page.locator(".account-expired").waitFor();
+  assert.equal(await page.locator(".release-order-result,.history-row").count(), 0);
+  assert.equal(state.orders.length, 1);
+}
+
+async function verifyChangedOwner(page, state) {
+  state.mismatch = true;
+  await page.goto(origin + "/?view=detail&market=KR&exchange=KRX&symbol=005930", { waitUntil: "domcontentloaded" });
+  await page.locator(".account-expired").waitFor();
+  assert.equal(await page.locator("#order-ticket,.private-value").count(), 0);
+  assert.equal(state.orders.length, 0);
+}
+
+async function verifyRecovery(page, state) {
+  state.preparing = true;
+  await page.goto(origin + "/?view=detail&market=KR&exchange=KRX&symbol=005930", { waitUntil: "domcontentloaded" });
+  const company = page.locator(".company-insight");
+  await company.getByText("DART 기업 목록을 준비하고 있어요").waitFor();
+  state.preparing = false;
+  await company.getByRole("button", { name: "다시 불러오기" }).click();
+  await company.getByText("DART 기업정보가 아직 없어요").waitFor();
+  const receipt = page.locator(".release-order-result");
+  const submit = async () => {
+    const ticket = page.locator("#order-ticket");
+    await ticket.getByLabel("주문 수량", { exact: true }).fill("1");
+    await ticket.getByRole("button", { name: "모의 매수 주문 확인", exact: true }).click();
+    const confirm = page.locator(".order-confirm");
+    for (const box of await confirm.getByRole("checkbox").all()) if (await box.isEnabled()) await box.check();
+    const send = confirm.getByRole("button", { name: "가상매수 확정" });
+    await send.evaluate(button => { button.click(); button.click(); });
+    await confirm.waitFor({ state: "hidden" });
+  };
+  state.receipt.release();
+  state.reject = "STALE_MARKET_DATA";
+  await submit();
+  await receipt.getByText(/시세를 다시 조회/).waitFor();
+  const before = state.quotes;
+  const refresh = page.getByRole("button", { name: "시세 다시 조회" });
+  await refresh.click();
+  await refresh.waitFor({ state: "hidden" });
+  assert.equal(state.quotes, before + 1);
+  state.reject = "INSUFFICIENT_CASH";
+  await submit();
+  await receipt.getByText(/잔액을 확인/).waitFor();
+  assert.equal(state.orders.length, 2);
+  state.reject = null;
+  state.orders = [];
+  state.lost = state.notFound = true;
+  await submit();
+  const lookup = receipt.getByRole("button", { name: "처리 결과 조회" });
+  await lookup.click();
+  await receipt.getByText(/아직 저장된 결과/).waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await lookup.waitFor();
+  assert.equal(await receipt.getByText("원래 주문 다시 보내기").count(), 0);
+  state.notFound = false;
+  await lookup.click();
+  await receipt.getByText("모의 매수 체결").waitFor();
+  assert.equal(state.orders.length, 1, "Repeated clicks and response loss must not duplicate a submission");
 }
 
 try {
@@ -278,6 +395,8 @@ try {
   await verify(mobile, verifyTicket);
   await verify(desktop, verifyTicket);
   await verify(mobile, verifyGuestFavorites);
+  await verify(desktop, verifyChangedOwner);
+  await verify(desktop, verifyRecovery);
 } finally {
   await browser.close();
 }

@@ -26,10 +26,29 @@ export function seoulDate(value: string) {
 const decimal = (value: unknown): value is string =>
   typeof value === "string" && /^-?\d{1,32}(?:\.\d{1,10})?$/.test(value);
 
-function validAmounts(amounts: ExecutionAmounts | null | undefined) {
-  return amounts == null || (decimal(amounts.gross) && !amounts.gross.startsWith("-")
-    && decimal(amounts.costs) && !amounts.costs.startsWith("-") && decimal(amounts.net)
-    && (amounts.realized === null || decimal(amounts.realized)));
+// Reconstruct each numeric column at its ledger scale, before multiplying or
+// adding. Rounding a floating point product would lose fractional-share costs.
+function column(value: number | null, places: number) {
+  if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) >= 10 ** (18 - places)) return null;
+  const text = value.toFixed(places);
+  return Number(text) === value ? BigInt(text.replace(".", "")) : null;
+}
+
+function validAmounts(row: HistoryOrder) {
+  if ((row.fee !== null && row.fee < 0) || (row.tax !== null && row.tax < 0)) return false;
+  const amounts = row.executionAmounts;
+  if (amounts == null) return true; // Older responses have no exact breakdown.
+  if (row.status !== "FILLED" || row.fillPrice === null || !row.currency ||
+    !["BUY","SELL"].includes(row.side) || !decimal(amounts.gross) || !decimal(amounts.costs) ||
+    !decimal(amounts.net) || (amounts.realized !== null && (row.side !== "SELL" || !decimal(amounts.realized)))) return false;
+  const gross = units(amounts.gross), costs = units(amounts.costs);
+  const price = column(row.fillPrice, 4), quantity = column(row.quantity, 6);
+  const fee = column(row.fee, 4), tax = column(row.tax, 4);
+  return price !== null && quantity !== null && fee !== null && tax !== null &&
+    gross > 0n && gross === price * quantity && Number(amounts.gross) === row.grossAmount &&
+    costs === (fee + tax) * 1_000_000n &&
+    (amounts.realized === null ? row.realizedPnl === null : Number(amounts.realized) === row.realizedPnl) &&
+    units(amounts.net) === (row.side === "BUY" ? gross + costs : gross - costs);
 }
 
 const scale = 10_000_000_000n;
@@ -73,7 +92,7 @@ export function validHistoryPage(value: unknown): value is HistoryPage {
   return Array.isArray(page.items) && page.items.length <= 50 && typeof page.hasMore === "boolean"
     && (page.hasMore ? page.items.length > 0 && typeof page.nextCursor === "string" && page.nextCursor.length > 0 : page.nextCursor === null)
     && typeof page.asOf === "string" && Number.isFinite(Date.parse(page.asOf))
-    && page.items.every(row => row && typeof row === "object" && validAmounts(row.executionAmounts)
+    && page.items.every(row => row && typeof row === "object" && validAmounts(row)
       && [row.id,row.symbol,row.exchange,row.side,row.orderType,row.status].every(v=>typeof v==="string"&&v.length>0)
       && (row.name === null || typeof row.name === "string")
       && [null,"KR","US"].includes(row.market) && [null,"KRW","USD"].includes(row.currency)

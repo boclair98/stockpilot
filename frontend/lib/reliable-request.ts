@@ -15,12 +15,13 @@ export async function requestJson<T>(url: string, options: RequestInit = {}, tim
   const timer = setTimeout(abort, timeoutMs);
   try {
     const response = await fetch(url, { ...options, signal: controller.signal });
+    const inFlight = response.status === 409 && response.headers?.has("Retry-After");
     let data: unknown;
     try { data = await response.json(); }
-    catch { throw new ApiRequestError("응답 내용을 확인하지 못했어요.", response.status, mutation && (response.ok || response.status >= 500)); }
+    catch { throw new ApiRequestError("응답 내용을 확인하지 못했어요.", response.status, mutation && (response.ok || response.status >= 500 || inFlight)); }
     if (!response.ok) {
       const detail = data && typeof data === "object" ? (data as Record<string, unknown>).detail : null;
-      throw new ApiRequestError(typeof detail === "string" ? detail : response.status === 401 ? "로그인이 만료됐어요. 다시 로그인해 주세요." : "요청을 처리하지 못했어요. 잠시 후 다시 확인해 주세요.", response.status, mutation && response.status >= 500, data);
+      throw new ApiRequestError(typeof detail === "string" ? detail : response.status === 401 ? "로그인이 만료됐어요. 다시 로그인해 주세요." : "요청을 처리하지 못했어요. 잠시 후 다시 확인해 주세요.", response.status, mutation && (response.status >= 500 || inFlight), data);
     }
     return data as T;
   } catch (error) {

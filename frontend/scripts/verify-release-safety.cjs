@@ -58,6 +58,16 @@ const request=compile('lib/reliable-request.ts');
   fetchImpl=async()=>{throw new Error('offline');};
   await assert.rejects(request.requestJson('/test',{method:'POST'}),e=>e.uncertain);
   assert.equal(calls-before,1,'mutation must never automatically retry');
+  for(const broken of [false,true]){
+    fetchImpl=async()=>({ok:false,status:409,headers:{has:key=>key==='Retry-After'},json:async()=>{
+      if(broken) throw new Error('truncated');
+      return {detail:'동일 주문이 처리 중입니다.'};
+    }});
+    await assert.rejects(request.requestJson('/api/trading/orders',{method:'POST'}),e=>e.status===409&&e.uncertain);
+  }
+  for(const [riskCode,action] of [['INSUFFICIENT_CASH','잔액'],['INSUFFICIENT_POSITION','매도 가능'],['STALE_MARKET_DATA','시세']]){
+    assert(describeOrderReceipt({...triggered,status:'REJECTED',riskCode},'삼성전자',neverFormat).guidance.includes(action));
+  }
   fetchImpl=(_,opts)=>new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(new Error('aborted'))));
   await assert.rejects(request.requestJson('/test',{method:'POST'},10),e=>e.uncertain);
   const throwing={getItem(){throw new Error('denied');},setItem(){throw new Error('quota');},removeItem(){throw new Error('denied');}};

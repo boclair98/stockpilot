@@ -22,7 +22,7 @@ import PilotNavigation from "./PilotNavigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { signInHref } from "@/lib/identity";
-import { growthReflection, HORIZON_LABEL, reviewPrompt } from "@/lib/growth-reflection";
+import { failedPlanComparison, growthReflection, HORIZON_LABEL, reviewPrompt } from "@/lib/growth-reflection";
 import FinancialSafetyReport, { type FinancialSafetyData } from "@/components/FinancialSafetyReport";
 import InvestmentLicense, { ReflectionGuide, type InvestmentLicenseData } from "@/components/InvestmentLicense";
 import PortfolioAnalytics from "@/components/PortfolioAnalytics";
@@ -81,6 +81,7 @@ type Journal = {
 };
 type GrowthData = {
   authenticated: boolean;
+  webOwner?: string;
   challenge: Challenge;
   streak: number;
   skill: Skill | null;
@@ -125,6 +126,58 @@ function rateLabel(rate: number | null) {
   return rate === null ? "미설정" : `${rate}%`;
 }
 
+function JournalComparison({ journals }: { journals: Journal[] }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const comparison = failedPlanComparison(journals, selected);
+  if (!comparison) return null;
+  const { choices, pair, question } = comparison;
+  const dates = choices.map(item => new Date(item.createdAt).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }));
+  const rows = [
+    { label: "매매 이유", values: pair.map(item => item.thesis) },
+    { label: "처음 세운 계획", values: pair.map(item =>
+      `${HORIZON_LABEL[item.horizon]} · 확신 ${item.confidence}/5 · 목표 ${rateLabel(item.targetReturn)} · 손절 ${rateLabel(item.stopLoss)}`) },
+    { label: "내가 남긴 복기", values: pair.map(item => item.review) },
+  ];
+
+  return (
+    <details className="journal-comparison growth-sensitive">
+      <summary id="journal-comparison">‘계획 실패’로 복기한 일지 비교하기 · {choices.length}건</summary>
+      <p>최근 일지 {journals.length}건 중 직접 ‘계획 실패’로 표시한 기록이에요. 실제 손익을 뜻하지 않아요.</p>
+      <div className="journal-pair">
+        {pair.map((journal, side) => {
+          const label = side === 0 ? "일지 A" : "일지 B";
+          const index = choices.indexOf(journal);
+          return choices.length === 2 ? (
+            <div key={side}><b>{label} · {journal.name}</b> {dates[index]}</div>
+          ) : (
+              <label key={side}>{label} · {journal.name}
+              <select value={index} onChange={event => {
+                const chosen = choices[Number(event.target.value)];
+                setSelected(pair.map((item, i) => (i === side ? chosen : item).id));
+              }}>
+                {dates.map((date, i) => (
+                  <option key={i} value={i} disabled={choices[i] === pair[1 - side]}>{i + 1}. {date}{i !== index && ` · ${choices[i].name}`}</option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
+      </div>
+      <dl>
+        {rows.map(row => (
+          <div key={row.label}>
+            <dt>{row.label}</dt>
+            {row.values.map((value, side) => <dd key={side}><b>{side === 0 ? "A" : "B"}</b>{value}</dd>)}
+          </div>
+        ))}
+      </dl>
+      <p role="status">{question}</p>
+      <p>다음 종가를 열기 전에 판단을 바꿀 조건 한 가지를 연습 화면의 ‘판단 메모’에 적어보세요.</p>
+      <Link href="/practice">과거 시세로 연습하기</Link>
+    </details>
+  );
+}
+
 function ChallengeLine({ values }: { values: number[] }) {
   const points = useMemo(() => {
     if (!values.length) return "";
@@ -154,6 +207,7 @@ export default function GrowthHub() {
   const [readError, setReadError] = useState("");
   const activeRead = useRef<AbortController | null>(null);
   const sessionVersion = useRef(0);
+  const verifiedOwner = useRef<string | undefined>(undefined);
   const writing = useRef(false);
   const [journalStock, setJournalStock] = useState("");
   const [thesis, setThesis] = useState("");
@@ -164,12 +218,23 @@ export default function GrowthHub() {
 
   const reflection = data?.authenticated ? growthReflection(data.journals, !!data.recentOrders.length) : null;
   const nextReview = data?.authenticated ? data.journals.find(journal => !journal.review?.trim()) : null;
+  const overviewReady = data !== null;
+
+  // The license and weekly activity load above the destination of the practice link.
+  useEffect(() => {
+    if (!overviewReady || location.hash !== "#license-journal") return;
+    const section = document.getElementById("license-journal");
+    if (!section || (document.activeElement !== document.body && document.activeElement !== section)) return;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [overviewReady]);
 
   const expireSession = useCallback(() => {
     sessionVersion.current++;
+    verifiedOwner.current = undefined;
     activeRead.current?.abort();
     setData(null);
-    setReadError("로그인이 만료됐어요. 성장 기록을 다시 확인해 주세요.");
+    setReadError("로그인이 만료됐어요. 계정이 바뀌었다면 성장 기록을 다시 확인해 주세요.");
     setJournalStock("");
     setThesis("");
     setTargetReturn("");
@@ -186,12 +251,15 @@ export default function GrowthHub() {
     try {
       const next = await requestJson<GrowthData>("/api/growth/overview", {
         credentials: "include",
+        headers: verifiedOwner.current ? { "X-StockPilot-Owner": verifiedOwner.current } : undefined,
         cache: "no-store",
         signal: controller.signal,
       });
       if (!isOverview(next)) throw new Error("성장 기록의 응답을 확인하지 못했어요.");
       if (controller.signal.aborted) return;
+      if (verifiedOwner.current && next.webOwner !== verifiedOwner.current) return expireSession();
       if (!next.authenticated) expireSession();
+      else verifiedOwner.current = next.webOwner;
       setData(next);
       setReadError("");
       setNotice(null);
@@ -201,7 +269,7 @@ export default function GrowthHub() {
       }
     } catch (reason) {
       if (controller.signal.aborted) return;
-      if (reason instanceof ApiRequestError && reason.status === 401) expireSession();
+      if (reason instanceof ApiRequestError && [401, 403, 412].includes(reason.status ?? 0)) expireSession();
       else setReadError(reason instanceof Error ? reason.message : "성장 기록을 불러오지 못했어요.");
     } finally { if (activeRead.current === controller) activeRead.current = null; }
   }, [expireSession]);
@@ -212,6 +280,10 @@ export default function GrowthHub() {
       <section className="growth-feedback" role="status">
         {notice.message}
         {notice.uncertain && <button type="button" className="audit-retry" disabled={busy} onClick={() => void load()}>기록 다시 조회</button>}
+        {notice.saved && data?.authenticated && data.journals.some(item => item.id === target && item.outcome === "LOSS")
+          && failedPlanComparison(data.journals) && (
+            <span className="growth-sensitive"><a href="#journal-comparison">계획 실패 일지 비교로 이동</a></span>
+          )}
         {notice.saved && data?.license && <a href="#growth-license">면허와 다음 미션 확인하기</a>}
       </section>
     );
@@ -228,6 +300,10 @@ export default function GrowthHub() {
       return null;
     }
     if (writing.current) return null;
+    if (!verifiedOwner.current || verifiedOwner.current !== data.webOwner) {
+      expireSession();
+      return null;
+    }
     writing.current = true;
     const version = sessionVersion.current;
     activeRead.current?.abort();
@@ -237,7 +313,7 @@ export default function GrowthHub() {
       const body = await requestJson<GrowthData | { removed: boolean }>(url, {
         ...options,
         credentials: "include",
-        headers: { "Content-Type": "application/json", ...options.headers },
+        headers: { "Content-Type": "application/json", ...options.headers, "X-StockPilot-Owner": verifiedOwner.current },
       });
       if (version !== sessionVersion.current) return null;
       if (options.method === "DELETE" && body && "removed" in body && body.removed === true) {
@@ -246,12 +322,13 @@ export default function GrowthHub() {
         return null;
       }
       if (!body || "removed" in body || !isOverview(body) || !body.authenticated) throw new ApiRequestError("저장 결과를 확인하지 못했어요.", null, true);
+      if (body.webOwner !== verifiedOwner.current) { expireSession(); return null; }
       setData(body);
       setReadError("");
       return body;
     } catch (error) {
       if (version !== sessionVersion.current) return null;
-      if (error instanceof ApiRequestError && error.status === 401) {
+      if (error instanceof ApiRequestError && [401, 403, 412].includes(error.status ?? 0)) {
         expireSession();
         return null;
       }
@@ -369,7 +446,7 @@ export default function GrowthHub() {
       )}
 
       {data && <div id="license-analytics">
-        <PortfolioAnalytics key={data.authenticated ? "member" : "guest"} guest={!data.authenticated} onExpired={expireSession} />
+        <PortfolioAnalytics key={data.webOwner ?? "guest"} guest={!data.authenticated} owner={data.webOwner} onExpired={expireSession} />
         {data.authenticated && <p className="growth-hidden">금액 가리기가 켜져 있어 투자 성과를 숨겼어요.</p>}
       </div>}
 
@@ -505,14 +582,20 @@ export default function GrowthHub() {
         )}
       </section>
 
-      <section className="journal-section" id="license-journal">
+      <section className="journal-section" id="license-journal" tabIndex={-1} aria-labelledby="journal-title">
         <div className="growth-section-head">
           <span><BookOpenCheck size={18} /></span>
-          <div><p>PRIVATE JOURNAL</p><h2>투자일지와 복기</h2></div>
+          <div><p>PRIVATE JOURNAL</p><h2 id="journal-title">투자일지와 복기</h2></div>
           <em>본인에게만 공개</em>
         </div>
+        {data?.authenticated && <JournalComparison journals={data.journals} />}
         {!data ? (
-          <p>{readError ? "일지를 불러오지 못했어요." : "투자일지를 확인하고 있어요…"}</p>
+          readError ? (
+            <div className="growth-feedback">
+              일지를 불러오지 못했어요.
+              <button type="button" className="audit-retry" onClick={() => void load()}>일지 다시 조회</button>
+            </div>
+          ) : <p>투자일지를 확인하고 있어요…</p>
         ) : !data.authenticated ? (
           <div className="journal-login">
             <BookOpenCheck size={25} />

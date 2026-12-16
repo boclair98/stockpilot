@@ -9,10 +9,10 @@ import math
 import re
 import time
 import zipfile
+from collections.abc import Awaitable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
-from weakref import WeakValueDictionary
 from xml.etree import ElementTree
 
 import httpx
@@ -35,7 +35,10 @@ class _OmitDartCredentialUrls(logging.Filter):
 logging.getLogger("httpx").addFilter(_OmitDartCredentialUrls())
 CORP_CODE_TTL = timedelta(hours=24)
 CORP_CODE_KEY = "dart:v1:listed-codes"
+DIRECTORY_WAIT_SECONDS = 1.5
+DIRECTORY_DOWNLOAD_SECONDS = 80  # Leave room for Redis I/O inside the 90s warmup lease.
 DIRECTORY_RETRY_SECONDS = 60
+COMPANY_WAIT_SECONDS = 12  # Includes the directory wait; the web client stops at 15s.
 COMPANY_TTL = timedelta(minutes=15)
 REPORT_NAMES = {
     "11013": "1분기보고서",
@@ -66,6 +69,19 @@ class DartAPIError(RuntimeError):
         self.stage = stage
         self.reason = reason
         super().__init__(f"{stage}: {reason}")
+
+
+class DartDirectoryPending(RuntimeError):
+    """The shared directory is still loading, not a failed provider response."""
+
+
+async def _section(deadline: float, endpoint: str, request: Awaitable[dict | None]) -> dict | None:
+    # Time out each unfinished section independently, including all financial periods.
+    try:
+        async with asyncio.timeout_at(deadline):
+            return await request
+    except TimeoutError:
+        raise DartAPIError(endpoint, "deadline") from None
 
 
 def provider_code(value: object) -> str:
@@ -207,8 +223,8 @@ class DartCompanyService:
         self._corp_codes_at: datetime | None = None
         self._directory_retry: tuple[float, str] | None = None
         self._company_cache: dict[str, tuple[datetime, dict]] = {}
-        self._codes_lock = asyncio.Lock()
-        self._company_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+        self._directory_task: asyncio.Task[None] | None = None
+        self._company_tasks: dict[str, asyncio.Task[dict]] = {}
 
     @property
     def configured(self) -> bool:
@@ -222,10 +238,7 @@ class DartCompanyService:
         if not token:
             return
         try:
-            async with asyncio.timeout(60), httpx.AsyncClient(
-                timeout=httpx.Timeout(20, connect=8), transport=self._transport
-            ) as client:
-                await self._ensure_corp_codes(client)
+            await self._ensure_corp_codes(wait_seconds=None)
         except (DartAPIError, TimeoutError) as exc:
             logger.warning("OpenDART directory warmup failed: %s", type(exc).__name__)
         finally:
@@ -285,7 +298,7 @@ class DartCompanyService:
                 raise DartAPIError(endpoint, "invalid_receipt")
         return payload
 
-    async def _ensure_corp_codes(self, client: httpx.AsyncClient) -> None:
+    async def _ensure_corp_codes(self, *, wait_seconds: float | None) -> None:
         now = datetime.now(UTC)
         if (
             self._corp_codes
@@ -293,63 +306,70 @@ class DartCompanyService:
             and now - self._corp_codes_at < CORP_CODE_TTL
         ):
             return
-        async with self._codes_lock:
-            now = datetime.now(UTC)
-            if (
-                self._corp_codes
-                and self._corp_codes_at
-                and now - self._corp_codes_at < CORP_CODE_TTL
-            ):
-                return
-            if self._directory_retry and time.monotonic() < self._directory_retry[0]:
-                raise DartAPIError("corpCode.xml", self._directory_retry[1])
-            if await self._restore_codes(now):
-                return
-            try:
-                self._corp_codes = await self._download_codes(client)
-            except DartAPIError as exc:
-                # All symbols need the same directory; do not repeat a failed
-                # upstream request for every queued symbol. Never cache an empty map.
-                self._directory_retry = (time.monotonic() + DIRECTORY_RETRY_SECONDS, exc.reason)
-                raise
-            self._directory_retry = None
-            self._corp_codes_at = now
-            # Share only validated public identifiers. A new process inherits
-            # the original observation time, not a fresh 24-hour lifetime.
-            if settings.redis_url:
-                try:
-                    async with asyncio.timeout(1):
-                        await traffic_store.set_json(
-                            CORP_CODE_KEY,
-                            {"loadedAt": now.isoformat(), "codes": self._corp_codes},
-                            int(CORP_CODE_TTL.total_seconds()),
-                        )
-                except TimeoutError:
-                    logger.info("OpenDART directory cache write timed out")
+        if self._directory_retry and time.monotonic() < self._directory_retry[0]:
+            raise DartAPIError("corpCode.xml", self._directory_retry[1])
 
-    async def _download_codes(self, client: httpx.AsyncClient) -> dict[str, str]:
+        # No suspension between checking and publishing the shared task. asyncio.wait
+        # detaches a timed-out or cancelled reader without cancelling the download.
+        task = self._directory_task
+        if task is None or task.done():
+            task = asyncio.create_task(self._load_directory(), name="dart-directory")
+            self._directory_task = task
+            task.add_done_callback(self._directory_done)
+        done, _ = await asyncio.wait({task}, timeout=wait_seconds)
+        if not done:
+            raise DartDirectoryPending
+        task.result()
+
+    def _directory_done(self, task: asyncio.Task[None]) -> None:
+        if self._directory_task is task:
+            self._directory_task = None
+        # The last reader may have left before the provider failed.
+        if not task.cancelled() and (error := task.exception()) is not None:
+            logger.warning("OpenDART directory load failed: %s", type(error).__name__)
+
+    async def _load_directory(self) -> None:
+        now = datetime.now(UTC)
+        if await self._restore_codes(now):
+            return
         try:
-            response = await client.get(
-                f"{DART_API}/corpCode.xml",
-                params={"crtfc_key": settings.dart_api_key},
-            )
-            response.raise_for_status()
-            return await asyncio.to_thread(parse_corp_codes, response.content)
+            self._corp_codes = await self._download_codes()
+        except DartAPIError as exc:
+            # Never cache an empty map or repeat a failed request per symbol.
+            self._directory_retry = (time.monotonic() + DIRECTORY_RETRY_SECONDS, exc.reason)
+            raise
+        self._directory_retry = None
+        self._corp_codes_at = now
+        # Share only validated public identifiers. A new process inherits
+        # the original observation time, not a fresh 24-hour lifetime.
+        if settings.redis_url:
+            try:
+                async with asyncio.timeout(1):
+                    await traffic_store.set_json(
+                        CORP_CODE_KEY,
+                        {"loadedAt": now.isoformat(), "codes": self._corp_codes},
+                        int(CORP_CODE_TTL.total_seconds()),
+                    )
+            except TimeoutError:
+                logger.info("OpenDART directory cache write timed out")
+
+    async def _download_codes(self) -> dict[str, str]:
+        try:
+            async with asyncio.timeout(DIRECTORY_DOWNLOAD_SECONDS), httpx.AsyncClient(
+                timeout=httpx.Timeout(DIRECTORY_DOWNLOAD_SECONDS, connect=8), transport=self._transport
+            ) as client:
+                response = await client.get(
+                    f"{DART_API}/corpCode.xml",
+                    params={"crtfc_key": settings.dart_api_key},
+                )
+                response.raise_for_status()
+                return await asyncio.to_thread(parse_corp_codes, response.content)
+        except TimeoutError:
+            raise DartAPIError("corpCode.xml", "deadline") from None
         except httpx.HTTPStatusError as exc:
             raise DartAPIError("corpCode.xml", f"http_{exc.response.status_code}") from None
         except (httpx.HTTPError, zipfile.BadZipFile, ElementTree.ParseError, EOFError) as exc:
             raise DartAPIError("corpCode.xml", type(exc).__name__) from None
-
-    async def _latest_financials(
-        self, client: httpx.AsyncClient, corp_code: str
-    ) -> dict | None:
-        # Multiple historical periods share one budget. Slow supplementary
-        # figures must not delay already available filings by four HTTP timeouts.
-        try:
-            async with asyncio.timeout(12):
-                return await self._find_financials(client, corp_code)
-        except TimeoutError:
-            raise DartAPIError("fnlttSinglAcnt.json", "deadline") from None
 
     async def _find_financials(
         self, client: httpx.AsyncClient, corp_code: str
@@ -383,45 +403,56 @@ class DartCompanyService:
         if cached and now - cached[0] < COMPANY_TTL:
             return cached[1]
 
-        lock = self._company_locks.setdefault(symbol, asyncio.Lock())
-        async with lock:
-            cached = self._company_cache.get(symbol)
-            if cached and now - cached[0] < COMPANY_TTL:
-                return cached[1]
+        deadline = asyncio.get_running_loop().time() + COMPANY_WAIT_SECONDS
+        await self._ensure_corp_codes(wait_seconds=DIRECTORY_WAIT_SECONDS)
+        corp_code = self._corp_codes.get(symbol)
+        if not corp_code:
+            return {"configured": True, "available": False, "symbol": symbol}
 
-            timeout = httpx.Timeout(20, connect=8)
-            async with httpx.AsyncClient(timeout=timeout, transport=self._transport) as client:
-                await self._ensure_corp_codes(client)
-                corp_code = self._corp_codes.get(symbol)
-                if not corp_code:
-                    return {
-                        "configured": True,
-                        "available": False,
-                        "symbol": symbol,
-                    }
+        # Share in-flight partial results too. Queuing another fetch after a slow
+        # partial response would exceed the caller's budget; later retries start fresh.
+        task = self._company_tasks.get(symbol)
+        if task is None or task.done():
+            task = asyncio.create_task(self._load_company(symbol, corp_code, deadline))
+            self._company_tasks[symbol] = task
+            task.add_done_callback(lambda done: self._company_done(symbol, done))
+        return await asyncio.shield(task)
 
-                year_ago = (now - timedelta(days=365)).strftime("%Y%m%d")
-                profile_task = self._json(
-                    client, "company.json", {"corp_code": corp_code}
-                )
-                disclosures_task = self._json(
-                    client,
-                    "list.json",
-                    {
-                        "corp_code": corp_code,
-                        "bgn_de": year_ago,
-                        "page_no": "1",
-                        "page_count": "8",
-                        "sort": "date",
-                        "sort_mth": "desc",
-                    },
-                )
-                profile, disclosures, financials = await asyncio.gather(
-                    profile_task,
-                    disclosures_task,
-                    self._latest_financials(client, corp_code),
-                    return_exceptions=True,
-                )
+    def _company_done(self, symbol: str, task: asyncio.Task[dict]) -> None:
+        if self._company_tasks.get(symbol) is task:
+            del self._company_tasks[symbol]
+        if not task.cancelled():
+            task.exception()  # All readers may have disconnected.
+
+    async def _load_company(self, symbol: str, corp_code: str, deadline: float) -> dict:
+        # A faster reader may have populated the cache during the directory wait.
+        now = datetime.now(UTC)
+        cached = self._company_cache.get(symbol)
+        if cached and now - cached[0] < COMPANY_TTL:
+            return cached[1]
+
+        timeout = httpx.Timeout(COMPANY_WAIT_SECONDS, connect=8)
+        async with httpx.AsyncClient(timeout=timeout, transport=self._transport) as client:
+            year_ago = (now - timedelta(days=365)).strftime("%Y%m%d")
+            profile_task = self._json(client, "company.json", {"corp_code": corp_code})
+            disclosures_task = self._json(
+                client,
+                "list.json",
+                {
+                    "corp_code": corp_code,
+                    "bgn_de": year_ago,
+                    "page_no": "1",
+                    "page_count": "8",
+                    "sort": "date",
+                    "sort_mth": "desc",
+                },
+            )
+            profile, disclosures, financials = await asyncio.gather(
+                _section(deadline, "company.json", profile_task),
+                _section(deadline, "list.json", disclosures_task),
+                _section(deadline, "fnlttSinglAcnt.json", self._find_financials(client, corp_code)),
+                return_exceptions=True,
+            )
 
             outcomes = {"profile": profile, "disclosures": disclosures, "financials": financials}
             section_status = {}

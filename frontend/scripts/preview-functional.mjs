@@ -37,7 +37,7 @@ let failedSearch = false;
 const upgradeFixture=process.env.UPGRADE_FIXTURE==='1';
 const upgradeFailures=new Set();
 const holdingRows=Array.from({length:25},(_,i)=>{
-  const quote=quotes[i%3],quantity=i%4+1,averagePrice=quote.price*(i%2?1.1:.9);
+  const quote=quotes[i%3],quantity=i%4+1,averagePrice=quote.price*(i%2?11:9)/10;
   return {symbol:i<3?quote.symbol:String(900000+i),name:i<3?quote.name:`검증 보유 종목 ${i+1}`,market:quote.market,currency:quote.currency,exchange:quote.exchange,quantity,averagePrice,currentPrice:quote.price,costBasis:averagePrice*quantity,marketValue:quote.price*quantity,profit:(quote.price-averagePrice)*quantity,returnRate:(quote.price/averagePrice-1)*100};
 });
 const analyticsFixture={dataQuality:'TRACKING',periodDays:3,openPositionCount:25,totalReturn:2,maxDrawdown:1,dailyVolatility:1.5,annualizedVolatility:23.81,sharpeRatio:.4,winRate:50,profitFactor:1.2,fillRate:80,averageSlippageBps:2,averageSpreadBps:3,filledOrderCount:8,closedTradeCount:4,dailySeries:[{date:'2026-10-20',returnRate:0,change:null},{date:'2026-10-21',returnRate:3,change:3},{date:'2026-10-22',returnRate:2,change:-1}]};
@@ -57,7 +57,7 @@ function reportFixture(incomplete) {
 const fixtureReceipts = new Map();
 const fixtureCases = new Set(['portfolio-error','lost-order','rejected-order','bad-receipt','analytics-error','analytics-malformed','analytics-guest','analytics-empty','statement-error','statement-guest','statement-large','calendar-error','calendar-malformed','calendar-expired','personal-malformed','catalog-partial','catalog-retry','valuation-cost','profile-retry','disclosure-retry','disclosure-all-failed','normal']);
 let receiptWrites = 0;
-const mime = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.webmanifest':'application/manifest+json'};
+const mime = {'.html':'text/html; charset=utf-8','.txt':'text/plain; charset=utf-8','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.webmanifest':'application/manifest+json'};
 http.createServer(async(req,res) => {
   const url = new URL(req.url,'http://127.0.0.1');
   const workerCases=new Set(['healthy','unknown','failed','error-once','denied','malformed']);
@@ -209,7 +209,8 @@ http.createServer(async(req,res) => {
     else if (p === '/api/trading/portfolio') {
       if (scenario === 'portfolio-error') return res.writeHead(503,{'Content-Type':'application/json'}).end('{}');
       const positions=upgradeFixture?holdingRows.map((row,i)=>scenario==='valuation-cost'&&i===0?{...row,currentPrice:row.averagePrice,marketValue:row.costBasis,profit:0,returnRate:0,valuationBasis:'COST',quoteAsOf:null}:{...row,valuationBasis:'QUOTE',quoteAsOf:'2026-11-06T00:00:00Z'}):[];
-      data = {authenticated:process.env.VISITOR_FIXTURE !== '1',cash:{KRW:100000000,USD:100000},positions,estimatedPositions:positions.filter(row=>row.valuationBasis==='COST').length,orders:[],protections:[]};
+      const authenticated=process.env.VISITOR_FIXTURE !== '1';
+      data = {authenticated,webOwner:authenticated?'00000000-0000-0000-0000-000000000123':undefined,cash:{KRW:100000000,USD:100000},positions:positions.map(row=>({...row,profitExact:String(row.profit)})),positionCoverageComplete:true,estimatedPositions:positions.filter(row=>row.valuationBasis==='COST').length,orders:[],protections:[]};
     }
     else if (p.startsWith('/api/trading/orders/request/')) {
       data = fixtureReceipts.get(p.split('/').pop());
@@ -254,7 +255,13 @@ http.createServer(async(req,res) => {
     if (file !== root && !file.startsWith(root+path.sep)) return res.writeHead(403).end();
     if (file === root) file = path.join(root,'index.html');
     else if (!path.extname(file)) file += '.html';
-    const body = await readFile(file);
+    const body = await readFile(file).catch(error => {
+      // Next 16.2 exports nested Windows segment paths where the browser (and
+      // Linux export) use dots. Serve only the matching exported RSC file.
+      const segment = /^(__next\.[\w-]+)\.([\w-]+(?:\.[\w-]+)*)\.txt$/.exec(path.basename(file));
+      if (process.platform !== 'win32' || error.code !== 'ENOENT' || !segment) throw error;
+      return readFile(path.join(path.dirname(file),segment[1],...segment[2].split('.'))+'.txt');
+    });
     res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'}).end(body);
   } catch { res.writeHead(404).end(); }
 }).listen(Number(process.env.PORT||5232),'127.0.0.1',()=>console.log(`Isolated UI fixture: http://127.0.0.1:${process.env.PORT||5232} (no production connection, writes disabled)`));

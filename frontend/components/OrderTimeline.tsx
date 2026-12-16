@@ -1,7 +1,7 @@
 "use client";
 import { exactMoney, units, orderMoney, orderStatusLabels, seoulDate, sideLabel, type HistoryOrder } from "@/lib/order-history";
 
-export default function OrderTimeline({orders,dateBasis="created"}: {orders: HistoryOrder[];dateBasis?:"created"|"execution"}) {
+export default function OrderTimeline({orders,dateBasis="created", expanded}: {orders: HistoryOrder[];dateBasis?:"created"|"execution";expanded?:boolean}) {
   const rowTime = (order: HistoryOrder) => dateBasis === "execution" ? order.executionAt || order.createdAt : order.createdAt;
   return <ol className="history-list">{orders.map((order,index) => {
     const date = seoulDate(rowTime(order));
@@ -35,7 +35,7 @@ export default function OrderTimeline({orders,dateBasis="created"}: {orders: His
           <small>{amountLabel}</small>
         </div>
       </div>
-      <details className="history-details">
+      <details className="history-details" open={expanded}>
         <summary>{order.name || order.symbol} 주문 상세</summary>
         <dl>
           <div><dt>주문 방식</dt><dd>{{MARKET:"시장가",LIMIT:"지정가",STOP:"스톱",STOP_LIMIT:"스톱 지정가"}[order.orderType] || order.orderType}</dd></div>

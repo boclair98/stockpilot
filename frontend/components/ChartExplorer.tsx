@@ -9,10 +9,20 @@ import "./chart-explorer.css";
 
 const periods = [[5, "1주"], [20, "1개월"], [60, "3개월"]] as const;
 
+function volumeBasis(date: string, previousDate?: string) {
+  if (!previousDate) return "직전 거래일 대비";
+  const previous = new Date(previousDate);
+  const interval = (Date.parse(date) - previous.getTime()) / 86_400_000;
+  // Without an exchange calendar, a weekday gap may also be missing data.
+  return interval === 1 || (interval === 3 && previous.getUTCDay() === 5)
+    ? "직전 거래일 대비" : `${previousDate} 기록 대비`;
+}
+
 export default function ChartExplorer({ points, currency, symbol, name, initialDays, onDismiss }: {
   points: StockHistoryPoint[]; currency: "KRW" | "USD"; symbol: string; name: string; initialDays: number; onDismiss: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null), close = useRef<HTMLButtonElement>(null), title = useId();
+  const slider = useRef<HTMLInputElement>(null);
   const [days, setDays] = useState(initialDays), [mode, setMode] = useState<StockChartMode>("line"), [average, setAverage] = useState(false);
   const [bands, setBands] = useState(false), [oscillator, setOscillator] = useState<Oscillator>(null);
   const [inspected, setInspected] = useState(points.at(-1)?.date ?? "");
@@ -21,6 +31,11 @@ export default function ChartExplorer({ points, currency, symbol, name, initialD
   const selected = data?.points.find(point => point.date === inspected) ?? data?.points.at(-1);
   const index = selected && data ? data.points.indexOf(selected) : 0;
   const reading = selected && data?.readings.get(selected.date);
+  const volume = selected?.volume == null ? "—" : `${selected.volume.toLocaleString("ko-KR")}주`;
+  const basis = reading ? volumeBasis(reading.date, reading.previousDate) : "";
+  const delta = reading?.volumeChange;
+  const change = delta == null ? "—" : `${delta > 0 ? "+" : ""}${delta.toLocaleString("ko-KR")}주`;
+  const comparison = delta != null ? change : reading?.previousDate ? "거래량 자료 부족" : "이전 기록 없음";
   const values: string[] = [];
   if (reading) {
     if (average || bands) values.push(`MA20 ${chartPrice(reading.average, currency)}`);
@@ -73,6 +88,12 @@ export default function ChartExplorer({ points, currency, symbol, name, initialD
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);
+  function changePeriod(value: number) {
+    if (days === value) return;
+    setDays(value);
+    // Don't resurrect an out-of-range inspection when expanding again.
+    if (!points.slice(-value).some(point => point.date === inspected)) setInspected(points.at(-1)?.date ?? "");
+  }
   function zoomChart(action: "in" | "out" | "fit") { setZoom(current => ({ revision: current.revision + 1, action })); }
   return <dialog className="chart-explorer" ref={dialog} aria-labelledby={title} onClose={() => { if (!dialog.current?.open) onDismiss(); }}>
     <header className="explorer-heading">
@@ -82,7 +103,7 @@ export default function ChartExplorer({ points, currency, symbol, name, initialD
     </header>
     <div className="explorer-toolbar">
       <div className="explorer-periods" role="group" aria-label="확대 차트 기간">
-        {periods.map(([value, label]) => <button type="button" key={value} aria-pressed={days === value} onClick={() => setDays(value)}>{label}</button>)}
+        {periods.map(([value, label]) => <button type="button" key={value} aria-pressed={days === value} onClick={() => changePeriod(value)}>{label}</button>)}
       </div>
       <div className="explorer-modes" role="group" aria-label="확대 차트 형태">
         <button type="button" aria-pressed={mode === "line" || !data?.canCandle} onClick={() => setMode("line")}><LineChart size={16} aria-hidden="true"/>선</button>
@@ -100,16 +121,21 @@ export default function ChartExplorer({ points, currency, symbol, name, initialD
         <div><dt>시가</dt><dd>{chartPrice(selected.open, currency)}</dd></div>
         <div><dt>고가</dt><dd>{chartPrice(selected.high, currency)}</dd></div>
         <div><dt>저가</dt><dd>{chartPrice(selected.low, currency)}</dd></div>
-        <div><dt>거래량</dt><dd>{selected.volume === null ? "—" : selected.volume.toLocaleString("ko-KR")+"주"}</dd></div>
+        <div><dt>거래량</dt><dd>{volume}</dd></div>
+        <div><dt>{basis}</dt><dd>{change}</dd></div>
       </dl>
       {values.length > 0 && <div className="explorer-values">{values.map(value => <span key={value}>{value}</span>)}</div>}
       {needed.length > 0 && <p className="explorer-note">종가 {points.length}개 확인 · {needed.join(", ")} 필요</p>}
       {missing && <p className="explorer-note">{missing}</p>}
-      <InteractiveChart points={points} days={days} mode={mode} average={average} bands={bands} oscillator={oscillator} currency={currency} name={name} selectedDate={selected.date} onInspect={setInspected} zoom={zoom}/>
+      <InteractiveChart points={points} days={days} prepared={data} mode={mode} average={average} bands={bands} oscillator={oscillator} currency={currency} name={name} selectedDate={selected.date} onInspect={setInspected} zoom={zoom}/>
       <div className="explorer-date">
         <button type="button" aria-label="이전 거래일" disabled={index === 0} onClick={() => setInspected(data.points[index - 1].date)}><ChevronLeft size={18} aria-hidden="true"/></button>
-        <input type="range" aria-label="확대 차트 날짜 선택" min={0} max={data.points.length-1} value={index} aria-valuetext={[selected.date, `종가 ${chartPrice(selected.close, currency)}`, ...values, missing].filter(Boolean).join(", ")} onChange={event => setInspected(data.points[Number(event.target.value)].date)}/>
+        <input ref={slider} type="range" aria-label="확대 차트 날짜 선택" min={0} max={data.points.length-1} value={index} aria-valuetext={[selected.date, `종가 ${chartPrice(selected.close, currency)}`, `거래량 ${selected.volume === null ? "자료 없음" : volume}`, `${basis} ${comparison}`, ...values, missing].filter(Boolean).join(", ")} onChange={event => setInspected(data.points[Number(event.target.value)].date)}/>
         <button type="button" aria-label="다음 거래일" disabled={index === data.points.length-1} onClick={() => setInspected(data.points[index + 1].date)}><ChevronRight size={18} aria-hidden="true"/></button>
+        <button type="button" className="explorer-latest" disabled={index === data.points.length-1} onClick={() => {
+          setInspected(data.points[data.points.length - 1].date);
+          slider.current?.focus({ preventScroll: true });
+        }}>최신 거래일</button>
         <div className="explorer-zoom">
           <button type="button" aria-label="차트 확대" onClick={() => zoomChart("in")}><ZoomIn size={18} aria-hidden="true"/></button>
           <button type="button" aria-label="차트 축소" onClick={() => zoomChart("out")}><ZoomOut size={18} aria-hidden="true"/></button>
@@ -118,7 +144,13 @@ export default function ChartExplorer({ points, currency, symbol, name, initialD
       </div>
     </> : <p role="status">이 기간은 기본 차트와 표에서 확인해 주세요.</p>}
     <footer className="explorer-footer">
-      <span>일별 기록 · 확대 후 드래그로 이동, 휠·두 손가락으로 확대, 좌우 키로 날짜 선택
+      <span>
+        {data && <span className="explorer-coverage">
+          <time dateTime={data.points[0].date}>{data.points[0].date}</time>
+          {data.points.length > 1 && <> ~ <time dateTime={data.points.at(-1)!.date}>{data.points.at(-1)!.date}</time></>}
+          {" · 일별 기록 "}{data.points.length}개
+        </span>}
+        확대 후 드래그로 이동, 휠·두 손가락으로 확대, 좌우 키로 날짜 선택
         {bands && " · 밴드: MA20 ± 표준편차의 2배"}
         {oscillator === "macd" && " · 실선은 MACD, 점선은 신호선, 막대는 두 값의 차이예요."}
         <span className="explorer-rotate"> 휴대폰을 돌리면 가로 화면으로 볼 수 있어요.</span>

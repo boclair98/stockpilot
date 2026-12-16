@@ -3,10 +3,11 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { RefreshCw } from "lucide-react";
 import {
-  compareKospi, monthlyReturns, parseAssetHistory, periodRows, stockWeights,
+  compareKospi, holdingProfit, monthlyReturns, parseAssetHistory, periodRows, stockWeights,
   type AssetHistory, type Currency, type Observation,
 } from "@/lib/asset-dashboard";
 import { parseIndexData, type IndexData } from "@/lib/market-index";
+import { exactMoney, units } from "@/lib/order-history";
 import type { HoldingRecord } from "@/lib/portfolio-insights";
 import { ApiRequestError, requestJson } from "@/lib/reliable-request";
 import styles from "./AssetDashboard.module.css";
@@ -48,10 +49,10 @@ export default function AssetDashboard({ owner, profileState, retryProfile, port
   const scope = JSON.stringify([owner, cash.KRW, cash.USD, positions.map(p => [p.exchange, p.symbol, p.quantity]).sort()]);
   return <section className={styles.panel} aria-label="내 자산 분석">
     {masked ? <p role="status">금액 가리기를 해제하면 자산 분석을 볼 수 있어요.</p>
-      : !owner ? profileState === "loading" ? <p role="status">분석할 계정을 확인하고 있어요.</p>
+      : !owner || profileState !== "ready" ? profileState === "loading" ? <p role="status">분석할 계정을 확인하고 있어요.</p>
         : <div role="alert">계정을 확인하지 못했어요. <button type="button" onClick={retryProfile}>계정 다시 확인</button></div>
       : positionCoverageComplete !== true || estimatedPositions !== 0 || !weights.KRW || !weights.USD
-        ? <p role="status">보유 내역과 시세가 모두 확인되면 자산 추이와 비중을 보여드려요.</p>
+        ? <p role="status">보유 내역과 시세가 모두 확인되면 손익, 자산 추이와 비중을 보여드려요.</p>
         : <Analysis key={scope} owner={owner} weights={{ KRW: weights.KRW, USD: weights.USD }} formatMoney={formatMoney} onSessionChange={onSessionChange} />}
   </section>;
 }
@@ -93,6 +94,7 @@ function Analysis({ owner, weights, formatMoney, onSessionChange }: {
         <RefreshCw size={15} aria-hidden="true"/>기록 다시 조회
       </button>
     </div>
+    <Profits currency={currency} realized={data?.realized?.[currency]} holdings={weights[currency]} loading={!history}/>
     <div className={styles.columns}>
       <section>
         <div className={styles.row}>
@@ -119,13 +121,35 @@ function Analysis({ owner, weights, formatMoney, onSessionChange }: {
         <Monthly history={data} currency={currency}/>
         <section>
           <h3>같은 기간 KOSPI 비교 · 참고용</h3>
-          {currency === "USD" ? <p>국내 지수는 원화 자산과만 비교해요. 분석 통화를 원화로 바꿔 주세요.</p>
-            : rows.length < 2 ? <p>비교하려면 원화 자산 기록이 두 날짜 이상 필요해요.</p>
-            : <Benchmark rows={rows} fxDates={data.fxDates}/>}
+          <Benchmark currency={currency} rows={rows} fxDates={data.fxDates}/>
         </section>
       </div>
     </> : null}
   </>;
+}
+
+function Profits({ currency, realized, holdings, loading }: {
+  currency: Currency; realized?: string | null; holdings: WeightsByCurrency[Currency]; loading: boolean;
+}) {
+  const sold = realized == null ? null : units(realized);
+  const held = holdingProfit(holdings);
+  const amount = (value: bigint | null) => <dd className="private-value"
+    data-tone={value === null || value === 0n ? undefined : value > 0n ? "up" : "down"}>
+    {exactMoney(value, currency, true)}
+  </dd>;
+  return <dl className={styles.profits} aria-label={`${currency} 손익`} aria-live="polite">
+    <div>
+      <dt>전체 매도 실현손익</dt>
+      {amount(sold)}
+      <dd>{loading ? "매도 기록 조회 중" : realized === undefined ? "실현손익을 확인하지 못했어요."
+        : sold === null ? "매도 체결이 없거나 손익을 확인할 수 없어요." : "모든 매도 체결 · 수수료와 세금 반영"}</dd>
+    </div>
+    <div>
+      <dt>보유 미실현손익</dt>
+      {amount(held)}
+      <dd>{!holdings.length ? "보유 종목 없음" : held === null ? "평가손익을 확인하지 못했어요." : "잔고 조회 시세와 평균 매입가 기준"}</dd>
+    </div>
+  </dl>;
 }
 
 function Trend({ rows, currency, formatMoney }: {
@@ -216,16 +240,21 @@ function Monthly({ history, currency }: { history: AssetHistory; currency: Curre
   </section>;
 }
 
-function Benchmark({ rows, fxDates }: { rows: Observation[]; fxDates: string[] }) {
+function Benchmark({ currency, rows, fxDates }: { currency: Currency; rows: Observation[]; fxDates: string[] }) {
   const [index, setIndex] = useState<IndexData | null | "error">(null);
   const [attempt, setAttempt] = useState(0);
+  // Start lazily, then keep the in-flight request and its result for this history only.
+  if (currency === "KRW" && rows.length >= 2 && !attempt) setAttempt(1);
   useEffect(() => {
+    if (!attempt) return;
     const controller = new AbortController();
-    void requestJson<unknown>("/api/trading/kospi", { signal: controller.signal, cache: "default" })
+    void requestJson<unknown>("/api/trading/kospi", { signal: controller.signal, cache: "no-store" })
       .then(parseIndexData).then(data => { if (!controller.signal.aborted) setIndex(data); })
       .catch(() => { if (!controller.signal.aborted) setIndex("error"); });
     return () => controller.abort();
   }, [attempt]);
+  if (currency === "USD") return <p>국내 지수는 원화 자산과만 비교해요. 분석 통화를 원화로 바꿔 주세요.</p>;
+  if (rows.length < 2) return <p>비교하려면 원화 자산 기록이 두 날짜 이상 필요해요.</p>;
   if (!index) return <p role="status">KOSPI를 확인하고 있어요.</p>;
   if (index === "error") return <div role="alert">지수를 불러오지 못했어요. <button type="button"
     onClick={() => { setIndex(null); setAttempt(n => n + 1); }}>지수 다시 조회</button></div>;

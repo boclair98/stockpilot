@@ -8,6 +8,7 @@ import { chartPrice, type StockHistoryPoint, type StockChartMode } from "@/lib/s
 
 type Props = {
   points: StockHistoryPoint[]; days: number; mode: StockChartMode;
+  prepared?: NonNullable<ReturnType<typeof explorerSeriesData>>;
   average: boolean; bands: boolean; oscillator: Oscillator;
   currency: "KRW" | "USD"; name: string; selectedDate: string; onInspect: (date: string) => void;
   zoom: { revision: number; action: "in" | "out" | "fit" };
@@ -44,7 +45,7 @@ export default function InteractiveChart(props: Props) {
         grid: { vertLines: { visible: false }, horzLines: { color: palette.line, style: lib.LineStyle.Dotted } },
         rightPriceScale: { borderVisible: false, minimumWidth: 68, entireTextOnly: true },
         timeScale: { borderVisible: false, rightOffset: 1, timeVisible: false, fixLeftEdge: true, fixRightEdge: true, lockVisibleTimeRangeOnResize: true },
-        crosshair: { mode: lib.CrosshairMode.Normal, vertLine: { color: palette.brand, labelBackgroundColor: "#5262db" }, horzLine: { color: palette.brand, labelBackgroundColor: "#5262db" } },
+        crosshair: { mode: lib.CrosshairMode.Normal, vertLine: { color: palette.brand, labelBackgroundColor: "#5262db" }, horzLine: { color: palette.brand, labelVisible: node.clientWidth >= 400, labelBackgroundColor: "#5262db" } },
         handleScroll: { mouseWheel: false, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
         handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true, axisDoubleClickReset: true },
         localization: { locale: "ko-KR" },
@@ -52,6 +53,8 @@ export default function InteractiveChart(props: Props) {
       chart.current = api;
       const clearInspection = () => {
         cancelAnimationFrame(inspectionFrame);
+        inspectionFrame = 0;
+        pointerActive.current = false;
         api.clearCrosshairPosition();
       };
       // The exact inspected price stays above the chart. Avoid a low-contrast
@@ -78,31 +81,55 @@ export default function InteractiveChart(props: Props) {
       } | null = null;
       let data: ReturnType<typeof explorerSeriesData> = null;
       let previous: Props | undefined;
-      const draw = () => {
+      let p = palette;
+      const showSelection = () => {
+        const { selectedDate, mode } = latest.current;
+        const point = data?.points.find(item => item.date === selectedDate);
+        if (!data || !point) return;
+        const range = api.timeScale().getVisibleLogicalRange(), index = data.calendar.indexOf(selectedDate);
+        if (!range || index < range.from - .5 || index > range.to + .5) return;
+        api.setCrosshairPosition(point.close, selectedDate, mode === "candle" && data.canCandle ? candles : line);
+      };
+      // The library applies range and pane changes on its next paint. Restore
+      // the inspected value against the new axes, never stale screen pixels.
+      const restoreSelection = () => {
+        cancelAnimationFrame(inspectionFrame);
+        inspectionFrame = requestAnimationFrame(() => {
+          inspectionFrame = 0;
+          if (!disposed && !pointerActive.current && inspected.current) showSelection();
+        });
+      };
+      const draw = (themeChanged = false) => {
         const current = latest.current;
         const fit = previous?.points !== current.points || previous.days !== current.days;
+        const oscillatorChanged = previous?.oscillator !== current.oscillator;
         if (previous) clearInspection();
-        previous = current;
-        if (fit) data = explorerSeriesData(current.points, current.days);
+        if (fit) data = current.prepared ?? explorerSeriesData(current.points, current.days);
         if (!data) return;
-        const p = colors(), positive = data.points.at(-1)!.close >= data.points[0].close;
-        line.applyOptions({ visible: current.mode !== "candle" || !data.canCandle, lineColor: positive ? p.up : p.down, topColor: positive ? "rgba(207,53,83,.16)" : "rgba(39,99,206,.16)", bottomColor: "rgba(0,0,0,0)" });
-        candles.applyOptions({ visible: current.mode === "candle" && data.canCandle, upColor: p.up, downColor: p.down, wickUpColor: p.up, wickDownColor: p.down });
-        average.applyOptions({ visible: current.average || current.bands, color: p.brand });
+        if (fit || themeChanged || previous?.mode !== current.mode) {
+          const positive = data.points.at(-1)!.close >= data.points[0].close;
+          line.applyOptions({ visible: current.mode !== "candle" || !data.canCandle, lineColor: positive ? p.up : p.down, topColor: positive ? "rgba(207,53,83,.16)" : "rgba(39,99,206,.16)", bottomColor: "rgba(0,0,0,0)" });
+          candles.applyOptions({ visible: current.mode === "candle" && data.canCandle, upColor: p.up, downColor: p.down, wickUpColor: p.up, wickDownColor: p.down });
+        }
+        if (!previous || themeChanged || previous.average !== current.average || previous.bands !== current.bands) {
+          average.applyOptions({ visible: current.average || current.bands, color: p.brand });
+        }
         if (fit) {
           line.setData(data.line); candles.setData(data.candles); average.setData(data.average);
         }
-        volume.setData(data.volume.map(point => "value" in point ? { time: point.time, value: point.value!, color: point.up ? p.up + "70" : p.down + "70" } : { time: point.time }));
-        if (current.bands) {
+        if (fit || themeChanged) {
+          volume.setData(data.volume.map(point => "value" in point ? { time: point.time, value: point.value!, color: point.up ? p.up + "70" : p.down + "70" } : { time: point.time }));
+        }
+        if (current.bands && (!bands || fit || themeChanged)) {
           bands ??= {
             upper: api.addSeries(lib.LineSeries, { ...common, lineWidth: 1 }),
             lower: api.addSeries(lib.LineSeries, { ...common, lineWidth: 1 }),
           };
           for (const side of ["upper", "lower"] as const) {
             bands[side].applyOptions({ color: p.accent });
-            bands[side].setData(data[side]);
+            if (fit || !previous?.bands) bands[side].setData(data[side]);
           }
-        } else if (bands) {
+        } else if (!current.bands && bands) {
           api.removeSeries(bands.upper); api.removeSeries(bands.lower); bands = null;
         }
         // A single auxiliary pane keeps price and volume legible in landscape.
@@ -127,18 +154,25 @@ export default function InteractiveChart(props: Props) {
             signal: api.addSeries(lib.LineSeries, { ...common, lineWidth: 2, lineStyle: lib.LineStyle.Dashed }, 2),
           };
         }
-        if (oscillator) {
+        if (oscillator && (fit || oscillatorChanged || themeChanged)) {
           oscillator.line.applyOptions({ color: p.brand });
-          oscillator.line.setData(data[oscillator.kind]);
+          if (fit || oscillatorChanged) oscillator.line.setData(data[oscillator.kind]);
           if (oscillator.kind === "macd") {
             oscillator.signal.applyOptions({ color: p.accent });
-            oscillator.signal.setData(data.signal);
             oscillator.histogram.applyOptions({ color: p.text + "80" });
-            oscillator.histogram.setData(data.histogram);
+            if (fit || oscillatorChanged) {
+              oscillator.signal.setData(data.signal);
+              oscillator.histogram.setData(data.histogram);
+            }
           }
         }
-        sizePanes();
-        if (fit) api.timeScale().fitContent();
+        if (!previous || oscillatorChanged) sizePanes();
+        if (fit) {
+          api.timeScale().fitContent();
+          if (previous || current.selectedDate !== data.points.at(-1)?.date) inspected.current = current.selectedDate;
+        }
+        previous = current;
+        if (inspected.current) restoreSelection();
       };
       renderer.current = {
         draw,
@@ -154,27 +188,18 @@ export default function InteractiveChart(props: Props) {
               data.calendar.indexOf(latest.current.selectedDate));
             if (range) scale.setVisibleLogicalRange(range);
           }
+          inspected.current = latest.current.selectedDate;
+          restoreSelection();
         },
         inspect(date) {
-          const point = data?.points.find(item => item.date === date);
-          if (!point || !data || inspected.current === date) return;
-          pointerActive.current = false;
+          if (!data || inspected.current === date) return;
+          clearInspection();
           inspected.current = date;
           // Follow the date slider beyond the visible window without zooming out.
-          const scale = api.timeScale(), range = scale.getVisibleLogicalRange(), index = data.calendar.indexOf(date);
-          if (range && (index < range.from || index > range.to)) {
-            const width = range.to - range.from;
-            const from = Math.max(-.5, Math.min(data.calendar.length - .5 - width, index - width / 2));
-            scale.setVisibleLogicalRange({ from, to: from + width });
-          }
-          // setVisibleLogicalRange is applied on the next chart paint. A
-          // synthetic crosshair placed before then would use the old axes.
-          cancelAnimationFrame(inspectionFrame);
-          inspectionFrame = requestAnimationFrame(() => {
-            if (!disposed && inspected.current === date && data) {
-              api.setCrosshairPosition(point.close, date, latest.current.mode === "candle" && data.canCandle ? candles : line);
-            }
-          });
+          const scale = api.timeScale();
+          const range = zoomExplorerRange(scale.getVisibleLogicalRange(), data.calendar.length, "pan", data.calendar.indexOf(date));
+          if (range) scale.setVisibleLogicalRange(range);
+          restoreSelection();
         },
       };
       draw();
@@ -186,10 +211,7 @@ export default function InteractiveChart(props: Props) {
         if (!pointerActive.current) {
           // WebKit can move the canvas cursor on a synthetic mouseenter even
           // when the slider hasn't moved. Restore its date and price together.
-          const selected = data?.points.find(point => point.date === latest.current.selectedDate);
-          if (selected && data) {
-            api.setCrosshairPosition(selected.close, selected.date, latest.current.mode === "candle" && data.canCandle ? candles : line);
-          }
+          if (!inspectionFrame) showSelection();
           return;
         }
         const time = event.time;
@@ -200,13 +222,18 @@ export default function InteractiveChart(props: Props) {
       resize = new ResizeObserver(() => {
         if (disposed) return;
         // A crosshair is stored in pixel coordinates; rotation invalidates it.
-        pointerActive.current = false;
         clearInspection();
+        api.applyOptions({ crosshair: { horzLine: { labelVisible: node.clientWidth >= 400 } } });
         api.resize(Math.max(1, node.clientWidth), Math.max(1, node.clientHeight));
         sizePanes();
+        if (inspected.current) restoreSelection();
       });
       resize.observe(node);
-      theme = new MutationObserver(() => { const p = colors(); api.applyOptions({ layout: { textColor: p.text }, grid: { horzLines: { color: p.line } } }); draw(); });
+      theme = new MutationObserver(() => {
+        p = colors();
+        api.applyOptions({ layout: { textColor: p.text }, grid: { horzLines: { color: p.line } } });
+        draw(true);
+      });
       theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
       setState("ready");
     }).catch(() => { if (!disposed) setState("error"); });

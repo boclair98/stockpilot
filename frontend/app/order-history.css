@@ -109,7 +109,10 @@ html[data-private=true] .execution-mix { visibility:hidden; }
 .history-error p { margin:0 0 8px; }
 html[data-density="compact"] .history-row { padding-top:10px; }
 html[data-private="true"] .history-result strong,
-html[data-private="true"] .history-details dd { filter:blur(7px); user-select:none; }
+html[data-private="true"] .history-details dd { visibility:hidden; position:relative; user-select:none; }
+html[data-private="true"] :is(.history-result strong,.history-details dd)::after {
+  content:"••••"; visibility:visible; position:absolute; right:0; top:0; color:var(--ws-muted);
+}
 @media(min-width:900px) {
   .history-filters { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }

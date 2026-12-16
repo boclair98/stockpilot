@@ -12,6 +12,7 @@ export function isValidPortfolio(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   const cash = item.cash as Record<string, unknown> | null;
+  if (item.webOwner !== undefined && (typeof item.webOwner !== "string" || !item.webOwner.trim())) return false;
   if (typeof item.authenticated !== "boolean" || !cash || ![cash.KRW, cash.USD].every(n => typeof n === "number" && Number.isFinite(n) && n >= 0)) return false;
   if (![item.positions, item.orders, item.protections].every(Array.isArray)) return false;
   if (item.positionCoverageComplete !== undefined && typeof item.positionCoverageComplete !== "boolean") return false;
@@ -38,6 +39,7 @@ export type OrderReceipt = {
   executionGross?: string | null;
   currency: "KRW" | "USD";
   detail?: string;
+  riskCode?: string | null;
 } & (
   | { status: "FILLED"; fillPrice: number }
   | { status: Exclude<ReceiptStatus, "FILLED">; fillPrice: number | null }
@@ -51,6 +53,7 @@ export function isOrderReceipt(value: unknown): value is OrderReceipt {
     && receiptStatuses.some(status => status === item.status)
     && (item.currency === "KRW" || item.currency === "USD")
     && (item.detail === undefined || typeof item.detail === "string")
+    && (item.riskCode == null || typeof item.riskCode === "string")
     && (item.side === undefined || item.side === "BUY" || item.side === "SELL")
     && (item.executionGross == null || typeof item.executionGross === "string" && /^\d{1,32}(?:\.\d{1,10})?$/.test(item.executionGross))
     && (item.quantity === undefined || typeof item.quantity === "number" && Number.isFinite(item.quantity)

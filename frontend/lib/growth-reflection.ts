@@ -35,6 +35,31 @@ export function reviewPrompt(plan: Plan) {
   return `${HORIZON_LABEL[plan.horizon]} 계획에서 정한 목표와 손절 기준이 실제 판단에 어떤 영향을 줬나요?`;
 }
 
+// LOSS is the author's assessment of a plan, not a realized trading loss.
+// Keep the selected records out of the general reflection and share summaries.
+export function failedPlanComparison<T extends Plan & { id: string; outcome: string | null }>(
+  journals: readonly T[], selected: readonly string[] = [],
+) {
+  const seen = new Set<string>();
+  const choices = journals.filter(journal => {
+    if (!journal.id.trim() || seen.has(journal.id)) return false;
+    seen.add(journal.id);
+    return journal.outcome === "LOSS" && !!journal.review?.trim();
+  });
+  if (choices.length < 2) return null;
+
+  // Resolve both choices against the current overview after a save or deletion.
+  const first = choices.find(item => item.id === selected[0]) ?? choices[0];
+  const second = choices.find(item => item !== first && item.id === selected[1])
+    ?? (first === choices[0] ? choices[1] : choices[0]);
+  const question = Number.isFinite(first.stopLoss) && first.stopLoss === second.stopLoss
+    ? "두 일지의 손절 기준이 같아요. 두 번 모두 이 기준에 따라 판단했나요?"
+    : first.horizon === second.horizon
+      ? `두 일지 모두 예상 기간이 ${HORIZON_LABEL[first.horizon]}예요. 같은 기간을 정한 이유도 같았나요?`
+      : "두 일지의 예상 기간이 달라요. 기간이 달라도 같은 근거로 판단한 부분이 있나요?";
+  return { choices, pair: [first, second], question };
+}
+
 // The overview contains recent journals (newest first), not a trade-to-journal mapping.
 export function growthReflection(plans: readonly Plan[], canWrite: boolean) {
   const total = plans.length;

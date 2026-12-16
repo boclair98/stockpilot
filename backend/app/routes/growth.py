@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
-from app.core.identity import optional_identity, require_identity
+from app.core.identity import optional_identity, require_identity, verify_web_owner
 from app.core.practice import optional_practice_identity, require_practice_identity
 from app.models import (
     DailyChallengeAttempt,
@@ -35,6 +35,7 @@ from app.services.portfolio_analytics import (
     SnapshotPoint,
     build_portfolio_analytics,
 )
+from app.services.statement_totals import exchange_currency
 
 router = APIRouter(prefix="/api/growth", tags=["growth"])
 
@@ -768,6 +769,7 @@ async def _overview(session: AsyncSession, owner: UUID | None, day: date) -> dic
         badges.append({"key": "risk-keeper", "label": "리스크 지킴이"})
     return {
         "authenticated": True,
+        "webOwner": str(owner),
         "challenge": _challenge_public(challenge, instrument, attempt, distribution),
         "streak": streak,
         "skill": scores,
@@ -789,21 +791,27 @@ async def _overview(session: AsyncSession, owner: UUID | None, day: date) -> dic
     }
 
 
-@router.get("/overview")
+@router.get("/overview", dependencies=[Depends(verify_web_owner)])
 async def overview(
     owner: UUID | None = Depends(optional_identity),
     session: AsyncSession = Depends(get_session),
+    response: Response = None,
 ) -> dict:
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
     return await _overview(session, owner, datetime.now(SEOUL).date())
 
 
-@router.get("/analytics")
+@router.get("/analytics", dependencies=[Depends(verify_web_owner)])
 async def analytics(
     owner: UUID | None = Depends(optional_practice_identity),
     session: AsyncSession = Depends(get_session),
+    response: Response = None,
 ) -> dict:
     """Return explainable risk and execution metrics without revealing holdings."""
 
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
     if not owner:
         return {"authenticated": False, "analytics": None}
 
@@ -857,6 +865,44 @@ async def analytics(
     return {"authenticated": True, "analytics": result}
 
 
+async def _realized_by_currency(
+    session: AsyncSession, owner: UUID
+) -> dict[str, str | None]:
+    """All filled sales, independent of the snapshot window and order pagination."""
+    rows = await session.execute(
+        sa.select(
+            TradeOrder.exchange,
+            sa.func.count(),
+            sa.func.count(TradeOrder.realized_pnl),
+            sa.func.sum(TradeOrder.realized_pnl),
+        )
+        .where(
+            TradeOrder.owner_id == owner,
+            TradeOrder.status == "FILLED",
+            TradeOrder.side == "SELL",
+        )
+        .group_by(TradeOrder.exchange)
+    )
+    totals: dict[str, Decimal] = {}
+    incomplete = set()
+    for exchange, sales, known, amount in rows:
+        currency = exchange_currency(exchange)
+        if currency is None:
+            # An unclassified sale could belong to either total.
+            return {"KRW": None, "USD": None}
+        if sales != known or amount is None or not amount.is_finite():
+            incomplete.add(currency)
+        else:
+            # Stored realized P&L already includes the execution costs.
+            totals[currency] = totals.get(currency, Decimal(0)) + amount
+    return {
+        code: format(totals[code], "f")
+        if code in totals and code not in incomplete
+        else None
+        for code in ("KRW", "USD")
+    }
+
+
 @router.get("/asset-history")
 async def asset_history(
     response: Response,
@@ -864,7 +910,7 @@ async def asset_history(
     owner: UUID = Depends(require_practice_identity),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Read saved observations only. The header is a precondition, never identity."""
+    """Read saved observations and sales. The header is a precondition, never identity."""
     if expected_owner != str(owner):
         raise HTTPException(
             409,
@@ -901,6 +947,7 @@ async def asset_history(
     )
     return {
         "asOf": today.isoformat(),
+        "realized": await _realized_by_currency(session, owner),
         "fxDates": sorted(day.isoformat() for day in fx_days),
         "observations": [
             {"date": day.isoformat(), "KRW": float(krw), "USD": float(usd)}
@@ -965,7 +1012,7 @@ def _loss_rebuys(rows: list[TradeOrder]) -> list[dict]:
     return result
 
 
-@router.get("/benchmark")
+@router.get("/benchmark", dependencies=[Depends(verify_web_owner)])
 async def benchmark(
     response: Response,
     owner: UUID | None = Depends(optional_identity),
@@ -978,7 +1025,7 @@ async def benchmark(
     market data unless a logged-in user requests the private comparison.
     """
 
-    response.headers["Cache-Control"] = "private, max-age=60, stale-while-revalidate=60"
+    response.headers["Cache-Control"] = "private, no-store"
     market = await kis_market.kospi_history()
     report = build_benchmark_report(market.get("points") or [])
     report["source"] = market.get("source") or "KIS Open API"
@@ -1008,52 +1055,47 @@ async def benchmark(
         }
         for row in rows
     ]
-    if len(rows) < 2 or len(report["series"]) < 2:
+    # Missing sessions and weekends make equally sized tails different periods.
+    levels = {point["date"]: point["value"] for point in report["series"]}
+    common = [row for row in rows if row.snapshot_date.isoformat() in levels][-20:]
+    if len(common) < 2 or common[0].return_rate <= -100 or not levels[common[0].snapshot_date.isoformat()]:
         return {
             "authenticated": True,
             "benchmark": report,
             "comparison": {
                 "status": "STARTING",
-                "periodDays": len(rows),
-                "portfolioReturn": float(rows[-1].return_rate) if rows else None,
+                "periodDays": 0,
+                "portfolioReturn": None,
                 "benchmarkReturn": None,
                 "relativeReturn": None,
                 "portfolioSeries": portfolio_series,
             },
         }
 
-    period_length = min(len(rows), len(report["series"]), 20)
-    portfolio_window = rows[-period_length:]
-    benchmark_window = report["series"][-period_length:]
-    portfolio_return = float(
-        portfolio_window[-1].return_rate - portfolio_window[0].return_rate
-    )
-    first_value = float(benchmark_window[0]["value"])
-    last_value = float(benchmark_window[-1]["value"])
-    benchmark_return = (last_value / first_value - 1) * 100 if first_value else None
-    relative_return = (
-        portfolio_return - benchmark_return
-        if benchmark_return is not None
-        else None
-    )
-    status = "MATCH"
-    if relative_return is not None:
-        status = "AHEAD" if relative_return >= 0.1 else "BEHIND" if relative_return <= -0.1 else "MATCH"
+    first, last = common[0], common[-1]
+    start, end = first.snapshot_date.isoformat(), last.snapshot_date.isoformat()
+    # Rebase the stored FX-adjusted combined index to the first common date.
+    portfolio_return = float(((100 + last.return_rate) / (100 + first.return_rate) - 1) * 100)
+    benchmark_return = (levels[end] / levels[start] - 1) * 100
+    relative_return = portfolio_return - benchmark_return
+    status = "AHEAD" if relative_return >= 0.1 else "BEHIND" if relative_return <= -0.1 else "MATCH"
     return {
         "authenticated": True,
         "benchmark": report,
         "comparison": {
             "status": status,
-            "periodDays": max(period_length - 1, 1),
+            "periodDays": sum(start < day <= end for day in levels),
+            "startDate": start,
+            "endDate": end,
             "portfolioReturn": round(portfolio_return, 4),
-            "benchmarkReturn": round(benchmark_return, 4) if benchmark_return is not None else None,
-            "relativeReturn": round(relative_return, 4) if relative_return is not None else None,
+            "benchmarkReturn": round(benchmark_return, 4),
+            "relativeReturn": round(relative_return, 4),
             "portfolioSeries": portfolio_series,
         },
     }
 
 
-@router.post("/challenge", status_code=201)
+@router.post("/challenge", status_code=201, dependencies=[Depends(verify_web_owner)])
 async def answer_challenge(
     payload: ChallengeAnswerIn,
     owner: UUID = Depends(require_identity),
@@ -1088,7 +1130,7 @@ async def answer_challenge(
     return await _overview(session, owner, day)
 
 
-@router.post("/journals", status_code=201)
+@router.post("/journals", status_code=201, dependencies=[Depends(verify_web_owner)])
 async def create_journal(
     payload: JournalIn,
     owner: UUID = Depends(require_identity),
@@ -1120,7 +1162,7 @@ async def create_journal(
     return await _overview(session, owner, datetime.now(SEOUL).date())
 
 
-@router.patch("/journals/{journal_id}")
+@router.patch("/journals/{journal_id}", dependencies=[Depends(verify_web_owner)])
 async def review_journal(
     journal_id: UUID,
     payload: JournalReviewIn,
@@ -1141,7 +1183,7 @@ async def review_journal(
     return await _overview(session, owner, datetime.now(SEOUL).date())
 
 
-@router.delete("/journals/{journal_id}")
+@router.delete("/journals/{journal_id}", dependencies=[Depends(verify_web_owner)])
 async def delete_journal(
     journal_id: UUID,
     owner: UUID = Depends(require_identity),

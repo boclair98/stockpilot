@@ -78,13 +78,14 @@ function desktop(className = 'workspace-secondary') {
   const box = find(parsed, n => ts.isJsxElement(n) && n.openingElement.attributes.properties.some(a =>
     ts.isJsxAttribute(a) && a.name.text === 'className' && a.initializer?.text === className));
   assert(box, 'Secondary tool surface');
-  const vars = {Link: 'a', focusSearch() {}, notify() {}, setEnvironmentOpen() {},
+  const vars = {Link: 'a', focusSearch() {}, notify() {}, setEnvironmentOpen() {}, onSessionChange() {},
     feedConnected: false, marketQuoteTimes: {}, MARKET_LABELS: { KR: '국내', US: '미국' }};
   for (const tag of box.getText(parsed).matchAll(/<([A-Z]\w*)\b/g)) vars[tag[1]] ??= tag[1];
   const shortcut = className === 'replay-entry';
   const element = shortcut ? (ts.isParenthesizedExpression(box.parent) ? box.parent.parent : box.parent) : box;
   if (shortcut) assert(ts.isConditionalExpression(element), 'The practice shortcut belongs to the market');
   return compile(`export const render = (workspaceView, environmentOpen, authenticated, accountState='ready', isUS=false) => {
+    const knownSession=authenticated, me=authenticated?{coders_id:"fixture"}:null;
     const portfolio={authenticated}, practiceHref=${declarationText('practiceHref')}; return ${element.getText(parsed)}; };`, {}, vars).render;
   function declarationText(name) {
     return find(parsed, n => ts.isVariableDeclaration(n) && n.name.getText(parsed) === name).initializer.getText(parsed);
@@ -92,6 +93,10 @@ function desktop(className = 'workspace-secondary') {
 }
 test('optional market tools only mount on an explicitly opened market panel', () => {
   const render = desktop();
+  for (const type of ['KospiBenchmarkCard','SimulationControlCenter']) {
+    assert(!has(render('MARKET', true, null), n => n.type === type));
+    assert(has(render('MARKET', true, true), n => n.type === type && n.props.owner === 'fixture'));
+  }
   for (const view of ['MARKET','WATCH','DETAIL','ASSETS','RECORDS']) {
     for (const open of [false, true]) {
       const visible = open && view === 'MARKET';

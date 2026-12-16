@@ -1,7 +1,7 @@
 export type HoldingRecord = {
   symbol: string; name: string; exchange: string; market: "KR" | "US";
   currency: "KRW" | "USD"; quantity: number; averagePrice: number;
-  currentPrice: number; marketValue: number; profit: number; returnRate: number;
+  currentPrice: number; marketValue: number; profit: number; profitExact?: string; returnRate: number;
   valuationBasis?: "QUOTE" | "COST"; quoteAsOf?: string | null;
   logoUrl?: string | null;
 };

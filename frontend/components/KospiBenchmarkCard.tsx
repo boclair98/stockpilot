@@ -2,6 +2,7 @@
 
 import { Activity, ArrowDownRight, ArrowUpRight, Gauge, RefreshCw, Scale } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { ApiRequestError, requestJson } from "@/lib/reliable-request";
 
 type BenchmarkPoint = { date: string; value: number; returnRate: number };
 type Benchmark = {
@@ -21,6 +22,8 @@ type Benchmark = {
 type Comparison = {
   status: "AHEAD" | "BEHIND" | "MATCH" | "STARTING";
   periodDays: number;
+  startDate?: string;
+  endDate?: string;
   portfolioReturn: number | null;
   benchmarkReturn: number | null;
   relativeReturn: number | null;
@@ -75,39 +78,51 @@ function Sparkline({ points, positive }: { points: BenchmarkPoint[]; positive: b
         <path d={chart.line} className={positive ? "kospi-benchmark-line positive" : "kospi-benchmark-line negative"} />
       </svg>
       <div className="kospi-benchmark-axis">
-        <span>최근 30거래일</span>
+        <span>최근 {points.length}거래일</span>
         <span>{indexNumber.format(chart.min)}–{indexNumber.format(chart.max)}</span>
       </div>
     </div>
   );
 }
 
-export default function KospiBenchmarkCard() {
+export default function KospiBenchmarkCard({ owner, onSessionChange }: { owner?: string; onSessionChange: () => void }) {
   const [data, setData] = useState<BenchmarkResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let active = true;
     let controller: AbortController | null = null;
     const load = async (initial: boolean) => {
       controller?.abort();
-      controller = new AbortController();
+      const request = new AbortController();
+      controller = request;
       if (initial) setLoading(true);
       else setRefreshing(true);
       try {
-        const response = await fetch("/api/growth/benchmark", {
+        const next = await requestJson<BenchmarkResponse>("/api/growth/benchmark", {
           credentials: "include",
+          headers: owner ? { "X-StockPilot-Owner": owner } : undefined,
           cache: "no-store",
-          signal: controller.signal,
+          signal: request.signal,
         });
-        if (!response.ok) throw new Error("KOSPI benchmark request failed");
-        const next = (await response.json()) as BenchmarkResponse;
-        if (active && !controller.signal.aborted) setData(next);
+        if (request.signal.aborted) return;
+        const index = next?.benchmark;
+        if (typeof next?.authenticated !== "boolean" || typeof index?.regime !== "string" ||
+          !Array.isArray(index.series) || !index.series.every(point => Number.isFinite(point?.value) && point.value > 0) ||
+          ![index.current, index.volatility, next.comparison?.relativeReturn ?? null].every(n => n === null || Number.isFinite(n))) {
+          throw new Error("Invalid benchmark response");
+        }
+        if (next.authenticated !== Boolean(owner)) return onSessionChange();
+        setData(next);
+        setFailed(false);
       } catch (reason) {
-        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        if (request.signal.aborted) return;
+        if (owner && reason instanceof ApiRequestError && [401, 403, 412].includes(reason.status ?? 0)) return onSessionChange();
+        setFailed(true);
       } finally {
-        if (active && !controller.signal.aborted) {
+        if (!request.signal.aborted) {
           setLoading(false);
           setRefreshing(false);
         }
@@ -116,11 +131,10 @@ export default function KospiBenchmarkCard() {
     void load(true);
     const interval = window.setInterval(() => void load(false), 60_000);
     return () => {
-      active = false;
       controller?.abort();
       window.clearInterval(interval);
     };
-  }, []);
+  }, [owner, onSessionChange, attempt]);
 
   const benchmark = data?.benchmark;
   const comparison = data?.comparison;
@@ -146,43 +160,47 @@ export default function KospiBenchmarkCard() {
         {refreshing ? <RefreshCw className="spin" size={16} aria-label="갱신 중" /> : <Activity size={18} />}
       </div>
 
+      {failed && <div className="kospi-retry" role="alert">
+        {benchmark ? "갱신에 실패해 이전 자료를 표시하고 있어요." : "코스피 비교 자료를 불러오지 못했어요."}
+        <button type="button" disabled={loading || refreshing} onClick={() => setAttempt(n => n + 1)}>다시 조회</button>
+      </div>}
       {loading && !benchmark ? (
         <div className="kospi-benchmark-loading"><RefreshCw className="spin" size={16} /> 코스피 기준선을 준비하고 있어요</div>
-      ) : benchmark ? (
+      ) : benchmark?.series.length ? (
         <div className="kospi-benchmark-body">
           <div className="kospi-benchmark-metrics">
             <div className="kospi-benchmark-price">
               <span>코스피 종합</span>
               <strong>{benchmark.current === null ? "—" : indexNumber.format(benchmark.current)}</strong>
-              <em className={positive ? "up" : "down"}>{percent(benchmark.changePercent)} 오늘</em>
+              <em className={positive ? "up" : "down"}>{percent(benchmark.changePercent)} 전 거래일 대비</em>
             </div>
             <div className={`kospi-regime ${benchmark.regime.toLowerCase()}`}>
               <Gauge size={16} />
               <span><small>시장 국면</small><b>{benchmark.regimeLabel}</b></span>
             </div>
             <div className="kospi-window-metrics">
-              <span><small>5거래일</small><b className={(benchmark.return5d ?? 0) >= 0 ? "up" : "down"}>{percent(benchmark.return5d)}</b></span>
-              <span><small>20거래일</small><b className={(benchmark.return20d ?? 0) >= 0 ? "up" : "down"}>{percent(benchmark.return20d)}</b></span>
+              <span><small>5거래일</small><b className={(benchmark.return5d ?? 0) >= 0 ? "up" : "down"}>{percent(benchmark.series.length >= 5 ? benchmark.return5d : null)}</b></span>
+              <span><small>20거래일</small><b className={(benchmark.return20d ?? 0) >= 0 ? "up" : "down"}>{percent(benchmark.series.length >= 20 ? benchmark.return20d : null)}</b></span>
               <span><small>일 변동성</small><b>{benchmark.volatility === null ? "—" : `${benchmark.volatility.toFixed(2)}%`}</b></span>
             </div>
           </div>
           <Sparkline points={benchmark.series} positive={positive} />
           <div className="kospi-benchmark-compare">
-            <div className="kospi-compare-label"><span><Scale size={15} /> 내 포트폴리오 vs KOSPI</span><small>{comparison ? `최근 ${comparison.periodDays}거래일` : "로그인 후 비교"}</small></div>
+            <div className="kospi-compare-label"><span><Scale size={15} /> 종합 성과 vs KOSPI · 참고용</span><small>{comparison ? comparison.startDate && comparison.endDate ? `${comparison.startDate} – ${comparison.endDate}` : "비교 기간 확인 중" : "로그인 후 비교"}</small></div>
             {data?.authenticated && comparison ? (
-              <div className="kospi-compare-values">
-                <span><small>내 모의투자</small><b>{percent(comparison.portfolioReturn)}</b></span>
+              comparison.startDate && comparison.endDate ? <div className="kospi-compare-values">
+                <span><small>내 종합 성과</small><b className="private-value">{percent(comparison.portfolioReturn)}</b></span>
                 <span><small>KOSPI</small><b>{percent(comparison.benchmarkReturn)}</b></span>
-                <strong className={comparisonClass}>{comparison.relativeReturn === null ? "—" : `${comparison.relativeReturn >= 0 ? "+" : ""}${comparison.relativeReturn.toFixed(2)}%`}<small>{statusLabel}</small></strong>
-              </div>
+                <strong className={`${comparisonClass} private-value`}>{comparison.relativeReturn === null ? "—" : `${comparison.relativeReturn >= 0 ? "+" : ""}${comparison.relativeReturn.toFixed(2)}%p`}<small>{statusLabel}</small></strong>
+              </div> : <p className="kospi-login-hint">두 날짜의 종합 성과와 지수가 모두 확인되면 비교할 수 있어요.</p>
             ) : (
               <div className="kospi-login-hint"><ArrowUpRight size={16} /> Google 로그인하면 내 수익률을 KOSPI와 익명으로 비교할 수 있어요.</div>
             )}
           </div>
-          <small className="kospi-benchmark-footnote">{benchmark.source} · {benchmark.stale ? "이전 정상 데이터" : "5분 캐시"} · 투자 조언이 아닌 학습용 지표</small>
+          <small className="kospi-benchmark-footnote">{benchmark.asOf && `${benchmark.asOf} 기준 · `}{benchmark.source} · {benchmark.stale ? "이전 정상 데이터" : "5분 캐시"} · 투자 조언이 아닌 학습용 지표</small>
         </div>
-      ) : (
-        <div className="kospi-benchmark-loading"><ArrowDownRight size={16} /> KIS 연결 후 시장 기준선이 표시돼요</div>
+      ) : failed ? null : (
+        <div className="kospi-benchmark-loading" role="status"><ArrowDownRight size={16} /> 비교할 코스피 기록이 아직 없어요.</div>
       )}
     </section>
   );

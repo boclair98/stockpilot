@@ -86,7 +86,9 @@ test('partial catalog remains explicitly partial',()=>assert.equal(lib.validateD
 test('late bootstrap/cache never erases a detail-only instrument or newer live price',()=>{
  const selected={id:'US:NYS:BRK/B',asOf:'2026-10-27T01:00:00Z',price:500,marketState:'OPEN'};
  const seed={id:'KR:KRX:005930',asOf:'2026-10-27T00:00:00Z',price:100};
- const current=[selected];const incoming=[seed];
+  const current=[selected];const incoming=[seed];
+  assert.equal(mergeQuoteSnapshots(current,[{...selected}]),current,'Duplicate frame keeps React state stable');
+  assert.equal(mergeQuoteSnapshots(current,[{...selected,price:502}])[0].price,502,'Same timestamp price corrections are still applied');
  let result=mergeQuoteSnapshots(current,incoming);
  assert.equal(result.length,2);assert.equal(result[0],selected);assert.equal(current.length,1);assert.equal(incoming.length,1);
  result=mergeQuoteSnapshots(result,[{...selected,asOf:'2026-10-28T00:00:00Z',price:1,marketState:'CACHED'}]);

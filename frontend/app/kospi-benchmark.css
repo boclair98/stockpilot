@@ -64,7 +64,8 @@
 .kospi-benchmark-compare { grid-column: 1 / -1; padding: 15px 16px; border: 1px solid #edf0f3; border-radius: 16px; background: #fff; }
 .kospi-compare-label { align-items: center; justify-content: space-between; gap: 8px; }
 .kospi-compare-label > span { color: #344054; letter-spacing: 0; }
-.kospi-compare-label > small { color: #9aa3ad; font-size: 10px; }
+.kospi-compare-label > small { color: var(--ws-muted); font-size: 12px; }
+.kospi-compare-label, .kospi-compare-values { flex-wrap: wrap; }
 .kospi-compare-values { align-items: end; gap: 28px; margin-top: 12px; }
 .kospi-compare-values span { display: grid; gap: 4px; }
 .kospi-compare-values b { color: #27384b; font-size: 16px; }
@@ -75,14 +76,28 @@
 .kospi-benchmark-footnote { display: block; margin-top: 14px; color: #a0a8b2; font-size: 9px; }
 .kospi-benchmark-card .up { color: #e5484d; }
 .kospi-benchmark-card .down { color: #3182f6; }
+.kospi-benchmark-card :is(.kospi-benchmark-axis, .kospi-benchmark-footnote, .kospi-benchmark-heading p,
+  .kospi-benchmark-price span, .kospi-compare-values small, .kospi-compare-label small, .kospi-window-metrics small,
+  .kospi-regime small, .kospi-login-hint, .kospi-benchmark-empty, .kospi-benchmark-loading) {
+  color: var(--ws-muted); font-size: .8125rem; line-height: 1.55;
+}
+.kospi-benchmark-card :is(.kospi-compare-label > span, .kospi-benchmark-kicker, .kospi-benchmark-price em, .kospi-window-metrics b) {
+  font-size: .875rem; letter-spacing: 0;
+}
+.kospi-benchmark-card .kospi-regime { color: var(--ws-ink); background: var(--ws-soft); }
+.kospi-benchmark-card .kospi-benchmark-kicker { color: var(--ws-brand); }
+.kospi-benchmark-footnote { grid-column: 1 / -1; margin-top: 0; }
+.kospi-window-metrics, .kospi-benchmark-axis, .kospi-retry { flex-wrap: wrap; }
+.kospi-retry { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
+.kospi-retry button { min-height: 44px; background: var(--ws-soft); color: var(--ws-brand); border: 1px solid var(--ws-line); border-radius: 10px; padding-inline: 12px; }
 
 @media (max-width: 760px) {
-  .kospi-benchmark-body { grid-template-columns: 1fr; }
+  .kospi-benchmark-body { grid-template-columns: minmax(0, 1fr); }
   .kospi-benchmark-chart { grid-row: 2; }
 }
 
 @media (max-width: 520px) {
-  .kospi-benchmark-card { margin: 0 10px 20px; padding: 20px 18px 16px; border-radius: 20px; }
+  .kospi-benchmark-card { margin: 0 0 16px; padding: 16px 12px; border-radius: 16px; }
   .kospi-benchmark-heading h2 { font-size: 16px; }
   .kospi-benchmark-heading p { font-size: 10px; }
   .kospi-benchmark-price strong { font-size: 25px; }

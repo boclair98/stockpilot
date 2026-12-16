@@ -132,6 +132,29 @@ async def test_auth_owner_isolation_no_cache_and_read_only(fixture):
 
 
 @pytest.mark.asyncio
+async def test_receipt_exact_owner_and_id_beyond_first_page(fixture):
+    app, sync, session = fixture
+    owner, other = uuid4(), uuid4()
+    target = add(sync, owner, ordered_id(1))
+    for i in range(2, 24):
+        add(sync, owner, ordered_id(i))
+    foreign = add(sync, other)
+    path = "/api/trading/orders/history"
+    headers = {"X-StockPilot-Owner": str(owner)}
+    async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
+        assert (await client.get(path, headers=headers)).status_code == 401
+        client.cookies.update(cookie(other))
+        assert (await client.get(path, headers=headers)).status_code == 412
+        assert not session.statements
+        client.cookies.update(cookie(owner))
+        result = await client.get(path, headers=headers, params={"orderId": target.id})
+        assert [row["id"] for row in result.json()["items"]] == [str(target.id)]
+        assert len(session.statements) == 1
+        assert (await client.get(path, params={"orderId": foreign.id})).json()["items"] == []
+        assert (await client.get(path, params={"orderId": "invalid"})).status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_all_history_keyset_ties_and_new_inserts(fixture):
     app, sync, _ = fixture
     owner = uuid4()

@@ -54,6 +54,24 @@
 }
 .panel :is(button,input,ol):focus-visible { outline: 2px solid var(--ws-brand); outline-offset: 3px; }
 .panel :is(button,input,ol) { scroll-margin-block: 90px; }
+.profits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: 12px 24px;
+  padding-block: 16px;
+  border-bottom: 1px solid var(--ws-line);
+}
+.profits > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.profits dt { font-weight: 600; }
+.profits dt + dd { margin-left: auto; text-align: right; font-size: 1rem; font-weight: 600; }
+.profits dd + dd { width: 100%; color: var(--ws-muted); font-size: .8125rem; }
+.profits [data-tone="up"] { color: var(--ws-up); }
+.profits [data-tone="down"] { color: var(--ws-down); }
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);

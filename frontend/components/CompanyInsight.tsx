@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { companyPath, readDetail } from "@/lib/detail-reads";
+import { ApiRequestError } from "@/lib/reliable-request";
 import FilingReader, { type Filing } from "./FilingReader";
 
 type Metric = {
@@ -81,7 +82,7 @@ export default function CompanyInsight({
 }) {
   const [snapshot, setSnapshot] = useState<{ identity: string; data: CompanyData } | null>(null);
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"pending" | "error" | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [settledKey, setSettledKey] = useState("");
   const identity = market + ":" + symbol;
@@ -103,7 +104,7 @@ export default function CompanyInsight({
     queueMicrotask(() => {
       if (controller.signal.aborted) return;
       setLoading(true);
-      setFailed(false);
+      setFailed(null);
       readDetail<CompanyData>(companyPath(market, symbol), controller.signal)
         .then((body) => {
           if (
@@ -133,8 +134,9 @@ export default function CompanyInsight({
             throw new Error("company");
           if (!controller.signal.aborted) setSnapshot({ identity, data: body });
         })
-        .catch(() => {
-          if (!controller.signal.aborted) setFailed(true);
+        .catch(error => {
+          if (!controller.signal.aborted) setFailed(market === "KR" && error instanceof ApiRequestError
+            && error.status === 503 && error.message.startsWith("DART 기업 목록") ? "pending" : "error");
         })
         .finally(() => {
           if (!controller.signal.aborted) { setSettledKey(requestKey); setLoading(false); }
@@ -161,8 +163,13 @@ export default function CompanyInsight({
             <Landmark size={22} />
           </span>
           <span>
-            <b role="alert">기업정보를 불러오지 못했어요</b>
-            <small>잠시 후 다시 조회하거나 공식 공시 사이트에서 확인하세요.</small>
+            {failed === "pending" ? <>
+              <b role="status">DART 기업 목록을 준비하고 있어요</b>
+              <small>10초 후 다시 불러오거나 DART에서 공시를 확인하세요.</small>
+            </> : <>
+              <b role="alert">기업정보를 불러오지 못했어요</b>
+              <small>잠시 후 다시 조회하거나 공식 공시 사이트에서 확인하세요.</small>
+            </>}
           </span>
           <button type="button" onClick={retry}>
             다시 불러오기

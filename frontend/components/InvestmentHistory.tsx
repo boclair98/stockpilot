@@ -9,7 +9,7 @@ import ExecutionSummary from "./ExecutionSummary";
 import TradeCalendar, { type CalendarContext } from "./TradeCalendar";
 
 const emptyFilters = {q:"",side:"",status:"",market:"",from:"",to:"",dateBasis:"created"};
-export default function InvestmentHistory({authenticated}: {authenticated: boolean}) {
+export default function InvestmentHistory({authenticated,owner,onSessionChange}: {authenticated: boolean;owner?:string;onSessionChange?:()=>void}) {
   const [view,setView] = useState<"list"|"calendar">("list");
   // Kept only in this owner-keyed history mount, never in a URL or browser store.
   const [calendarContext,setCalendarContext] = useState<CalendarContext|null>(null);
@@ -38,17 +38,19 @@ export default function InvestmentHistory({authenticated}: {authenticated: boole
     Object.entries(filters).forEach(([key,value])=>{if(value.trim()) params.set(key,value.trim());});
     if(cursor) params.set("cursor",cursor);
     try {
-      const result = await requestJson<unknown>("/api/trading/orders/history?"+params,{credentials:"include",cache:"no-store",signal:controller.signal});
+      const result = await requestJson<unknown>("/api/trading/orders/history?"+params,{credentials:"include",cache:"no-store",signal:controller.signal,
+        headers:owner ? {"X-StockPilot-Owner":owner} : undefined});
       if(!validHistoryPage(result) || cursor && result.nextCursor===cursor) throw new Error("기록 응답을 확인하지 못했어요. 다시 조회해 주세요.");
       if(request !== generation.current || controller.signal.aborted) return;
       setPage(previous=>({...result,items:cursor&&previous?appendHistory(previous.items,result.items):result.items}));
     } catch(cause) {
       if(request !== generation.current || controller.signal.aborted) return;
-      if(cause instanceof ApiRequestError && [401,403].includes(cause.status || 0)) {
+      if(cause instanceof ApiRequestError && [401,403,412].includes(cause.status || 0)) {
+        onSessionChange?.();
         setPage(null); setExpired(true);
       } else setError(cause instanceof Error?cause.message:"기록을 불러오지 못했어요.");
     } finally {if(request===generation.current&&!controller.signal.aborted) setBusy(false);}
-  },[filters]);
+  },[filters,owner,onSessionChange]);
   useEffect(()=>{
     // Synchronize the authenticated query with the server; load also sets its pending state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -94,7 +96,7 @@ export default function InvestmentHistory({authenticated}: {authenticated: boole
         <button type="button" aria-label="불러온 기록 CSV 저장" disabled={busy||!page?.items.length} onClick={download}><Download size={16}/>CSV 저장</button>
       </div>}
     </header>
-    {view==="calendar" ? <TradeCalendar authenticated={authenticated} context={calendarContext ?? undefined} onContextChange={setCalendarContext} onSelectDate={selectCalendarDate}/> : <>
+    {view==="calendar" ? <TradeCalendar authenticated={authenticated} owner={owner} onSessionChange={onSessionChange} context={calendarContext ?? undefined} onContextChange={setCalendarContext} onSelectDate={selectCalendarDate}/> : <>
     {!authenticated||expired ? <div className="history-empty"><h3>{expired?"로그인이 만료됐어요":"내 투자 기록을 모아보세요"}</h3><p>로그인한 계정의 모의 주문만 표시해요.</p><a href="/api/auth/google/login?return_to=%2F%3Fview%3Drecords%23decision-review">로그인하고 확인하기</a></div> : <>
       <form id="history-conditions" hidden={!filterOpen} className="history-filters" onSubmit={e=>{
         e.preventDefault();

@@ -56,10 +56,19 @@ assert(!history.historyCsv([{...row,status:'OPEN',grossAmount:144000}]).includes
 assert.equal(history.orderMoney(1.23,'USD'),'US$1.23');
 assert.equal(history.orderMoney(22.05,'KRW'),'₩22.05');
 assert.equal(history.orderMoney(.0005,'USD'),'US$0.0005');
-const buy = {...row, executionAmounts:{gross:"144000.0000000000",costs:"21.6000",net:"144021.6000",realized:null}};
-const sell = {...row,id:"2",side:"SELL",executionAmounts:{gross:"71986",costs:"154.7699",net:"71831.2301",realized:"-193.5720"}};
-const usd = {...row,id:"3",market:"US",currency:"USD",executionAmounts:{gross:"0.0000000001",costs:"0",net:"0.0000000001",realized:null}};
-const trades = [buy, sell, usd, {...buy,id:"4",status:"TRIGGERED"}];
+const buy = {...row,fee:21.6,executionAmounts:{gross:"144000.0000000000",costs:"21.6000",net:"144021.6000",realized:null}};
+const sell = {...row,id:"2",side:"SELL",quantity:1,fillPrice:71986,grossAmount:71986,fee:10.7979,tax:143.972,realizedPnl:-193.572,
+  executionAmounts:{gross:"71986",costs:"154.7699",net:"71831.2301",realized:"-193.5720"}};
+const usd = {...row,id:"3",market:"US",currency:"USD",quantity:.000001,fillPrice:.0001,grossAmount:1e-10,
+  executionAmounts:{gross:"0.0000000001",costs:"0",net:"0.0000000001",realized:null}};
+const trades = [buy, sell, usd, {...row,id:"4",status:"TRIGGERED",fillPrice:null,grossAmount:null}];
+for (const invalid of [{...buy,fee:-1},{...sell,tax:-1},{...buy,status:"TRIGGERED"},
+  {...sell,fillPrice:72000,quantity:2},{...sell,fee:0,tax:0},{...sell,realizedPnl:null},
+  {...sell,realizedPnl:193.572},{...usd,grossAmount:0},{...buy,quantity:1.999999},
+  {...buy,executionAmounts:{...buy.executionAmounts,net:"143978.4"}},
+  {...sell,executionAmounts:{...sell.executionAmounts,net:"72140.7699"}}]) {
+  assert(!history.validHistoryPage({...page,items:[invalid]}));
+}
 assert(history.validHistoryPage({...page,items:trades}));
 assert(!history.validHistoryPage({...page,items:[buy,buy]}));
 assert(!history.validHistoryPage({...page,items:[{...buy,executionAmounts:{...buy.executionAmounts,net:"NaN"}}]}));

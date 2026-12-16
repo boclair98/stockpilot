@@ -42,7 +42,7 @@ for(const width of widths){
     }
     if(path==='/api/trading/bootstrap')data={quotes,status:{configured:true,connected:true,quoteCount:quotes.length},kospi};
     else if(path==='/api/trading/kospi')data=kospi;
-    else if(path==='/api/trading/portfolio')data=authenticated?{authenticated,cash:{KRW:100000000-orders.filter(o=>o.currency==='KRW').reduce((sum,o)=>sum+o.grossAmount,0),USD:100000},positions,orders,estimatedPositions:0,protections:[]}:{authenticated:false,cash:{KRW:0,USD:0},positions:[],orders:[],protections:[]};
+    else if(path==='/api/trading/portfolio')data=authenticated?{authenticated,webOwner:owner,cash:{KRW:100000000-orders.filter(o=>o.currency==='KRW').reduce((sum,o)=>sum+o.grossAmount,0),USD:100000},positions,orders,estimatedPositions:0,protections:[]}:{authenticated:false,cash:{KRW:0,USD:0},positions:[],orders:[],protections:[]};
     else if(path==='/api/me'){if(!authenticated)return status(route,401,{});data={id:'test-local',coders_id:owner,display_name:'검증 계정',email:null,picture:null};}
     else if(path==='/api/personal/saved'&&method==='GET'){
       if(!authenticated)return status(route,401,{});

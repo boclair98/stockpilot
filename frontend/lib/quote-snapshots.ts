@@ -16,6 +16,7 @@ export function validQuoteTime(value: unknown, latest: number): value is string 
 /** Merge validated quote reads by full identity. Bootstrap/cache is not a
  * complete-market snapshot and must never erase a detail-only instrument. */
 export function mergeQuoteSnapshots<T extends {id: string; asOf: string; marketState?: string}>(current: T[], incoming: T[]): T[] {
+  if (!incoming.length) return current;
   const rows = new Map(current.map(item => [item.id, item]));
   for (const item of incoming) {
     const previous = rows.get(item.id);
@@ -25,7 +26,14 @@ export function mergeQuoteSnapshots<T extends {id: string; asOf: string; marketS
     // a later timestamp from an incorrectly set device clock.
     if (item.marketState === "CACHED" && previous.marketState !== "CACHED") continue;
     if (previous.marketState === "CACHED" && item.marketState !== "CACHED") { rows.set(item.id, item); continue; }
-    if (Number.isFinite(nextTime) && (!Number.isFinite(previousTime) || nextTime >= previousTime)) rows.set(item.id, item);
+    if (!Number.isFinite(nextTime) || nextTime < previousTime) continue;
+    // Repeated socket frames are common. Same timestamp alone is insufficient:
+    // the provider may correct a price or a market state within that timestamp.
+    if (item.asOf === previous.asOf) {
+      const keys = Object.keys(item) as (keyof T)[];
+      if (keys.length === Object.keys(previous).length && keys.every(key => Object.is(item[key], previous[key]))) continue;
+    }
+    rows.set(item.id, item);
   }
-  return [...rows.values()];
+  return rows.size === current.length && current.every(item => rows.get(item.id) === item) ? current : [...rows.values()];
 }

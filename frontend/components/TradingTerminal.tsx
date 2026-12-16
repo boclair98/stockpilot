@@ -199,6 +199,7 @@ type Protection = {
 };
 type Portfolio = {
   authenticated: boolean;
+  webOwner?: string;
   cash: Record<Currency, number>;
   positions: Position[];
   orders: Order[];
@@ -307,13 +308,13 @@ function useTerminalProfile(authenticated: boolean | null) {
   return { ...state, retry: () => setAttempt(value => value + 1) };
 }
 
-function TerminalHistory({ profile, onRetry }: { profile: TerminalProfile; onRetry: () => void }) {
+function TerminalHistory({ profile, onRetry, onSessionChange }: { profile: TerminalProfile; onRetry: () => void; onSessionChange: () => void }) {
   if (profile.kind === "loading") return <section className="release-account-status" aria-label="투자 기록 계정 확인" aria-busy="true"><p role="status">투자 기록을 표시할 계정을 확인하고 있어요…</p></section>;
   if (profile.kind === "error") return <section className="release-account-status is-error" aria-label="투자 기록 계정 확인">
     <div role="alert"><b>투자 기록의 계정을 확인하지 못했어요</b><p>{profile.message} 계정을 다시 확인한 뒤 기록을 표시해요.</p></div>
     <button type="button" onClick={onRetry}><RefreshCw size={16} aria-hidden="true"/>계정 다시 확인</button>
   </section>;
-  return <>{profile.message ? <p role="status">{profile.message}</p> : null}<InvestmentHistory key={profile.me?.coders_id || "visitor"} authenticated={profile.kind === "ready" && Boolean(profile.me)} /></>;
+  return <>{profile.message ? <p role="status">{profile.message}</p> : null}<InvestmentHistory key={profile.me?.coders_id || "visitor"} owner={profile.me?.coders_id} onSessionChange={onSessionChange} authenticated={profile.kind === "ready" && Boolean(profile.me)} /></>;
 }
 
 function terminalDetailUrl(href: string, instrument: { symbol: string; market: Market; exchange: string }) {
@@ -419,6 +420,10 @@ function readTerminalRoute(search: string, hash: string): {view: WorkspaceView; 
   }};
 }
 
+function sessionChanged(error: unknown) {
+  return error instanceof ApiRequestError && [401, 403, 412].includes(error.status ?? 0);
+}
+
 export default function TradingTerminal() {
   const [expired, setExpired] = useState(false);
   const expireAccount = useCallback(() => setExpired(true), []);
@@ -439,7 +444,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [chosenInstrument, setChosenInstrument] = useState<SearchItem | null>(null);
   const [quoteReadError, setQuoteReadError] = useState<{id:string;message:string}|null>(null);
-  const [quoteAttempt, setQuoteAttempt] = useState(0);
+  const [refreshingQuote, setRefreshingQuote] = useState<string | null>(null);
   const [portfolio, setPortfolio] = useState<Portfolio>({
     authenticated: false,
     cash: { KRW: 100_000_000, USD: 100_000 },
@@ -447,7 +452,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     orders: [],
     protections: [],
   });
-  const [status, setStatus] = useState<MarketStatus | null>(null);
+  const [providerConnected, setProviderConnected] = useState(false);
   const [bootstrapKospi, setBootstrapKospi] = useState<IndexData | null>(null);
   const latestKospiSnapshot = useRef<IndexData | null>(null);
   const getLatestKospiSnapshot = useCallback(() => latestKospiSnapshot.current, []);
@@ -491,11 +496,21 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   const accountLastSuccess = useRef(0);
   const orderLock = useRef(false);
   const accountActionLock = useRef(false);
-  const pendingOrder = useRef<{ key: string; body: string; name: string; owner: string | null } | null>(null);
+  const pendingOrder = useRef<{ key: string; body: string; name: string; owner: string; instrument?: string } | null>(null);
   const [toast, setToast] = useState("");
   const knownSession = accountUpdatedAt === null ? null : portfolio.authenticated;
   const profile = useTerminalProfile(knownSession);
-  const me = profile.me;
+  const mismatched = Boolean(portfolio.webOwner && profile.me && portfolio.webOwner !== profile.me.coders_id);
+  const me = mismatched ? null : profile.me;
+  // Keep polling callbacks stable; changing the profile must not restart the
+  // quote socket or bootstrap. A changed session discards this whole workspace.
+  const verifiedOwner = useRef<string | null>(null);
+  useEffect(() => {
+    if (mismatched || (knownSession === true && profile.kind === "guest")) return onSessionChange();
+    if (!me) return;
+    if (verifiedOwner.current && verifiedOwner.current !== me.coders_id) return onSessionChange();
+    verifiedOwner.current = me.coders_id;
+  }, [knownSession, me, mismatched, profile.kind, onSessionChange]);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchComposing, setSearchComposing] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -612,7 +627,10 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       )
         setMobileOrderOpen(true);
     };
-    const timer = window.setTimeout(sync, 0);
+    // Resolve a saved home before requesting the first page, without waiting
+    // for another timer after hydration.
+    let mounted = true;
+    queueMicrotask(() => { if (mounted) sync(); });
     const changeBrowse = () => {
       cancelDetailReads();
       selectionRequest.current++;
@@ -624,7 +642,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     window.addEventListener(MARKET_BROWSE_EVENT, changeBrowse);
     return () => {
       cancelDetailReads();
-      window.clearTimeout(timer);
+      mounted = false;
       window.removeEventListener("popstate", sync);
       window.removeEventListener("hashchange", sync);
       window.removeEventListener(MARKET_BROWSE_EVENT, changeBrowse);
@@ -645,16 +663,27 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   const refreshPortfolio = useCallback((): Promise<void> => {
     if (accountRequest.current) return accountRequest.current;
     setAccountRefreshing(true);
-    const request = requestJson<Portfolio>("/api/trading/portfolio", {credentials:"include",cache:"no-store"})
+    const owner = verifiedOwner.current;
+    const request = requestJson<Portfolio>("/api/trading/portfolio", {
+      credentials:"include", cache:"no-store", headers: owner ? { "X-StockPilot-Owner": owner } : undefined,
+    })
       .then(data => {
         if (accountRequest.current !== request) return;
         if (!isValidPortfolio(data)) throw new Error("계좌 응답 확인 실패");
+        if (!data.authenticated && verifiedOwner.current) return onSessionChange();
+        if (data.authenticated) {
+          if (!data.webOwner) throw new Error("잔고의 계정을 확인하지 못했어요.");
+          if (verifiedOwner.current && data.webOwner !== verifiedOwner.current) return onSessionChange();
+          verifiedOwner.current = data.webOwner;
+        }
         setPortfolio(data);
         accountLastSuccess.current = Date.now();
         setAccountUpdatedAt(accountLastSuccess.current);
         setAccountState("ready");
-      }).catch(() => {
-        if (accountRequest.current === request) setAccountState("error");
+      }).catch(error => {
+        if (accountRequest.current !== request) return;
+        if (owner && sessionChanged(error)) return onSessionChange();
+        setAccountState("error");
       }).finally(() => {
         if (accountRequest.current === request) {
           accountRequest.current = null;
@@ -663,7 +692,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       });
     accountRequest.current = request;
     return request;
-  }, []);
+  }, [onSessionChange]);
 
   function refreshAfterReservationChange() {
     // A pre-mutation response must not replace this post-mutation snapshot.
@@ -698,7 +727,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   }, [me?.coders_id]);
 
   useEffect(() => {
-    const initialPortfolioTimer = window.setTimeout(refreshPortfolio, 150);
+    const initialPortfolioTimer = window.setTimeout(refreshPortfolio, 0);
     const portfolioTimer = window.setInterval(() => {
       if (!document.hidden) void refreshPortfolio();
     }, 10_000);
@@ -738,7 +767,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           setQuotes(current => mergeQuoteSnapshots(current, valid));
           saveSnapshot(valid);
         }
-        if (data.status) setStatus(data.status);
+        if (data.status) setProviderConnected(data.status.connected === true);
         if (data.kospi?.points?.length) setBootstrapKospi(data.kospi);
         setBootstrapQuoteTimes(readMarketQuoteTimes(data.quoteSummary));
       })
@@ -771,7 +800,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
             const incoming: Quote[] = message.data.filter(isValidQuote);
             startTransition(() => {
               setQuotes(current => mergeQuoteSnapshots(current, incoming));
-              setStatus(message.status);
+              setProviderConnected(message.status?.connected === true);
             });
             saveSnapshot(incoming);
           }
@@ -937,7 +966,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       } finally {
         if (!controller.signal.aborted && request === searchRequest.current) setSearching(false);
       }
-    }, 280);
+    }, 180);
     return () => {
       controller.abort();
       window.clearTimeout(timer);
@@ -1014,7 +1043,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   })();
   const detailQuoteIssue = quoteReadError?.id === selected ? quoteReadError : null;
   const detailQuoteFailed = Boolean(detailQuoteIssue && !quote);
-  const orderAccountReady = accountState === "ready" && (!portfolio.authenticated || profile.kind === "ready");
+  const orderAccountReady = accountState === "ready" && (!portfolio.authenticated || Boolean(me));
   const matchingPositions = portfolio.positions.filter(
     (position) =>
       position.symbol === activeSymbol && position.exchange === quote?.exchange,
@@ -1269,16 +1298,20 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       .then((data) => {
         if (!isValidQuote(data) || data.id !== key || data.symbol !== item.symbol || data.market !== item.market || data.exchange !== item.exchange)
           throw new Error("선택한 종목의 시세를 확인하지 못했어요.");
+        const entry = quoteRequestCache.current.get(key);
+        if (entry?.request === request) entry.expiresAt = Date.now() + 5_000;
         return data as Quote;
       })
       .catch((error) => {
-        quoteRequestCache.current.delete(key);
+        if (quoteRequestCache.current.get(key)?.request === request) quoteRequestCache.current.delete(key);
         throw error;
       });
-    quoteRequestCache.current.set(key, {
-      expiresAt: Date.now() + 5_000,
-      request,
-    });
+    // Share the whole in-flight read, even if it runs longer than the
+    // completed-result handoff. Bound the map during long browsing sessions.
+    for (const [id, entry] of quoteRequestCache.current) {
+      if (entry.expiresAt <= Date.now()) quoteRequestCache.current.delete(id);
+    }
+    quoteRequestCache.current.set(key, { expiresAt: Infinity, request });
     return request;
   }, []);
   const readInstrumentQuote = useCallback(async (item: SearchItem, request: number) => {
@@ -1298,6 +1331,21 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     }
   }, [loadQuote]);
 
+  async function refreshSelectedQuote() {
+    if (refreshingQuote === selected) return;
+    const item = readTerminalRoute(location.search, location.hash).instrument ??
+      (chosenInstrument?.id === selected ? chosenInstrument : quote && { ...quote, englishName: "" });
+    if (!item || item.id !== selected) return;
+    const entry = quoteRequestCache.current.get(selected);
+    if (entry && Number.isFinite(entry.expiresAt)) quoteRequestCache.current.delete(selected);
+    setRefreshingQuote(selected);
+    try {
+      const fresh = await readInstrumentQuote(item, ++selectionRequest.current);
+      if (fresh) setOrderResult(previous => previous?.staleQuote === item.id ? { ...previous, staleQuote: undefined } : previous);
+    }
+    finally { setRefreshingQuote(current => current === item.id ? null : current); }
+  }
+
   useEffect(() => {
     const requests = selectionRequest;
     const restoreInstrument = () => {
@@ -1314,7 +1362,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     };
     restoreInstrument();
     const entry = readTerminalRoute(location.search, location.hash);
-    if (!quoteAttempt && entry.instrument) startDetailReads(entry.instrument, location.hash !== "#investor-tools");
+    if (entry.instrument) startDetailReads(entry.instrument, location.hash !== "#investor-tools");
     window.addEventListener("popstate", restoreInstrument);
     window.addEventListener("hashchange", restoreInstrument);
     return () => {
@@ -1322,7 +1370,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       window.removeEventListener("popstate", restoreInstrument);
       window.removeEventListener("hashchange", restoreInstrument);
     };
-  }, [activateInstrument, readInstrumentQuote, quoteAttempt]);
+  }, [activateInstrument, readInstrumentQuote]);
 
   const toggleFavorite = useCallback(
     async (item: SearchItem) => {
@@ -1410,6 +1458,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   }
 
   async function cancelOrder(orderId: string) {
+    if (!me) { notify("계정을 확인한 뒤 취소해 주세요."); return; }
     if (accountActionLock.current || orderLock.current) return;
     accountActionLock.current = true;
     setBusy(true);
@@ -1417,13 +1466,16 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       const receipt = await requestJson<{ id?: unknown; status?: unknown } | null>(`/api/trading/orders/${orderId}`, {
         method: "DELETE",
         credentials: "include",
+        headers: { "X-StockPilot-Owner": me.coders_id },
       });
       if (receipt?.id !== orderId || receipt.status !== "CANCELED") {
         throw new ApiRequestError("취소 응답을 확인하지 못했어요.", 200, true);
       }
       notify("대기 중인 모의주문을 취소했어요.");
+      if (orderResult?.id === orderId) setOrderResult({ id: orderId, kind: "success", message: "모의주문이 취소됐어요." });
       await refreshAfterReservationChange();
     } catch (error) {
+      if (sessionChanged(error)) return onSessionChange();
       const unknown = error instanceof ApiRequestError && error.uncertain;
       if (unknown || error instanceof ApiRequestError && error.status === 409) void refreshAfterReservationChange();
       const message = unknown ? "취소 응답을 확인하지 못했어요. 매매 기록에서 주문 상태를 확인해 주세요."
@@ -1438,6 +1490,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
 
   async function createProtection(event: FormEvent) {
     event.preventDefault();
+    if (!me) { notify("계정을 확인한 뒤 보호 설정을 등록해 주세요."); return; }
     if (!portfolio.authenticated || !quote || !activePosition) return;
     if (accountActionLock.current || orderLock.current || pendingOrder.current) return;
     // Event handler only: a real wall clock is required to reject an expired balance.
@@ -1468,7 +1521,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       await requestJson("/api/trading/protections", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-StockPilot-Owner": me.coders_id },
         body: JSON.stringify({
           symbol: activeSymbol,
           market: quote.market,
@@ -1485,6 +1538,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       setStopLossPrice("");
       await refreshAfterReservationChange();
     } catch (error) {
+      if (sessionChanged(error)) return onSessionChange();
       if (error instanceof ApiRequestError && error.uncertain) void refreshAfterReservationChange();
       setOrderResult({kind:"error",message:error instanceof ApiRequestError && error.uncertain ? "보호 설정 응답을 확인하지 못했어요. 해당 종목의 익절·손절 목록을 먼저 확인해 주세요. 자동으로 다시 등록하지 않아요." : error instanceof Error ? error.message : "보호 설정을 확인해 주세요."});
       notify(
@@ -1497,6 +1551,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   }
 
   async function cancelProtection(planId: string) {
+    if (!me) { notify("계정을 확인한 뒤 취소해 주세요."); return; }
     if (accountActionLock.current || orderLock.current) return;
     accountActionLock.current = true;
     setBusy(true);
@@ -1504,10 +1559,12 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       await requestJson(`/api/trading/protections/${planId}`, {
         method: "DELETE",
         credentials: "include",
+        headers: { "X-StockPilot-Owner": me.coders_id },
       });
       notify("익절·손절 보호 설정을 취소했어요.");
       await refreshAfterReservationChange();
     } catch (error) {
+      if (sessionChanged(error)) return onSessionChange();
       if (error instanceof ApiRequestError && error.uncertain) void refreshAfterReservationChange();
       if (!pendingOrder.current) setOrderResult({kind:"error",message:error instanceof ApiRequestError && error.uncertain ? "보호 설정 취소 응답을 확인하지 못했어요. 해당 종목의 익절·손절 목록에서 상태를 확인해 주세요." : error instanceof Error ? error.message : "보호 설정을 확인해 주세요."});
       notify(
@@ -1561,24 +1618,28 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
 
   function showReceipt(data: OrderReceipt, name: string) {
     const result = describeOrderReceipt(data, name, money);
+    if (data.riskCode === "STALE_MARKET_DATA") result.staleQuote = pendingOrder.current?.instrument;
     clearPendingOrder();
     setOrderResult(result);
-    // The persistent fill receipt already announces the result. A duplicate
-    // toast would obscure the mobile order controls and expose masked values.
-    if (!result.fill) notify(result.message);
+    // Announce once in the persistent receipt; rejection details can also
+    // contain private quantities.
     void refreshAfterReservationChange();
   }
 
   async function checkPendingOrder() {
     const pending = pendingOrder.current;
     if (!pending || orderLock.current) return;
+    if (pending.owner !== me?.coders_id) return onSessionChange();
     orderLock.current = true;
     setCheckingOrder(true);
     try {
-      const data = await requestJson<unknown>(`/api/trading/orders/request/${encodeURIComponent(pending.key)}`,{credentials:"include",cache:"no-store"});
+      const data = await requestJson<unknown>(`/api/trading/orders/request/${encodeURIComponent(pending.key)}`,{
+        credentials:"include", cache:"no-store", headers: { "X-StockPilot-Owner": pending.owner },
+      });
       if (!isOrderReceipt(data)) throw new Error("처리 결과 형식 확인 실패");
       showReceipt(data,pending.name);
     } catch (error) {
+      if (sessionChanged(error)) return onSessionChange();
       setOrderResult({kind:"uncertain",message:error instanceof ApiRequestError && error.status === 404
         ? "아직 저장된 결과가 없어요. 처리 중일 수 있으니 잠시 후 다시 조회해 주세요."
         : "주문 결과를 확인하지 못했어요. 연결을 확인하고 다시 조회해 주세요. 새 주문은 자동으로 보내지 않아요."});
@@ -1595,7 +1656,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     // Called only by explicit order actions; re-check the real wall clock before sending.
     // eslint-disable-next-line react-hooks/purity
     if (accountState !== "ready" || Date.now() - accountLastSuccess.current > 30_000) { notify("잔고를 다시 확인한 뒤 주문해 주세요."); void refreshPortfolio(); return; }
-    if (retry && (!pendingOrder.current?.body || pendingOrder.current.owner && pendingOrder.current.owner !== me?.coders_id)) return;
+    if (retry && (!pendingOrder.current?.body || pendingOrder.current.owner !== me.coders_id)) return;
     if (!retry && (pendingOrder.current || !quote)) return;
     if (!retry && sellIssue) {
       notify(sellIssue);
@@ -1603,7 +1664,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       return;
     }
     const attempt = retry ? pendingOrder.current! : {
-      key:crypto.randomUUID(),name:selectedName,owner:me.coders_id,
+      key:crypto.randomUUID(),name:selectedName,owner:me.coders_id,instrument:selected,
       body:JSON.stringify({symbol:activeSymbol,market:quote!.market,exchange:quote!.exchange,side,orderType:kind,quantity:Number(quantity),limitPrice:["LIMIT","STOP_LIMIT"].includes(kind)?Number(limitPrice):null,triggerPrice:["STOP","STOP_LIMIT"].includes(kind)?Number(triggerPrice):null}),
     };
     pendingOrder.current = attempt;
@@ -1621,14 +1682,17 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
         headers: {
           "Content-Type": "application/json",
           "Idempotency-Key": attempt.key,
+          "X-StockPilot-Owner": attempt.owner,
         },
         body: attempt.body,
       },20_000);
       if (!isOrderReceipt(data)) throw new ApiRequestError("주문 응답을 확인하지 못했어요.",200,true);
       showReceipt(data,attempt.name);
     } catch (error) {
+      if (sessionChanged(error)) return onSessionChange();
       if (error instanceof ApiRequestError && isOrderReceipt(error.payload)) showReceipt(error.payload,attempt.name);
-      else if (error instanceof ApiRequestError && !error.uncertain) {
+      // A rejected retry cannot disprove an earlier successful submission.
+      else if (!retry && error instanceof ApiRequestError && !error.uncertain) {
         clearPendingOrder();
         setOrderResult({kind:"error",message:error.message});
       } else setOrderResult({kind:"uncertain",message:"주문 응답을 확인하지 못했어요. 접수됐을 수도 있으니 처리 결과를 먼저 조회해 주세요. 같은 주문을 자동으로 다시 보내지 않아요."});
@@ -1649,7 +1713,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     ? portfolio.authenticated ? "ready" : "guest"
     : hasKnownHoldings ? "previous" : accountState === "loading" ? "loading" : "unavailable";
   const hasVisibleBalance = workspaceView === "MARKET" || workspaceView === "ASSETS";
-  const feedConnected = socketConnected && Boolean(status?.connected);
+  const feedConnected = socketConnected && providerConnected;
   const accountReadNotice = !hasVisibleBalance && workspaceView !== "WATCH" && accountState !== "ready" ? (
     <section className={`release-account-status is-${accountState}${workspaceView === "DETAIL" ? " detail-order-recovery" : ""}`} aria-label="잔고 조회 상태">
       <div>
@@ -2070,7 +2134,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       </section>
       ) : null}
       {workspaceView === "DETAIL" ? null : accountReadNotice}
-      {orderResult ? <OrderResult result={orderResult} checking={checkingOrder} onCheck={() => void checkPendingOrder()} onRetry={() => void placeOrder(true)} retryAvailable={pendingRetryAvailable} onDismiss={() => {
+      {orderResult && me ? <OrderResult key={orderResult.id} owner={me.coders_id} onSessionChange={onSessionChange} result={orderResult} checking={checkingOrder} onCheck={() => void checkPendingOrder()} onRetry={() => void placeOrder(true)} retryAvailable={pendingRetryAvailable} onDismiss={() => {
         if (window.confirm("결과가 확인되지 않은 주문은 취소되지 않아요. 매매 기록을 확인했으며 새 주문을 준비할까요?")) { clearPendingOrder(); setOrderResult(null); }
       }}/> : null}
       {workspaceView === "DETAIL" ? (
@@ -2405,7 +2469,15 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               </button>
             </div>
           </header>
-          {detailQuoteIssue ? <div className="instrument-quote-recovery" role="alert"><p>{quote ? "종목 시세 요청이 실패했어요. 표시된 조회 시각을 확인하거나 다시 조회해 주세요." : detailQuoteIssue.message}</p><button type="button" onClick={() => setQuoteAttempt(value => value + 1)}>시세 다시 조회</button><a href={`/stocks?market=${activeMarket}`}>다른 종목 찾기</a></div> : null}
+          {detailQuoteIssue || quoteFreshness.state === "stale" || refreshingQuote === selected || orderResult?.staleQuote === selected ? (
+            <div className="instrument-quote-recovery" role={detailQuoteIssue ? "alert" : "status"}>
+              <p>{refreshingQuote === selected ? "새 시세를 확인하고 있어요."
+                : detailQuoteIssue ? quote ? "시세 요청이 실패했어요. 이전 시세의 조회 시각을 확인해 주세요." : detailQuoteIssue.message
+                : "이전 시세예요. 주문 전에 다시 조회해 주세요. 장이 닫히면 시세가 바뀌지 않을 수 있어요."}</p>
+              <button type="button" disabled={refreshingQuote === selected} onClick={refreshSelectedQuote}>시세 다시 조회</button>
+              {detailQuoteIssue && <a href={`/stocks?market=${activeMarket}`}>다른 종목 찾기</a>}
+            </div>
+          ) : null}
           <DeferredMount minHeight={390} rootMargin="420px 0px" eager={workspaceView === "DETAIL"}>
             <StockTrendPanel
               symbol={activeSymbol}
@@ -2498,7 +2570,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           </>}
           <div id="decision-review">
             {workspaceView === "RECORDS" ? (
-              <TerminalHistory profile={accountState === "error" && accountUpdatedAt === null && !accountRefreshing
+              <TerminalHistory onSessionChange={onSessionChange} profile={accountState === "error" && accountUpdatedAt === null && !accountRefreshing
                 ? { kind: "error", me: null, message: "먼저 계좌 연결을 다시 확인해 주세요." }
                 : profile} onRetry={() => {
                   if (accountUpdatedAt === null) void refreshPortfolio();
@@ -2575,7 +2647,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           ) : null}
           {detailQuoteIssue && <div className="ticket-recovery">
             <span>{quote ? "최근 조회에 실패했어요. 아래 시각의 가격을 표시해요." : "시세를 확인한 뒤 주문할 수 있어요."}</span>
-            <button type="button" onClick={() => setQuoteAttempt(value => value + 1)}>주문 시세 재조회</button>
+            <button type="button" disabled={refreshingQuote === selected} onClick={refreshSelectedQuote}>주문 시세 재조회</button>
           </div>}
           <div className="order-stock">
             <StockLogo
@@ -2993,8 +3065,10 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           <summary><BarChart3 size={18} aria-hidden="true"/><span><strong>투자 환경·비교 지표</strong><small>KOSPI 비교와 모의 체결 기준</small></span><ChevronDown size={17} aria-hidden="true"/></summary>
           {environmentOpen ? (
             <div className="workspace-environment-content">
-              <KospiBenchmarkCard />
-              <SimulationControlCenter authenticated={portfolio.authenticated} onNotice={notify} />
+              {knownSession !== null && (!portfolio.authenticated || me) ? <>
+                <KospiBenchmarkCard key={`benchmark:${me?.coders_id}`} owner={me?.coders_id} onSessionChange={onSessionChange} />
+                <SimulationControlCenter key={`statement:${me?.coders_id}`} authenticated={portfolio.authenticated} owner={me?.coders_id} onSessionChange={onSessionChange} onNotice={notify} />
+              </> : <p role="status">계좌 확인 후 비교 지표와 명세서를 볼 수 있어요.</p>}
             </div>
           ) : null}
         </details> : null}

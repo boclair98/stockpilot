@@ -1,5 +1,6 @@
 """Exercise the public FastAPI contract against provider-shaped HTTP responses."""
 
+import asyncio
 import io
 import logging
 import zipfile
@@ -10,6 +11,7 @@ import httpx
 import pytest
 from app.core.config import settings
 from app.routes import company as routes
+from app.services import dart_company as dart
 from app.services.dart_company import CORP_CODE_KEY, DartCompanyService, traffic_store
 from fastapi import FastAPI
 
@@ -38,6 +40,8 @@ def upstream(monkeypatch):
         endpoint = request.url.path.rsplit("/", 1)[1]
         calls.append(endpoint)
         answer = responses[endpoint]
+        if callable(answer):
+            answer = await answer()
         if isinstance(answer, Exception):
             raise answer
         return httpx.Response(200, **({"content": answer} if isinstance(answer, bytes) else {"json": answer}))
@@ -59,6 +63,98 @@ def shared_directory(monkeypatch):
     monkeypatch.setattr(traffic_store, "get_json", AsyncMock(return_value=None))
     monkeypatch.setattr(traffic_store, "set_json", AsyncMock())
     return traffic_store
+
+
+@pytest.fixture
+def blocked_directory(upstream):
+    responses, _, _ = upstream
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow_directory():
+        started.set()
+        await release.wait()
+        return directory_zip()
+
+    responses["corpCode.xml"] = slow_directory
+    return started, release
+
+
+async def test_cancelled_and_timed_out_readers_share_one_directory_until_retry(
+    upstream, blocked_directory, monkeypatch
+):
+    _, calls, client = upstream
+    started, release = blocked_directory
+    async with client, asyncio.timeout(3):
+        first = asyncio.create_task(client.get("/api/company/005930"))
+        await started.wait()
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+
+        # All readers, even for one symbol, must time out concurrently.
+        with monkeypatch.context() as limits:
+            limits.setattr(dart, "DIRECTORY_WAIT_SECONDS", 0.05)
+            symbols = ["005930"] * 15 + ["000000"]
+            async with asyncio.timeout(0.5):
+                pending = await asyncio.gather(*(client.get(f"/api/company/{s}") for s in symbols))
+        for reply in pending:
+            assert reply.status_code == 503
+            assert reply.headers["retry-after"] == "10"
+            assert reply.headers["cache-control"] == "no-store"
+            assert reply.json() == {"detail": "DART 기업 목록을 불러오고 있습니다. 10초 후 다시 조회해 주세요."}
+        assert calls == ["corpCode.xml"]
+
+        release.set()
+        results = await asyncio.gather(*(client.get("/api/company/005930") for _ in range(3)))
+    for result in results:
+        assert result.status_code == 200
+        assert result.json()["sectionStatus"] == {
+            "profile": "ready", "disclosures": "ready", "financials": "empty",
+        }
+    assert calls.count("corpCode.xml") == calls.count("list.json") == 1
+
+
+async def test_slow_warmup_retains_lease_after_lookup_times_out(
+    upstream, blocked_directory, shared_directory, monkeypatch
+):
+    _, calls, client = upstream
+    started, release = blocked_directory
+    monkeypatch.setattr(dart, "DIRECTORY_WAIT_SECONDS", 0.01)
+    async with client, asyncio.timeout(3):
+        warmup = asyncio.create_task(routes.dart_company.warm_directory())
+        await started.wait()
+        assert (await client.get("/api/company/005930")).status_code == 503
+        shared_directory.release_lock.assert_not_awaited()
+        release.set()
+        await warmup
+        assert (await client.get("/api/company/005930")).status_code == 200
+    assert calls.count("corpCode.xml") == 1
+    shared_directory.set_json.assert_awaited_once()
+    shared_directory.release_lock.assert_awaited_once_with(CORP_CODE_KEY, "lease")
+
+
+async def test_background_deadline_is_failure_then_recovers(upstream, shared_directory, monkeypatch):
+    responses, calls, client = upstream
+    responses["corpCode.xml"] = asyncio.Event().wait
+    service = routes.dart_company
+    async with client, asyncio.timeout(3):
+        with monkeypatch.context() as limits:
+            limits.setattr(dart, "DIRECTORY_WAIT_SECONDS", 0.01)
+            limits.setattr(dart, "DIRECTORY_DOWNLOAD_SECONDS", 0.15)
+            assert (await client.get("/api/company/005930")).status_code == 503
+            await asyncio.wait({service._directory_task})
+        assert service._directory_task is None
+        shared_directory.set_json.assert_not_awaited()
+        failed = await client.get("/api/company/000000")
+        assert failed.status_code == 502
+        assert failed.headers["retry-after"] == "60"
+        assert calls == ["corpCode.xml"]
+        responses["corpCode.xml"] = directory_zip()
+        service._directory_retry = (0, "deadline")
+        recovered = await client.get("/api/company/005930")
+    assert recovered.json()["sectionStatus"]["disclosures"] == "ready"
+    assert calls.count("corpCode.xml") == 2
+    shared_directory.set_json.assert_awaited_once()
 
 
 async def test_warmup_shares_only_public_identifiers_across_cold_replicas(
@@ -112,6 +208,65 @@ async def test_directory_warmup_skips_unhealthy_or_busy_cache(upstream, shared_d
         await routes.dart_company.warm_directory()
     shared_directory.release_lock.assert_not_awaited()
     assert not calls
+
+
+@pytest.mark.parametrize(("endpoint", "section"), [
+    ("company.json", "profile"),
+    ("list.json", "disclosures"),
+    ("fnlttSinglAcnt.json", "financials"),
+])
+async def test_section_deadline_preserves_completed_data_and_allows_retry(
+    upstream, monkeypatch, endpoint, section
+):
+    responses, calls, client = upstream
+    good = responses[endpoint]
+    cancelled = asyncio.Event()
+
+    async def stalled():
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    responses[endpoint] = stalled
+    ready = {"profile": "ready", "disclosures": "ready", "financials": "empty"}
+    async with client, asyncio.timeout(2):
+        monkeypatch.setattr(dart, "COMPANY_WAIT_SECONDS", 0.1)
+        replies = await asyncio.gather(*(client.get("/api/company/005930") for _ in range(3)))
+        assert cancelled.is_set()
+        assert calls.count(endpoint) == 1
+        for reply in replies:
+            assert reply.status_code == 200
+            assert reply.headers["cache-control"] == "no-store"
+            data = reply.json()
+            assert data["sectionStatus"] == {**ready, section: "unavailable"}
+            if section != "disclosures":
+                assert data["disclosures"][0]["receiptNo"] == "20261123000001"
+            if section != "profile":
+                assert data["profile"]["name"] == "검증 회사"
+
+        responses[endpoint] = good
+        recovered = await client.get("/api/company/005930")
+        assert recovered.json()["sectionStatus"] == ready
+        assert "public" in recovered.headers["cache-control"]
+        await client.get("/api/company/005930")
+    assert calls.count("corpCode.xml") == 1
+    assert calls.count("company.json") == calls.count("list.json") == 2
+
+
+async def test_all_sections_stalled_is_not_an_empty_company(upstream, monkeypatch):
+    responses, _, client = upstream
+    healthy = responses.copy()
+    for endpoint in ("company.json", "list.json", "fnlttSinglAcnt.json"):
+        responses[endpoint] = asyncio.Event().wait
+    monkeypatch.setattr(dart, "COMPANY_WAIT_SECONDS", 0.1)
+    async with client, asyncio.timeout(2):
+        failed = await client.get("/api/company/005930")
+        assert failed.status_code == 502
+        assert failed.headers["cache-control"] == "no-store"
+        responses.update(healthy)
+        recovered = await client.get("/api/company/005930")
+        assert recovered.json()["sectionStatus"]["disclosures"] == "ready"
 
 
 async def test_financial_failure_keeps_official_filings_and_recovers_without_restart(upstream):

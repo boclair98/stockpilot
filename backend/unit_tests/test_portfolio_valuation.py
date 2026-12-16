@@ -69,8 +69,7 @@ async def isolated_portfolio(monkeypatch, positions, quotes, *, missing_symbols=
     assert len(watched) == sum(
         pos.quantity != 0 and pos.symbol not in missing_symbols for pos in positions
     )
-    assert len(snapshots) == 1
-    return body, snapshots[0]
+    return body, snapshots
 
 
 def position(symbol="AAPL", exchange="NAS", quantity="2", average="10"):
@@ -86,7 +85,7 @@ def position(symbol="AAPL", exchange="NAS", quantity="2", average="10"):
 async def test_cached_quote_is_labeled_without_refreshing_or_changing_math(monkeypatch):
     # Even an old cached quote retains its real timestamp, not the account read time.
     timestamp = "2024-01-02T03:04:05+00:00"
-    body, snapshot = await isolated_portfolio(
+    body, snapshots = await isolated_portfolio(
         monkeypatch,
         [position()],
         {"AAPL": {"price": "12.5", "asOf": timestamp}},
@@ -102,13 +101,27 @@ async def test_cached_quote_is_labeled_without_refreshing_or_changing_math(monke
     assert body["estimatedPositions"] == 0
     assert (row["currentPrice"], row["costBasis"], row["marketValue"]) == (12.5, 20, 25)
     assert (row["profit"], row["returnRate"]) == (5, 25)
-    assert snapshot == (Decimal("1000"), Decimal("125"))
+    assert row["profitExact"] == "5.0"
+    assert snapshots == [(Decimal("1000"), Decimal("125"))]
+
+
+@pytest.mark.asyncio
+async def test_profit_exact_retains_price_times_quantity_precision(monkeypatch):
+    body, snapshots = await isolated_portfolio(
+        monkeypatch,
+        [position(quantity="10000000.000001", average="10.0000")],
+        {"AAPL": {"price": "11.0001"}},
+    )
+    row = body["positions"][0]
+    assert row["profitExact"] == "10001000.0000010001"
+    assert row["profit"] == float(row["profitExact"])
+    assert snapshots == [(Decimal("1000"), Decimal("110001100.0000110001"))]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("quote", [None, {}])
 async def test_cost_fallback_is_explicit_and_preserves_existing_numbers(monkeypatch, quote):
-    body, snapshot = await isolated_portfolio(
+    body, snapshots = await isolated_portfolio(
         monkeypatch, [position()], {"AAPL": quote}
     )
     row = body["positions"][0]
@@ -116,12 +129,13 @@ async def test_cost_fallback_is_explicit_and_preserves_existing_numbers(monkeypa
     assert body["estimatedPositions"] == 1
     assert (row["currentPrice"], row["costBasis"], row["marketValue"]) == (10, 20, 20)
     assert (row["profit"], row["returnRate"]) == (0, 0)
-    assert snapshot == (Decimal("1000"), Decimal("120"))
+    assert row["profitExact"] == "0"
+    assert snapshots == []
 
 
 @pytest.mark.asyncio
 async def test_mixed_currencies_count_only_cost_fallbacks(monkeypatch):
-    body, snapshot = await isolated_portfolio(
+    body, snapshots = await isolated_portfolio(
         monkeypatch,
         [position("005930", "KRX", "3", "20"), position()],
         {"005930": {"price": "15"}},
@@ -130,26 +144,30 @@ async def test_mixed_currencies_count_only_cost_fallbacks(monkeypatch):
     quoted, cost = body["positions"]
     assert quoted["valuationBasis"] == "QUOTE" and quoted["quoteAsOf"] is None
     assert (quoted["profit"], quoted["returnRate"]) == (-15, -25)
+    assert quoted["profitExact"] == "-15"
     assert cost["valuationBasis"] == "COST"
-    assert snapshot == (Decimal("1045"), Decimal("120"))
+    assert [quoted["marketValue"], cost["marketValue"]] == [45, 20]
+    assert snapshots == []
 
 
 @pytest.mark.asyncio
 async def test_incomplete_catalog_does_not_mask_exact_visible_capacity(monkeypatch):
-    body, _ = await isolated_portfolio(
+    body, snapshots = await isolated_portfolio(
         monkeypatch,
         [position(), position("UNKNOWN", "NAS")],
-        {},
+        {"AAPL": {"price": "12.5"}},
         missing_symbols={"UNKNOWN"},
     )
     assert body["positionCoverageComplete"] is False
+    assert body["estimatedPositions"] == 0
+    assert snapshots == []
     assert [row["symbol"] for row in body["positions"]] == ["AAPL"]
     assert body["positions"][0]["sellCapacity"]["availableQuantity"] == 2
 
 
 @pytest.mark.asyncio
 async def test_no_positive_ledger_positions_is_complete(monkeypatch):
-    body, _ = await isolated_portfolio(
+    body, snapshots = await isolated_portfolio(
         monkeypatch,
         [position("EMPTY", "NAS", quantity="0")],
         {},
@@ -157,6 +175,7 @@ async def test_no_positive_ledger_positions_is_complete(monkeypatch):
     )
     assert body["positionCoverageComplete"] is True
     assert body["positions"] == []
+    assert snapshots == [(Decimal("1000"), Decimal("100"))]
 
 
 @pytest.mark.asyncio

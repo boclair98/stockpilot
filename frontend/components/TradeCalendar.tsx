@@ -17,7 +17,9 @@ function Summary({ item }: { item: ActivitySummary }) {
 
 export type CalendarContext = { month: string; selected: string | null };
 
-export default function TradeCalendar({ authenticated, onSelectDate, context, onContextChange }: {
+export default function TradeCalendar({ authenticated, onSelectDate, context, onContextChange, owner, onSessionChange }: {
+  owner?: string;
+  onSessionChange?: () => void;
   authenticated: boolean;
   onSelectDate: (date: string) => void;
   context?: CalendarContext;
@@ -42,15 +44,19 @@ export default function TradeCalendar({ authenticated, onSelectDate, context, on
     const controller = new AbortController();
     // Query state belongs to the month/auth context; stale responses are discarded.
     setResult({ month, data: null, error: "", expired: false, loading: true });
-    void requestJson<unknown>(`/api/trading/activity?month=${month}`, { credentials: "include", cache: "no-store", signal: controller.signal })
+    void requestJson<unknown>(`/api/trading/activity?month=${month}`, { credentials: "include", cache: "no-store", signal: controller.signal,
+      headers:owner ? {"X-StockPilot-Owner":owner} : undefined })
       .then(data => {
         if (!isTradeActivity(data, month)) throw new Error("매매 캘린더 응답을 확인하지 못했어요.");
         if (!controller.signal.aborted) setResult({ month, data, error: "", expired: false, loading: false });
       }).catch(cause => {
-        if (!controller.signal.aborted) setResult({ month, data: null, error: cause instanceof Error ? cause.message : "기록을 불러오지 못했어요.", expired: cause instanceof ApiRequestError && [401, 403].includes(cause.status ?? 0), loading: false });
+        if (controller.signal.aborted) return;
+        const expired = cause instanceof ApiRequestError && [401, 403, 412].includes(cause.status ?? 0);
+        if (expired) onSessionChange?.();
+        setResult({ month, data: null, error: cause instanceof Error ? cause.message : "기록을 불러오지 못했어요.", expired, loading: false });
       });
     return () => controller.abort();
-  }, [authenticated, month, reload]);
+  }, [authenticated, month, reload, owner, onSessionChange]);
   const data = result.month === month ? result.data : null;
   const day = data?.days.find(item => item.date === selected);
   const loading = result.month !== month || result.loading;

@@ -30,6 +30,7 @@ from app.core.identity import (
     SESSION_COOKIE,
     current_identity,
     decode_session,
+    verify_web_owner,
 )
 from app.core.order_integrity import normalize_idempotency_key, request_fingerprint
 from app.core.practice import optional_practice_identity, require_practice_identity
@@ -44,7 +45,9 @@ from app.services.portfolio_snapshots import record_daily_snapshot
 from app.services.risk_engine import assess_pretrade, load_control, quote_age_seconds
 from app.services.statement_totals import holding_totals, order_totals
 
-router = APIRouter(prefix="/api/trading", tags=["trading"])
+router = APIRouter(
+    prefix="/api/trading", tags=["trading"], dependencies=[Depends(verify_web_owner)]
+)
 router.include_router(order_history_router)
 
 
@@ -801,7 +804,10 @@ async def portfolio(
     request: Request,
     owner: UUID | None = Depends(optional_practice_identity),
     session: AsyncSession = Depends(get_session),
+    response: Response = None,
 ) -> dict:
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
     if not owner:
         return {
             "authenticated": False,
@@ -904,6 +910,7 @@ async def portfolio(
                 "costBasis": float(cost_basis),
                 "marketValue": float(market_value),
                 "profit": float(profit),
+                "profitExact": format(profit, "f"),
                 "returnRate": float(
                     (profit / cost_basis * Decimal("100"))
                     if cost_basis
@@ -912,10 +919,12 @@ async def portfolio(
             }
         )
 
-    await record_daily_snapshot(session, owner, equity_krw, equity_usd)
+    if position_coverage_complete and not estimated_positions:
+        await record_daily_snapshot(session, owner, equity_krw, equity_usd)
 
     return {
         "accountScope": "practice" if current_identity(request) and current_identity(request).id != owner else "original",
+        **({"webOwner": str(owner)} if not request.headers.get("x-stockpilot-practice") else {}),
         "authenticated": True,
         "cash": {"KRW": float(wallet.cash_krw), "USD": float(wallet.cash)},
         "positions": position_rows,
@@ -1130,7 +1139,8 @@ async def order(
         if (replay := await replay_response()) is not None:
             return replay
         raise HTTPException(
-            409, "동일 주문이 처리 중입니다. 잠시 후 확인하세요."
+            409, "동일 주문이 처리 중입니다. 잠시 후 확인하세요.",
+            headers={"Retry-After": "2", "Cache-Control": "no-store"},
         ) from error
 
     request_id = request.state.request_id

@@ -377,7 +377,8 @@ async def dashboard(
             realized[currency] += Decimal(order.realized_pnl)
     performance_krw, performance_usd = await performance_equity(session, owner, equity_krw, equity_usd)
     combined = combined_return_rate(performance_krw, performance_usd)
-    await record_daily_snapshot(session, owner, equity_krw, equity_usd)
+    if valuation["valuationComplete"]:
+        await record_daily_snapshot(session, owner, equity_krw, equity_usd)
     history = (
         (
             await session.execute(

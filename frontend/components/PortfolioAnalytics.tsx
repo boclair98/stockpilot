@@ -49,7 +49,7 @@ function Sparkline({ points }: { points: AnalyticsPoint[] }) {
   );
 }
 
-export default function PortfolioAnalytics({ guest = false, onExpired }: { guest?: boolean; onExpired?: () => void } = {}) {
+export default function PortfolioAnalytics({ guest = false, owner, onExpired }: { guest?: boolean; owner?: string; onExpired?: () => void } = {}) {
   const [state, setState] = useState<{ kind: "loading" | "error" | "guest" | "empty" | "ready"; analytics: PortfolioAnalyticsData | null; message: string }>({ kind: guest ? "guest" : "loading", analytics: null, message: "" });
   const [attempt, setAttempt] = useState(0);
 
@@ -58,6 +58,7 @@ export default function PortfolioAnalytics({ guest = false, onExpired }: { guest
     const controller = new AbortController();
     void requestJson<unknown>("/api/growth/analytics", {
       credentials: "include",
+      headers: owner ? { "X-StockPilot-Owner": owner } : undefined,
       cache: "no-store",
       signal: controller.signal,
     }, 15_000)
@@ -69,12 +70,12 @@ export default function PortfolioAnalytics({ guest = false, onExpired }: { guest
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        const guest = error instanceof ApiRequestError && error.status === 401;
+        const guest = error instanceof ApiRequestError && [401, 403, 412].includes(error.status ?? 0);
         if (guest && onExpired) return onExpired();
         setState({ kind: guest ? "guest" : "error", analytics: null, message: guest ? "로그인이 만료됐어요. 다시 로그인한 뒤 분석을 확인해 주세요." : error instanceof Error ? error.message : "분석을 불러오지 못했어요." });
       });
     return () => controller.abort();
-  }, [attempt, guest, onExpired]);
+  }, [attempt, guest, owner, onExpired]);
   const retry = () => { setState({ kind: "loading", analytics: null, message: "" }); setAttempt(value => value + 1); };
   const analytics = state.analytics;
 

@@ -1,3 +1,10 @@
+/* WebKit can skip even an open top-layer dialog when rotation moves the
+   underlying chart outside the viewport. Keep just its mount rendered. */
+.deferred-mount:has(dialog.chart-explorer[open]) {
+  content-visibility: visible;
+  contain-intrinsic-size: none;
+}
+
 dialog.chart-explorer {
   --chart-inset: 24px;
   overscroll-behavior: contain;
@@ -45,8 +52,8 @@ dialog.chart-explorer {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.explorer-facts > div { display: flex; gap: 6px; align-items: baseline; }
-.explorer-facts dt { color: var(--ws-muted); font-size: .8125rem; }
+.explorer-facts > div { display: flex; min-width: 0; gap: 6px; align-items: baseline; }
+.explorer-facts dt { color: var(--ws-muted); font-size: .8125rem; word-break: keep-all; }
 .explorer-facts dd { margin: 0; font-weight: 650; }
 .chart-explorer .explorer-values { color: var(--ws-brand); font-weight: 650; }
 .chart-explorer .explorer-note {
@@ -73,10 +80,14 @@ dialog.chart-explorer {
   cursor: pointer;
 }
 .chart-explorer .explorer-date button:disabled { opacity: .45; cursor: default; }
+.chart-explorer .explorer-date .explorer-latest { white-space: nowrap; }
+.chart-explorer .explorer-date .explorer-latest:enabled { color: var(--ws-brand); background: var(--ws-tint); font-weight: 650; }
 .chart-explorer button:enabled:hover { color: var(--ws-brand); background: var(--ws-tint); }
 .chart-explorer .explorer-rotate { display: none; }
 dialog.chart-explorer .explorer-footer, dialog.chart-explorer .explorer-footer a { font-size: .8125rem; }
 dialog.chart-explorer .explorer-footer a { min-height: 44px; }
+.chart-explorer .explorer-coverage { display: block; color: var(--ws-ink); font-weight: 600; }
+.chart-explorer .explorer-coverage time { white-space: nowrap; }
 
 /* A modal dialog can fill the visual viewport even when native fullscreen
    and orientation lock are unavailable (including mobile Safari). */
@@ -100,16 +111,29 @@ dialog.chart-explorer .explorer-footer a { min-height: 44px; }
 @media (max-width: 600px) and (orientation: portrait) {
   .chart-explorer .explorer-rotate { display: inline; }
   .chart-explorer .explorer-indicators { width: 100%; justify-content: space-between; }
-  .chart-explorer .explorer-facts { justify-content: space-between; gap: 4px 8px; font-size: .8125rem; }
-  .explorer-facts > div { flex-direction: column; gap: 0; }
+  .chart-explorer .explorer-facts {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px 8px;
+    font-size: .8125rem;
+  }
+  .explorer-facts > div { grid-column: span 2; flex-direction: column; align-items: stretch; gap: 0; }
+  .explorer-facts > div:nth-last-child(-n+2) { grid-column: span 3; }
   .chart-explorer .explorer-heading h2, .explorer-close-price strong { font-size: 1.1875rem; }
   .chart-explorer .explorer-heading { position: static; }
   .chart-explorer .explorer-heading > .explorer-close-price { flex-shrink: 0; max-width: 52%; }
-  .chart-explorer .explorer-zoom span { display: none; }
-  .chart-explorer .explorer-zoom { margin-left: 2px; gap: 2px; }
-  .chart-explorer .explorer-date { margin-inline: 8px; gap: 2px; }
   .chart-explorer .explorer-modes svg { display: none; }
   .chart-explorer .explorer-toolbar button { flex-grow: 1; }
+}
+@media (max-width: 520px) {
+  /* Keep the full-width scrubber steady when the latest action activates. */
+  .chart-explorer .explorer-date { flex-wrap: wrap; margin-inline: 8px; }
+  .chart-explorer .explorer-date input { flex-basis: calc(100% - 96px); margin: 0; }
+  .chart-explorer .explorer-date button { font-size: .8125rem; padding-inline: 8px; }
+  .chart-explorer .explorer-zoom { margin-left: auto; }
+}
+@media (max-width: 359px) {
+  .chart-explorer .explorer-zoom span { display: none; }
 }
 
 @media (orientation: landscape) and (max-height: 560px) {

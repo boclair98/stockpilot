@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from fastapi import HTTPException, Request
+from starlette.requests import HTTPConnection
 
 from app.core.config import settings
 
@@ -136,6 +137,20 @@ def current_identity(request: Request) -> Identity | None:
         except ValueError:
             pass
     return None
+
+
+async def verify_web_owner(connection: HTTPConnection) -> None:
+    """A tab may outlive its cookie. This precondition never selects an account."""
+    expected = connection.headers.get("x-stockpilot-owner")
+    if expected is None or not isinstance(connection, Request):
+        return
+    identity = current_identity(connection)
+    if not identity or expected != str(identity.id):
+        raise HTTPException(
+            412 if identity else 401,
+            "로그인 계정이 바뀌었거나 만료됐어요. 새로고침해 주세요.",
+            headers={"Cache-Control": "private, no-store"},
+        )
 
 
 async def optional_identity(request: Request) -> UUID | None:

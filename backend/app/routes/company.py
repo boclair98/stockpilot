@@ -2,7 +2,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Path, Query, Response
 
-from app.services.dart_company import DartAPIError, dart_company
+from app.services.dart_company import DartAPIError, DartDirectoryPending, dart_company
 from app.services.sec_company import SecAPIError, sec_company
 
 router = APIRouter(prefix="/api/company", tags=["company"])
@@ -63,6 +63,12 @@ async def company(
             else "no-store"
         )
         return result
+    except DartDirectoryPending:
+        raise HTTPException(
+            status_code=503,
+            detail="DART 기업 목록을 불러오고 있습니다. 10초 후 다시 조회해 주세요.",
+            headers={"Cache-Control": "no-store", "Retry-After": "10"},
+        ) from None
     except DartAPIError as exc:
         # stage/reason are generated internally; provider request URLs contain a key.
         logger.warning("OpenDART lookup failed: stage=%s reason=%s", exc.stage, exc.reason)

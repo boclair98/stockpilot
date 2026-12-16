@@ -157,6 +157,7 @@ async def order_history(
     from_day: str | None = Query(None, alias="from", max_length=10),
     to_day: str | None = Query(None, alias="to", max_length=10),
     date_basis: Literal["created", "execution"] = Query("created", alias="dateBasis"),
+    order_id: UUID | None = Query(None, alias="orderId"),
     owner: UUID = Depends(require_practice_identity),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -174,13 +175,16 @@ async def order_history(
     needle = q.strip().casefold()
     filter_key = hashlib.sha256(
         json.dumps(
-            [str(owner), needle, side, status, market, from_day, to_day, date_basis],
+            [str(owner), needle, side, status, market, from_day, to_day, date_basis]
+            + ([str(order_id)] if order_id else []),
             ensure_ascii=False,
             separators=(",", ":"),
         ).encode()
     ).hexdigest()[:24]
     snapshot, position = _cursor(cursor, filter_key)
     conditions = [TradeOrder.owner_id == owner, TradeOrder.created_at <= snapshot]
+    if order_id:
+        conditions.append(TradeOrder.id == order_id)
     if position:
         at, identity = position
         conditions.append(

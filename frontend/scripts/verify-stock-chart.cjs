@@ -6,12 +6,14 @@ const nodes=tree=>Array.isArray(tree)?tree.flatMap(nodes):tree&&typeof tree==='o
 const text=tree=>Array.isArray(tree)?tree.map(text).join(''):tree&&typeof tree==='object'?text(tree.props?.children):typeof tree==='string'||typeof tree==='number'?String(tree):'';
 const point=(date,extra={})=>({date,open:100,high:110,low:95,close:105,volume:1000,...extra});
 const payload=(items=[point('2026-10-01'),point('2026-10-02'),point('2026-10-05')],extra={})=>({...identity,items,source:'격리 검증',...extra});
-function harness(){
+function harness(file='components/StockTrendPanel.tsx'){
  const slots=[],requests=[],modules=new Map(),timers=new Map();let cursor=0,effects=[],dirty=false,tree,props=identity,timerId=0;
  const react={useId:()=>':chart:',useMemo:fn=>fn(),useState(initial){const i=cursor++;if(!slots[i])slots[i]={value:typeof initial==='function'?initial():initial};return[slots[i].value,next=>{const value=typeof next==='function'?next(slots[i].value):next;if(!Object.is(value,slots[i].value)){slots[i].value=value;dirty=true;}}];},useEffect(fn,deps){const i=cursor++,prev=slots[i];if(!prev||prev.deps.some((d,n)=>!Object.is(d,deps[n])))effects.push(()=>{prev?.cleanup?.();slots[i]={deps,cleanup:fn()};});}};
  const context=vm.createContext({AbortController,Intl,URLSearchParams,setTimeout(fn,ms){const id=++timerId;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),fetch(url,init){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});requests.push({url,init,resolve,reject});init.signal.addEventListener('abort',()=>reject(new Error('abort')),{once:true});return promise;}});
  function load(file){if(modules.has(file))return modules.get(file);const out={};modules.set(file,out);const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;vm.runInContext(`(function(require,exports){${code}\n})`,context)(id=>{if(id==='react')return react;if(id==='react/jsx-runtime')return{jsx,jsxs:jsx,Fragment:'fragment'};if(id==='lucide-react')return new Proxy({},{get:()=> 'icon'});if(id.endsWith('.css'))return {};if(id.startsWith('@/lib/'))return load(id.replace('@/','')+'.ts');if(id.startsWith('./'))return load(path.posix.join(path.posix.dirname(file),id)+'.tsx');throw new Error(id);},out);return out;}
- const component=load('components/StockTrendPanel.tsx').default;
+ react.useRef=initial=>slots[cursor++]??={current:initial};
+ Object.assign(context,{document:{activeElement:null},HTMLElement:class {}});
+ const component=load(file).default;
  const render=(next=props)=>{props=next;cursor=0;effects=[];dirty=false;tree=component(props);effects.forEach(fn=>fn());return tree;};
  const flush=async()=>{for(let i=0;i<6;i++){await new Promise(resolve=>setImmediate(resolve));if(dirty)render();}};
  return{load,render,flush,requests,text:()=>text(tree),nodes:()=>nodes(tree),respond(i,data,status=200){requests[i].resolve({ok:status>=200&&status<300,status,json:async()=>data});},click(label){const button=nodes(tree).find(n=>n.type==='button'&&(n.props['aria-label']===label||text(n).trim()===label));assert(button,label);assert(!button.props.disabled,label);button.props.onClick();},expire(){[...timers.values()].forEach(t=>t.fn());},unmount(){slots.forEach(s=>s.cleanup?.());}};
@@ -41,4 +43,68 @@ test('chart timeout, malformed data, empty response and instrument races stay re
  const h=harness();t.after(h.unmount);h.render();await h.flush();h.expire();await h.flush();assert(h.requests[0].init.signal.aborted);assert(h.text().includes('응답이 늦어'));h.click('다시 조회');await h.flush();h.respond(1,null);await h.flush();assert(h.text().includes('응답을 확인하지'));
  h.click('다시 조회');await h.flush();h.respond(2,payload([]));await h.flush();assert(h.text().includes('아직 표시할'));h.click('다시 조회');await h.flush();h.respond(3,payload());await h.flush();assert(h.text().includes('2026-10-05'));
  h.render({...identity,symbol:'NVDA',name:'엔비디아'});assert(!h.text().includes('2026-10-05'));await h.flush();h.render({...identity,symbol:'MSFT',name:'마이크로소프트'});await h.flush();assert(h.requests[4].init.signal.aborted);h.respond(4,payload(undefined,{symbol:'NVDA'}));h.respond(5,payload(undefined,{symbol:'MSFT'}));await h.flush();assert(h.text().includes('마이크로소프트'));assert(!h.text().includes('엔비디아'));
+});
+
+test('volume compares the immediately preceding record, including zero and the date before a short view',t=>{
+  const h=harness();t.after(h.unmount);
+  const {explorerSeriesData}=h.load('lib/chart-explorer.ts');
+  const {points}=h.load('lib/stock-chart.ts').parseStockHistory(payload(
+    [1200,0,1500,1500,null,5,12].map((volume,i)=>point(`2026-10-0${i+1}`,{volume}))
+  ),identity);
+  const data=explorerSeriesData(points,5);
+  assert.equal(data.points[0].date,'2026-10-03');
+  assert.deepEqual(points.map(p=>data.readings.get(p.date).volumeChange),[null,-1200,1500,0,null,null,7]);
+  assert.equal(data.readings.get(data.points[0].date).previousDate,'2026-10-02');
+});
+
+test('expanded date controls return to latest without losing zoom or indicators, and identify the volume basis',async t=>{
+  const h=harness('components/ChartExplorer.tsx');t.after(h.unmount);
+  const points=Array.from({length:35},(_,i)=>point(new Date(Date.UTC(2026,8,i+1+(i===34?5:0))).toISOString().slice(0,10),
+    {candleValid:true,volume:i===32?null:i===33?0:i===34?2500:1000}));
+  h.render({...identity,points,initialDays:60,onDismiss(){}});
+  const slider=()=>h.nodes().find(n=>n.type==='input').props;
+  const chart=()=>h.nodes().find(n=>n.props?.selectedDate).props;
+  const latest=()=>h.nodes().find(n=>n.type==='button'&&(n.props['aria-label']??text(n))==='최신 거래일').props;
+  const coverage=()=>text(h.nodes().find(n=>n.type==='footer'));
+  const select=async value=>{slider().onChange({target:{value}});await h.flush();};
+  assert(coverage().includes('2026-09-01 ~ 2026-10-10 · 일별 기록 35개'));
+  assert(latest().disabled);
+  assert(slider()['aria-valuetext'].includes('거래량 2,500주, 2026-10-04 기록 대비 +2,500주'));
+  assert(h.text().includes('+2,500주'));
+  h.click('이전 거래일');await h.flush();
+  assert(!latest().disabled);
+  assert(slider()['aria-valuetext'].includes('거래량 0주, 직전 거래일 대비 거래량 자료 부족'));
+  await select(32);
+  assert(slider()['aria-valuetext'].includes('거래량 자료 없음'));
+  await select(0);
+  assert(slider()['aria-valuetext'].includes('이전 기록 없음'));
+  h.click('차트 확대');h.click('RSI');await h.flush();
+  const zoom=chart().zoom;
+  h.click('최신 거래일');await h.flush();
+  assert.equal(chart().selectedDate,points.at(-1).date);
+  assert.equal(slider().value,34);assert(latest().disabled);
+  assert.equal(chart().zoom,zoom);assert.equal(chart().oscillator,'rsi');
+  chart().onInspect(points[31].date);await h.flush();
+  h.click('1주');await h.flush();assert.equal(chart().selectedDate,points[31].date);
+  assert(coverage().includes('2026-10-01 ~ 2026-10-10 · 일별 기록 5개'));
+  assert(slider()['aria-valuetext'].includes('직전 거래일 대비 0주'));
+  h.click('3개월');await h.flush();await select(0);
+  h.click('1주');await h.flush();h.click('3개월');await h.flush();
+  assert.equal(chart().selectedDate,points.at(-1).date);
+  assert.equal(h.requests.length,0);
+});
+
+test('calendar zoom follows both endpoints without changing scale or panning inside the viewport',t=>{
+  const h=harness();t.after(h.unmount);
+  const {zoomExplorerRange}=h.load('lib/chart-explorer.ts');
+  const first=zoomExplorerRange({from:0,to:39},40,'in',0);
+  assert.equal(first.from,0);
+  assert.equal(zoomExplorerRange(first,40,'pan',3),null);
+  const last=zoomExplorerRange(first,40,'pan',39);
+  assert.equal(last.to,39);
+  assert.equal(last.to-last.from,first.to-first.from);
+  assert.equal(zoomExplorerRange(last,40,'pan',0).from,0);
+  const pinch=zoomExplorerRange({from:12,to:14},40,'in',13);
+  assert.equal(pinch.to-pinch.from,2);
+  assert.equal(zoomExplorerRange(null,40,'pan',39),null);
 });

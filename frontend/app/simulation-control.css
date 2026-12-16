@@ -15,7 +15,7 @@
   padding: 12px 17px;
   border: 0;
   background: transparent;
-  color: #191f28;
+  color: var(--ws-ink);
   text-align: left;
   cursor: pointer;
 }
@@ -29,8 +29,11 @@
   color: #2f78db;
 }
 .simulation-control-copy { display: grid; gap: 3px; flex: 1; }
-.simulation-control-copy b { font-size: 12px; }
-.simulation-control-copy small { color: #7f8b98; font-size: 8px; }
+.simulation-control-copy b { font-size: .9375rem; }
+.simulation-control-copy small { color: var(--ws-muted); font-size: .8125rem; line-height: 1.5; }
+.simulation-masked { display: none; }
+html[data-private="true"] .simulation-masked { display: block; color: var(--ws-muted); }
+html[data-private="true"] .simulation-control-body:has(.simulation-masked) > :not(.simulation-masked, .analytics-recovery) { display: none; }
 .simulation-live {
   display: inline-flex;
   align-items: center;
