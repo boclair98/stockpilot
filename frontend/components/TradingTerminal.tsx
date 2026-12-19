@@ -2090,7 +2090,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           ASSETS: "내 자산",
           RECORDS: "매매 기록",
         }[workspaceView]} />
-        {workspaceView === "MARKET" ? <p className="paper-intro"><strong>내 돈 없이</strong> {isUS ? "미국" : "국내"} 주식을 사고팔아 보세요.</p> : null}
+        {workspaceView === "MARKET" ? <p className="paper-intro"><strong>내 돈 없이</strong> {isUS ? "미국" : "국내"} 주식 매매를 연습해요.</p> : null}
         {workspaceView === "MARKET" || workspaceView === "WATCH" ? (
           <MarketHomeSettings watching={workspaceView === "WATCH"} notify={notify} />
         ) : null}
@@ -2187,7 +2187,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           >
             <div className="discovery-search-meta">
               <label htmlFor="market-instrument-query">빠른 종목 검색</label>
-              <span id="market-quick-scope">검색 범위: {searchMarket === "ALL" ? "국내·미국" : searchMarket === "KR" ? "국내" : "미국"}</span>
+              <span id="market-quick-scope">{searchMarket === "ALL" ? "국내·미국" : searchMarket === "KR" ? "국내" : "미국"} 검색</span>
             </div>
             <div className="search-controls">
               <div className="search-input">

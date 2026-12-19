@@ -320,10 +320,17 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
         await toggle.press("Enter");
       }
       const pulse = rankings.getByRole("group", { name: "불러온 20종목 등락 필터" });
+      const bar = rankings.locator(".ranked-list-tools .lens-pulse-bar:visible");
+      const shares = () => bar.evaluate(node => Object.fromEntries([...node.children].map(part => [
+        part.dataset.direction, Math.round(100 * part.getBoundingClientRect().width / node.getBoundingClientRect().width),
+      ])));
+      const distribution = { up: 25, flat: 25, down: 25, unknown: 25 };
+      assert.deepEqual(await shares(), distribution, "Missing quotes must not count as flat");
       const flat = pulse.getByRole("button", { name: "보합 5" });
       await flat.press("Space");
       assert.match(await pulse.innerText(), /미확인 5/);
       assert.deepEqual(await rankings.locator(".ranked-list .rank-number").allTextContents(), ["3", "7", "11", "15", "19"]);
+      assert.deepEqual(await shares(), distribution, "Filtering must keep the full loaded sample as the denominator");
       await assertNoOverflow(page, "Filtered ranking");
       await flat.press("Space");
       assert.equal(await rankings.locator(".ranked-list > li").count(), 20);

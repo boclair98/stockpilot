@@ -5,6 +5,15 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { EMPTY_MARKET_LENS, marketDistribution, marketLensActive, type MarketLensValue } from "@/lib/market-lens";
 import type { RankedStock } from "@/lib/ranking-comparison";
 
+function DistributionBar({ counts }: { counts: ReturnType<typeof marketDistribution> }) {
+  if (!counts.total) return null;
+  return <span className="lens-pulse-bar" aria-hidden="true">
+    {(["up", "flat", "down", "unknown"] as const).map(direction => counts[direction] > 0
+      ? <span key={direction} data-direction={direction} style={{ flexGrow: counts[direction] }} />
+      : null)}
+  </span>;
+}
+
 export function RankingPulse({ items, movement, onChange }: {
   items: RankedStock[];
   movement: MarketLensValue["movement"];
@@ -13,7 +22,8 @@ export function RankingPulse({ items, movement, onChange }: {
   const [expanded, setExpanded] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const { total, up, flat, down, unknown } = marketDistribution(items);
+  const distribution = marketDistribution(items);
+  const { total, up, flat, down, unknown } = distribution;
   const segments = [["UP", "상승", up], ["FLAT", "보합", flat], ["DOWN", "하락", down]] as const;
   const active = segments.find(([key]) => key === movement);
   const counts = `상승 ${up}, 하락 ${down}, 보합 ${flat}${unknown ? `, 미확인 ${unknown}` : ""}`;
@@ -37,10 +47,11 @@ export function RankingPulse({ items, movement, onChange }: {
             <span data-move="DOWN">하락 {down}</span>
           </>}
       </span>
+      <DistributionBar counts={distribution} />
       <ChevronDown size={14} aria-hidden="true"/>
     </button>
     <div id={id} className="ranking-pulse" data-expanded={expanded} role="group" aria-label={`불러온 ${total}종목 등락 필터`} onKeyDown={closeOnEscape}>
-      <span>불러온 {total}종목</span>
+      <span className="pulse-sample">불러온 {total}종목<DistributionBar counts={distribution} /></span>
       {segments.map(([key, label, count]) => (
         <button key={key} type="button" aria-pressed={movement === key} data-move={key}
           onClick={() => onChange(movement === key ? "ALL" : key)}>
@@ -62,7 +73,7 @@ export default function MarketLens({ items, value, currency, matched, error, onC
     <details className="lens-controls"><summary><SlidersHorizontal size={16} aria-hidden="true"/><span>종목·가격·등락 필터</span><small>{items.length}종목</small>{active ? <b>{matched}개 표시</b> : null}</summary>
     <div className="market-lens-pulse" aria-label={`불러온 ${distribution.total}종목: 상승 ${distribution.up}, 하락 ${distribution.down}, 보합 ${distribution.flat}, 미확인 ${distribution.unknown}`}>
       <div className="lens-pulse-copy"><span>목록 한눈에</span><small>불러온 {distribution.total}종목 기준</small></div>
-      <div className="lens-pulse-bar" aria-hidden="true">{([['up', distribution.up], ['flat', distribution.flat], ['down', distribution.down], ['unknown', distribution.unknown]] as const).map(([name, count]) => <span key={name} data-direction={name} style={{ flex: count || undefined, display: count ? undefined : "none" }} />)}</div>
+      <DistributionBar counts={distribution} />
       <div className="lens-pulse-counts"><span className="up">상승 <b>{distribution.up}</b></span><span>보합 <b>{distribution.flat}</b></span><span className="down">하락 <b>{distribution.down}</b></span>{distribution.unknown ? <span>미확인 <b>{distribution.unknown}</b></span> : null}</div>
     </div>
     <div className="market-lens-toolbar">

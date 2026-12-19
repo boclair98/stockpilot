@@ -1,5 +1,21 @@
 # StockPilot 디자인 기록
 
+## 2026-12-19 · 시장에서 찾고, 등락을 좁히고, 종목을 열기
+
+기준은 33295b7과 오늘 [운영 시장](https://stockpilot.coders.kr/?browse=cap&browseMarket=KR)의 390·829·1440px 익명 화면이다. 순위·검색·지수의 강조색이 경쟁하고 작은 화면에서는 종목명과 시총이 같은 축에 세 줄로 쌓였다. 첫 행동은 ‘빠른 종목 검색’ 또는 순위에서 상세 열기, 보조 행동은 불러온 집합의 등락 선택과 관심 저장이다. 목록 위에 추가 패널을 만들거나 핵심 지표를 지우지 않고, 이미 조회한 데이터와 같은 열 안에서 비교하게 한다.
+
+|다시 본 자료|이번 결정과 한계|
+|---|---|
+|선택표 13 [TradingView 한국 시총](https://www.tradingview.com/markets/stocks-korea/market-movers-large-cap/) 390·1440|예전 홈 비채택과 별개로 실제 주식표의 종목·현재가·등락 열 정렬을 채택. 모바일 가로 잘림, 지표 수는 가져오지 않는다. 14 Revolut은 접근 제한으로 제외.|
+|[토스증권](https://www.tossinvest.com/) PC 탐색부·사용자 제공 Toss MD·[TDS 글자](https://tossmini-docs.toss.im/tds-mobile/foundation/typography/)와 [버튼](https://tossmini-docs.toss.im/tds-mobile/components/button/)|짧은 탭과 내용 중심 위계, 글자 역할과 터치 면적만 적용. 주가 행 로딩·휴대폰 PC 안내를 실제 앱으로 간주하지 않는다. 전용 서체·브랜드색은 제외.|
+|[awesome-design-md](https://github.com/VoltAgent/awesome-design-md)의 [Coinbase](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md)와 [웹 인터페이스 체크](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md)|원형 마크와 이름·코드, 숫자 고정폭과 포커스. 가상자산 의미색 대신 부호와 한국식 등락색 유지.|
+
+기존 Pretendard와 대체 sans-serif, 제목 22–28/700, 종목·현재가 15–17/600, 탭 13–15/600, 메타 12–13/500, 행간 1.35–1.5. 시장 거터와 1280px 한계 유지, 4·8·16px 간격, 12px 조작·18px 표면, 핵심 터치 44px 이상. investor-workspace.css의 canvas/surface/ink/muted/line은 주간 #f5f7fa/#fff/#191f28/#536174/#e5e9ef, 야간 #10141d/#191f2b/#f5f7fc/#b8c3d5/#313b4b. 행동·포커스 #3055c7 / #adc3ff, 상승·하락 #b62249·#194fc0 / #ff869b·#85baff. 오류와 성공 문구·재조회는 기존 계약 유지. 지수와 로고 이외 장식·자동 모션은 추가하지 않는다.
+
+MarketLens의 등락 막대는 수신 종목을 분모로 하고 보합·미확인 포함, 빈 값은 그리지 않는다. 필터는 원래 순번과 분모를 유지하며 전체 시장으로 오인시키지 않는다. 768px 미만 시총·거래량 행은 첫 줄에 이름과 가격·등락률, 다음 줄에 코드·거래소와 지표를 배치하고 긴 값은 줄바꿈한다. 1024px 미만 지수는 상단에 둔다. 360·390·768·829·1440px에서 두 테마, 상세 이동·검색·필터·저장 상태·실패 복구·키보드와 20개 더 보기를 확인한다. 계좌·주문·API·앱인토스·배포 설정은 변경하지 않는다.
+
+초안 검토: 360px의 한 글자 줄바꿈, 390px의 등락 미확인과 큰 시총이 겹친 경우 첫 화면에 5행밖에 나오지 않는 문제를 확인했다. 400px 미만의 이름·가격은 15px, 숫자 간격은 4px로 바꾸고 390px의 6행 기준은 그대로 뒀다. 829px는 16px, 1440px는 17px. 설치 서체가 없는 시험 환경에서 StockPilot Pretendard의 로드를 확인했다. 주야 표면과 지수 틴트에 대한 본문·보조·강조·등락 색의 계산 대비는 최저 5.53:1이다. 이는 전 화면 접근성 평가가 아니다.
+
 ## 2026-12-16 · 체결한 주문에서 다음 판단까지
 
 사용자는 주문 한 건을 다시 찾는 수고를 줄이고 자산과 복기를 연결해 달라고 했다. `f96eaad`와 [운영 시장](https://stockpilot.coders.kr/)에서 시장 방향 수량, 차트 축, 잔고 재조회가 이미 개선된 것을 확인했다. 이번에 직접 연 [토스증권 PC](https://www.tossinvest.com/stocks/A005930/order)의 차트·주문서 병렬 배치와 [Npay 모바일](https://m.stock.naver.com/domestic/stock/005930/total)의 시점 → 그래프 → 기간·확대 순서를 참고한다. 로그인 뒤 체결 화면은 관찰하지 않았다. `%TEMP%/opencode/day-ref-{0,1,2}.png` 참조. `project-ui-quality`가 설치돼 있지 않아 프로젝트 디자인 가이드·서체 문서, [awesome-design-md](https://github.com/VoltAgent/awesome-design-md)의 [Coinbase](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md) 단일 강조색과 [Vercel](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md)의 상태 알림·초점 지침을 대조했다. 타사 시세·브랜드·광고·로그인 유도는 제외한다.
