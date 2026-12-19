@@ -516,6 +516,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   const searchInputRef = useRef<HTMLInputElement>(null);
   const composingSearch = useRef(false);
   const [searchMarket, setSearchMarket] = useState<"ALL" | Market>("ALL");
+  const searchScope = searchMarket === "ALL" ? "국내·미국" : searchMarket === "KR" ? "국내" : "미국";
   const [searchResults, setSearchResults] = useState<SearchItem[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchAttempt, setSearchAttempt] = useState(0);
@@ -2187,7 +2188,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           >
             <div className="discovery-search-meta">
               <label htmlFor="market-instrument-query">빠른 종목 검색</label>
-              <span id="market-quick-scope">{searchMarket === "ALL" ? "국내·미국" : searchMarket === "KR" ? "국내" : "미국"} 검색</span>
+              <span id="market-quick-scope">{searchScope} 검색</span>
             </div>
             <div className="search-controls">
               <div className="search-input">
@@ -2243,7 +2244,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                     setSearchFailed(false);
                     setSearching(Boolean(value.trim()));
                   }}
-                  placeholder="회사명·코드·티커"
+                  placeholder={`${searchScope} 종목 검색`}
                 />
                 {searchQuery ? (
                   <button type="button" className="clear-search" aria-label="검색어 지우기" onClick={() => {

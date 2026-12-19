@@ -15,7 +15,7 @@ const browser = await chromium.launch({
   args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
 });
 const snapshot = "2026-10-13T01:00:00Z";
-const dimensions = [[360,800,"dark"],[390,844,"light"],[390,844,"dark"],[768,1024,"light"],[829,713,"dark"],[1440,900,"dark"],[1440,900,"light"]];
+const dimensions = [[320,800,"light"],[360,800,"dark"],[390,844,"light"],[390,844,"dark"],[768,1024,"light"],[829,713,"dark"],[1440,900,"dark"],[1440,900,"light"]];
 
 function ranking(market, offset) {
   const domestic = market === "KR", exchange = domestic ? "KRX" : "NAS";
@@ -26,7 +26,7 @@ function ranking(market, offset) {
       id: [market, exchange, symbol].join(":"), market, exchange, symbol,
       currency: domestic ? "KRW" : "USD", price: domestic ? 1_268_000 : 220.4,
       name: n === 0 ? "격리 검증 장기 투자 반도체 산업 상장 종목" : "격리 검증 종목 " + (n + 1),
-      changePercent: -5.01, marketCapEok: 11_160_546 - n, marketCapUsd: 1_000_000_000 - n, volume: 10000 - n,
+      changePercent: [-5.01, 0, 10.25, -12.18][n % 4], marketCapEok: 11_160_546 - n, marketCapUsd: 1_000_000_000 - n, volume: 10000 - n,
     };
   });
   const next = offset + items.length;
@@ -111,10 +111,31 @@ async function check(width, height, theme) {
       const aligned = await p.locator(".market-toolbar-grid").evaluate(toolbar => {
         const box = selector => toolbar.querySelector(selector).getBoundingClientRect();
         const market = box(".ranked-market-switch"), input = box(".search-input");
-        return box(".market-scope-caption").bottom <= market.top
+        return market.height >= 44 && input.height >= 44
           && market.right <= input.left && Math.abs(market.top - input.top) <= 3;
       });
-      assert(aligned, width + "px: market selector and search must align below their labels");
+      assert(aligned, width + "px: market selector and search must align and remain tappable");
+      assert(await p.getByRole("textbox", {name:"빠른 종목 검색", exact:true}).isVisible());
+    }
+    // Measure rendered numbers: a right-aligned grid cell may still contain centered text.
+    const stableColumns = await rank.evaluateAll(rows => {
+      const textEnd = (row, selector) => {
+        const range = document.createRange();
+        range.selectNodeContents(row.querySelector(selector));
+        return range.getBoundingClientRect().right;
+      };
+      return [".rank-price b", ".rank-price small"].every(selector => {
+        const ends = rows.slice(0, 4).map(row => textEnd(row, selector));
+        return Math.max(...ends) - Math.min(...ends) < 2;
+      });
+    });
+    assert(stableColumns, width + "px: flat, rising and falling quotes must share numeric columns");
+    if (width === 320) {
+      assert(await rank.first().evaluate(row => {
+        const box = selector => row.querySelector(selector).getBoundingClientRect();
+        return box(".rank-identity b").bottom <= box(".rank-price b").top
+          && box(".rank-price small").bottom <= row.getBoundingClientRect().bottom;
+      }), "The narrow layout must reserve a full line for the quote after a long name");
     }
     assert(await rank.first().locator(".rank-identity b").evaluate(el =>
       el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1
