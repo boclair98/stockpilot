@@ -58,12 +58,18 @@ async function verify(width, height, theme) {
     assert(await page.locator(".ranking-comparison").isHidden());
     const nav = page.getByRole("navigation", { name: "주요 메뉴", exact: true });
     const desktopNav = width === 1440 ? await nav.boundingBox() : null;
+    const settings = page.locator(".view-market .ranked-settings > summary");
+    await settings.press("Enter");
+    await page.getByRole("button", { name: "목록에서 비교 종목 고르기", exact: true }).press("Enter");
     const compare = ranks.getByRole("button", { name: "삼성전자 비교 추가", exact: true });
     await compare.press("Enter");
     const activeComparison = page.locator(".ranking-comparison");
     await activeComparison.getByText("삼성전자", { exact: true }).waitFor();
     await activeComparison.getByRole("button", { name: "선택 초기화" }).press("Enter");
+    assert.equal(await activeComparison.locator(".ranking-comparison-items li").count(), 0);
+    await activeComparison.getByRole("button", { name: "비교 선택 끝내기" }).press("Enter");
     await activeComparison.waitFor({ state: "hidden" });
+    assert.equal(await ranks.locator(".stock-row-compare").count(), 0);
 
     await page.goto(`${origin}/#favorite-board-title`, { waitUntil: "domcontentloaded" });
     const watch = page.locator(".view-watch .watchlist-board");
@@ -86,7 +92,7 @@ async function verify(width, height, theme) {
     await row.waitFor();
 
     fail = true;
-    await page.locator(".view-watch .personal-inline-actions").getByRole("button", { name: "다시 조회", exact: true }).press("Enter");
+    await page.locator(".view-watch .personal-inline-actions").getByRole("button", { name: "저장 목록 다시 조회", exact: true }).press("Enter");
     await watch.getByRole("alert").waitFor();
     assert(await row.isVisible(), "Last known saved rows should survive a refresh failure");
     fail = false;

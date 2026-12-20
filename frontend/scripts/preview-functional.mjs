@@ -55,7 +55,7 @@ function reportFixture(incomplete) {
 // Explicit opt-in fault fixtures. These are local, in-memory receipts only;
 // this server never connects to the production backend or writes a database.
 const fixtureReceipts = new Map();
-const fixtureCases = new Set(['portfolio-error','lost-order','rejected-order','bad-receipt','analytics-error','analytics-malformed','analytics-guest','analytics-empty','statement-error','statement-guest','statement-large','calendar-error','calendar-malformed','calendar-expired','personal-malformed','catalog-partial','catalog-retry','valuation-cost','profile-retry','disclosure-retry','disclosure-all-failed','normal']);
+const fixtureCases = new Set(['portfolio-error','lost-order','rejected-order','bad-receipt','analytics-error','analytics-malformed','analytics-guest','analytics-empty','history-unavailable','history-empty','statement-error','statement-guest','statement-large','calendar-error','calendar-malformed','calendar-expired','personal-malformed','catalog-partial','catalog-retry','valuation-cost','profile-retry','disclosure-retry','disclosure-all-failed','normal']);
 let receiptWrites = 0;
 const mime = {'.html':'text/html; charset=utf-8','.txt':'text/plain; charset=utf-8','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.webmanifest':'application/manifest+json'};
 http.createServer(async(req,res) => {
@@ -126,6 +126,23 @@ http.createServer(async(req,res) => {
         ? [quotes[0], quotes[2]].map(quote => ({key:quote.id,data:quote,version:1,deleted:false,updatedAt:'2026-10-22T01:00:00Z'}))
         : [];
       return res.writeHead(200, headers).end(JSON.stringify({owner:'local-verification',items}));
+    }
+    // Local-only account series. A simulated failure must leave holdings usable.
+    if(upgradeFixture && p==='/api/growth/asset-history') {
+      const headers = {'Content-Type':'application/json','Cache-Control':'private, no-store'};
+      if(req.headers['x-stockpilot-owner']!=='00000000-0000-0000-0000-000000000123') return res.writeHead(409,headers).end('{}');
+      if(scenario==='history-unavailable' && !upgradeFailures.has(scenario)){
+        upgradeFailures.add(scenario);
+        return res.writeHead(503,headers).end('{}');
+      }
+      data={asOf:'2026-10-22',fxDates:[],realized:{KRW:'500.0000',USD:null},
+        observations:scenario==='history-empty'?[]:[
+          {date:'2026-10-19',KRW:100000000,USD:100000},
+          {date:'2026-10-20',KRW:103600000,USD:100700},
+          {date:'2026-10-21',KRW:102005000,USD:102750},
+          {date:'2026-10-22',KRW:105012000,USD:104400}
+        ]};
+      return res.writeHead(200,headers).end(JSON.stringify(data));
     }
     if(upgradeFixture&&p==='/api/growth/analytics') {
       if(scenario==='analytics-error'&&!upgradeFailures.has(scenario)){upgradeFailures.add(scenario);return res.writeHead(503,{'Content-Type':'application/json'}).end('{"detail":"격리 검증: 분석 조회 실패"}');}

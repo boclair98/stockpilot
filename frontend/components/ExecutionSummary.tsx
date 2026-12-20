@@ -18,13 +18,13 @@ export default function ExecutionSummary({orders}: {orders: HistoryOrder[]}) {
   const tone = realized === null || realized === 0n ? "" : realized > 0n ? "up" : "down";
   return <section className="execution-summary" aria-label="불러온 체결 요약">
     <header>
-      <h3><ChartNoAxesCombined size={18} aria-hidden="true"/>불러온 체결 {count}건</h3>
+      <h3><ChartNoAxesCombined size={18} aria-hidden="true"/>{currency === "KRW" ? "원화" : "달러"} 체결 요약 · {count}건</h3>
       {totals.KRW && totals.USD
         ? <div role="group" aria-label="요약 통화">
           {(["KRW","USD"] as const).map(code => <button key={code} type="button"
             aria-pressed={currency === code} onClick={() => select(code)}>{code === "KRW" ? "원화" : "달러"}</button>)}
         </div>
-        : <span>{currency === "KRW" ? "원화" : "달러"}</span>}
+        : null}
     </header>
     <dl>
       <div><dt>매수 체결액</dt><dd className="private-value">{exactMoney(buy, currency)}</dd></div>

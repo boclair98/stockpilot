@@ -90,9 +90,6 @@ function Analysis({ owner, weights, formatMoney, onSessionChange }: {
         {(["KRW", "USD"] as const).map(code => <button key={code} type="button"
           aria-pressed={currency === code} onClick={() => setCurrency(code)}>{code === "KRW" ? "원화" : "달러"}</button>)}
       </div>
-      <button type="button" disabled={!history} onClick={() => { setHistory(null); setAttempt(n => n + 1); }}>
-        <RefreshCw size={15} aria-hidden="true"/>기록 다시 조회
-      </button>
     </div>
     <Profits currency={currency} realized={data?.realized?.[currency]} holdings={weights[currency]} loading={!history}/>
     <div className={styles.columns}>
@@ -104,10 +101,15 @@ function Analysis({ owner, weights, formatMoney, onSessionChange }: {
               aria-pressed={days === period} onClick={() => setDays(period)}>{period}일</button>)}
           </div>
         </div>
-        {!history ? <p role="status">일별 자산 기록을 불러오고 있어요.</p>
-          : history === "error" ? <p role="alert">자산 기록을 불러오지 못했어요. 기록을 다시 조회해 주세요.</p>
-          : !rows.length ? <p role="status">선택한 기간에 저장된 자산 기록이 없어요.</p>
-          : <Trend key={`${currency}-${days}`} rows={rows} currency={currency} formatMoney={formatMoney}/>}
+        <div className={!rows.length ? styles.readState : undefined}>
+          {!history ? <p role="status">일별 자산 기록을 불러오고 있어요.</p>
+            : history === "error" ? <p role="alert">자산 기록을 불러오지 못했어요. 기록을 다시 조회해 주세요.</p>
+            : !rows.length ? <p role="status">선택한 기간에 저장된 자산 기록이 없어요.</p>
+            : <Trend key={`${currency}-${days}`} rows={rows} currency={currency} formatMoney={formatMoney}/>}
+          <button type="button" disabled={!history} onClick={() => { setHistory(null); setAttempt(n => n + 1); }}>
+            <RefreshCw size={15} aria-hidden="true"/>기록 다시 조회
+          </button>
+        </div>
       </section>
       <section>
         <h3>보유 종목 비중</h3>

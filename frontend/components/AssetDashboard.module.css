@@ -5,7 +5,7 @@
   padding: clamp(14px, 2.2vw, 24px);
   box-sizing: border-box;
   border: 1px solid var(--ws-line);
-  border-radius: 14px;
+  border-radius: var(--sp-radius-card);
   background: var(--ws-surface);
   color: var(--ws-ink);
   word-break: keep-all;
@@ -79,6 +79,18 @@
   margin-top: 16px;
 }
 .columns > section { min-width: 0; }
+.readState {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 9rem;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: var(--sp-radius-control);
+  background: var(--ws-soft);
+  text-align: center;
+}
 .columns > section + section { border-left: 1px solid var(--ws-line); padding-left: 24px; }
 .panel .note { margin-top: 16px; border-block: 1px solid var(--ws-line); padding-block: 12px; }
 .readout { margin: 10px 0; justify-content: flex-start; }

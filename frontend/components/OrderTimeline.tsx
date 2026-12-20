@@ -1,4 +1,5 @@
 "use client";
+import { ChevronDown } from "lucide-react";
 import { exactMoney, units, orderMoney, orderStatusLabels, seoulDate, sideLabel, type HistoryOrder } from "@/lib/order-history";
 
 export default function OrderTimeline({orders,dateBasis="created", expanded}: {orders: HistoryOrder[];dateBasis?:"created"|"execution";expanded?:boolean}) {
@@ -18,16 +19,19 @@ export default function OrderTimeline({orders,dateBasis="created", expanded}: {o
     const url = order.market ? "/?" + new URLSearchParams({symbol:order.symbol,market:order.market,exchange:order.exchange,view:"detail"}) + "#instrument-workspace" : null;
     return <li key={order.id}>
       {newDay && <h3 className="history-day"><time dateTime={date}>{date.replaceAll("-",".")}</time></h3>}
+      <div className="history-entry">
       <div className="history-row">
         <span className={`history-side ${direction}`}>{sideLabel(order.side)}</span>
         <div className="history-identity">
-          {url ? <a href={url}>{order.name || order.symbol}</a> : <b>{order.name || order.symbol}</b>}
-          <span>{order.symbol} · {order.exchange}</span>
+          <div className="history-security">
+            {url ? <a href={url}>{order.name || order.symbol}</a> : <b>{order.name || order.symbol}</b>}
+            <span>{order.symbol} · {order.exchange}</span>
+          </div>
           <small className="history-order-facts">
             <span className="private-value">{order.quantity.toLocaleString("ko-KR",{maximumFractionDigits:6})}주</span>
             {filled && order.fillPrice !== null && order.currency ? <> · <span className="private-value">1주당 {orderMoney(order.fillPrice,order.currency,10)}</span></> : null}
           </small>
-          <small>{timeLabel} <time dateTime={timestamp}>{new Date(timestamp).toLocaleTimeString("ko-KR",{timeZone:"Asia/Seoul",hour:"2-digit",minute:"2-digit"})}</time></small>
+          <small className="history-clock">{timeLabel} <time dateTime={timestamp}>{new Date(timestamp).toLocaleTimeString("ko-KR",{timeZone:"Asia/Seoul",hour:"2-digit",minute:"2-digit"})}</time></small>
         </div>
         <div className="history-result">
           <span className={`history-status ${filled?"filled":""}`} data-order-status={order.status}>{orderStatusLabels[order.status] || "상태 미확인"}</span>
@@ -36,7 +40,7 @@ export default function OrderTimeline({orders,dateBasis="created", expanded}: {o
         </div>
       </div>
       <details className="history-details" open={expanded}>
-        <summary>{order.name || order.symbol} 주문 상세</summary>
+        <summary aria-label={`${order.name || order.symbol} 주문 상세`}>주문 상세 <ChevronDown size={16} aria-hidden="true" /></summary>
         <dl>
           <div><dt>주문 방식</dt><dd>{{MARKET:"시장가",LIMIT:"지정가",STOP:"스톱",STOP_LIMIT:"스톱 지정가"}[order.orderType] || order.orderType}</dd></div>
           <div><dt>주문 시각</dt><dd>{new Date(order.createdAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})}</dd></div>
@@ -54,6 +58,7 @@ export default function OrderTimeline({orders,dateBasis="created", expanded}: {o
           <div className="history-order-id"><dt>주문 번호</dt><dd>{order.id}</dd></div>
         </dl>
       </details>
+      </div>
     </li>;
   })}</ol>;
 }

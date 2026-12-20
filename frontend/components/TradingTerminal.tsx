@@ -13,7 +13,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  ArrowDownLeft,
+  Check,
   ArrowUpRight,
   BarChart3,
   BookOpen,
@@ -2091,6 +2091,15 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           ASSETS: "내 자산",
           RECORDS: "매매 기록",
         }[workspaceView]} />
+        {workspaceView === "ASSETS" && holdingsReadState === "ready" && (
+          <button type="button" className="asset-jump" aria-controls="asset-analysis" onClick={() => {
+            const analysis = document.getElementById("asset-analysis");
+            analysis?.focus({ preventScroll: true });
+            analysis?.scrollIntoView({ block: "start" });
+          }}>
+            자산 분석 <ChevronDown size={16} aria-hidden="true" />
+          </button>
+        )}
         {workspaceView === "MARKET" ? <p className="paper-intro"><strong>내 돈 없이</strong> {isUS ? "미국" : "국내"} 주식 매매를 연습해요.</p> : null}
         {workspaceView === "MARKET" || workspaceView === "WATCH" ? (
           <MarketHomeSettings watching={workspaceView === "WATCH"} notify={notify} />
@@ -2156,11 +2165,6 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
         incomplete={holdingsIncomplete} cash={portfolio.cash} positionValues={positionValues}
         performance={performance} estimated={valuation} refreshing={accountRefreshing}
         onRefresh={() => void refreshPortfolio()} formatMoney={money} formatTime={(date) => marketTimeFormat.format(date)}
-      /> : null}
-      {workspaceView === "ASSETS" && holdingsReadState === "ready" ? <AssetDashboard
-        onSessionChange={onSessionChange}
-        key={me?.coders_id} owner={me?.coders_id} profileState={profile.kind} retryProfile={profile.retry}
-        portfolio={portfolio} formatMoney={money}
       /> : null}
       {workspaceView !== "MARKET" ? marketCheckup : null}
 
@@ -2387,8 +2391,8 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                   notify(watchlistImportMessage(result));
                 } catch { notify("브라우저 저장 기록을 확인하지 못했어요. 기존 기록은 그대로 유지돼요."); }
                 finally { importFavoritesLock.current = false; setImportingFavorites(false); }
-              }}>{importingFavorites ? "관심종목 가져오는 중…" : "이 브라우저의 관심종목 가져오기"}</button>
-              {!cloudFavorites.error ? <button type="button" disabled={cloudFavorites.busy || importingFavorites} onClick={cloudFavorites.refresh}>다시 조회</button> : null}
+              }}>{importingFavorites ? "가져오는 중…" : "브라우저 관심종목 가져오기"}</button>
+              {!cloudFavorites.error ? <button type="button" disabled={cloudFavorites.busy || importingFavorites} onClick={cloudFavorites.refresh}>저장 목록 다시 조회</button> : null}
             </div> : null}
             {workspaceView === "WATCH" ? (
               <nav className="watchlist-tools" aria-label="관심종목 투자 도구">
@@ -2474,7 +2478,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
             <div className="instrument-quote-recovery" role={detailQuoteIssue ? "alert" : "status"}>
               <p>{refreshingQuote === selected ? "새 시세를 확인하고 있어요."
                 : detailQuoteIssue ? quote ? "시세 요청이 실패했어요. 이전 시세의 조회 시각을 확인해 주세요." : detailQuoteIssue.message
-                : "이전 시세예요. 주문 전에 다시 조회해 주세요. 장이 닫히면 시세가 바뀌지 않을 수 있어요."}</p>
+                : "이전 시세예요. 주문 전에 다시 조회해 주세요."}</p>
               <button type="button" disabled={refreshingQuote === selected} onClick={refreshSelectedQuote}>시세 다시 조회</button>
               {detailQuoteIssue && <a href={`/stocks?market=${activeMarket}`}>다른 종목 찾기</a>}
             </div>
@@ -2661,7 +2665,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
             <div>
               <h3>{selectedName}</h3>
               <p>
-                {activeSymbol} · {activeCurrency}
+                {activeSymbol} · {activeExchange} · {activeCurrency}
               </p>
             </div>
             <span className="current">
@@ -2671,6 +2675,11 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
             <div className="ticket-quote-time" data-freshness={quoteFreshness.state}>
               <span>{quote ? quoteFreshness.label : "시세 미확인"}</span>
               {detailQuoteAsOf && <time dateTime={detailQuoteAsOf}>{marketTimeFormat.format(new Date(detailQuoteAsOf))} 한국시간</time>}
+              {quote && !detailQuoteIssue && (quoteFreshness.state === "stale" || orderResult?.staleQuote === selected || refreshingQuote === selected) && (
+                <button type="button" aria-label="주문 시세 재조회" disabled={busy || refreshingQuote === selected} onClick={refreshSelectedQuote}>
+                  <RefreshCw size={16} aria-hidden="true" />
+                </button>
+              )}
             </div>
           </div>
           <div className="side-tabs" role="group" aria-label="매매 방향">
@@ -2680,7 +2689,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               className={side === "BUY" ? "buy active" : ""}
               onClick={() => setSide("BUY")}
             >
-              <ArrowDownLeft size={16} /> 매수
+              {side === "BUY" && <Check size={16} aria-hidden="true" />} 매수
             </button>
             <button
               type="button"
@@ -2688,7 +2697,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               className={side === "SELL" ? "sell active" : ""}
               onClick={() => setSide("SELL")}
             >
-              <ArrowUpRight size={16} /> 매도
+              {side === "SELL" && <Check size={16} aria-hidden="true" />} 매도
             </button>
           </div>
           <form onSubmit={submit}>
@@ -2839,6 +2848,15 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                 </div>
               </div>
             )}
+            {sellIssue && sellCapacity && (
+              <p className="order-error" role="alert">
+                {sellIssue}
+              </p>
+            )}
+            <small className="order-help">
+              {side === "BUY" && buyCapacityKnown ? "최대 수량은 잔액의 99.8%와 1회 한도 기준이에요. " : null}
+              모의 수수료와 국내 매도비용은 체결 시 반영돼요.
+            </small>
             <div className="estimate">
               <span>예상 주문금액</span>
               <b className="private-value">
@@ -2847,15 +2865,6 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                   : "—"}
               </b>
             </div>
-            {sellIssue && sellCapacity && (
-              <p className="order-error" role="alert">
-                {sellIssue}
-              </p>
-            )}
-            <small className="order-help">
-              {side === "BUY" && buyCapacityKnown ? "예상 수량은 잔액의 99.8%와 1회 주문 한도로 계산해요. " : null}
-              모의 수수료와 국내 매도비용은 체결 시 반영돼요.
-            </small>
             <button
               className={`submit ${side.toLowerCase()}`}
               disabled={busy || !quote || !orderAccountReady || Boolean(sellIssue) || orderResult?.kind === "uncertain"}
@@ -3060,6 +3069,15 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           )}
         </aside>
       </section>
+      {workspaceView === "ASSETS" && holdingsReadState === "ready" && (
+        <div id="asset-analysis" tabIndex={-1} role="group" aria-label="자산 분석">
+          <AssetDashboard
+            onSessionChange={onSessionChange}
+            key={me?.coders_id} owner={me?.coders_id} profileState={profile.kind} retryProfile={profile.retry}
+            portfolio={portfolio} formatMoney={money}
+          />
+        </div>
+      )}
       {workspaceView === "MARKET" ? marketCheckup : null}
       {workspaceView === "MARKET" ? <div className="workspace-secondary">
         {workspaceView === "MARKET" ? <details className="workspace-environment" open={environmentOpen} onToggle={event => setEnvironmentOpen(event.currentTarget.open)}>

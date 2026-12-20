@@ -119,7 +119,9 @@ export default function InvestmentHistory({authenticated,owner,onSessionChange}:
       </form>
       {filterOpen&&formError&&<p role="alert" className="history-error">{formError}</p>}
       {page && <ExecutionSummary orders={page.items}/>}
-      <div className="history-scope" role="status">{busy?"기록을 불러오고 있어요…":page?`${page.items.length}건 · ${filters.dateBasis === "execution" ? "체결일" : "주문일"} 최신순`:error?"기록 조회 실패":"조회할 조건을 선택해 주세요."}
+      <div className="history-scope" role="status">{busy?"기록을 불러오고 있어요…":page?
+        <span><strong>{filters.market === "KR" ? "국내" : filters.market === "US" ? "미국" : "전체 시장"} 주문 {page.items.length}건</strong> · {filters.dateBasis === "execution" ? "체결일" : "주문일"} 최신순</span>
+        :error?"기록 조회 실패":"조회할 조건을 선택해 주세요."}
         {page&&<time dateTime={page.asOf}>{new Date(page.asOf).toLocaleTimeString("ko-KR",{timeZone:"Asia/Seoul",hour:"2-digit",minute:"2-digit"})} 조회 · 한국시간</time>}
       </div>
       {filtered && <p className="history-applied">적용한 조건: {[filters.q,filters.market==="KR"?"한국":filters.market==="US"?"미국":"",filters.side==="BUY"?"매수":filters.side==="SELL"?"매도":"",orderStatusLabels[filters.status],filters.dateBasis==="execution"?"체결일 기준":"주문일 기준",filters.from&&filters.from+"부터",filters.to&&filters.to+"까지"].filter(Boolean).join(" · ")}</p>}

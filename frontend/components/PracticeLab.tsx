@@ -302,8 +302,8 @@ export default function PracticeLab() {
         <div>
           <p>모의투자 · 과거 시세</p>
           <h1>과거 시세로 판단 연습</h1>
-          <span>다음 종가의 방향을 예상해 보세요. 주문 없이도 결과를 확인하고 빗나간 날만 다시 볼 수 있어요.</span>
-          <span className="practice-session-note">로그인 없이 모의계좌와 별도로 연습해요. 종목을 바꾸거나 다시 시작하거나 화면을 나가면 기록은 저장되지 않아요.</span>
+          <span>다음 종가를 예상하고 빗나간 날을 다시 살펴보세요. 주문은 필요 없어요.</span>
+          <span className="practice-session-note">로그인 없이 모의계좌와 별도로 연습해요. 종목 변경·다시 시작·화면 이동 시 기록은 저장되지 않아요.</span>
         </div>
         <div className="replay-flight" aria-hidden="true">
           <svg viewBox="0 0 340 140" fill="none">

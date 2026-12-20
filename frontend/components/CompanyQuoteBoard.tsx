@@ -116,7 +116,7 @@ export default function CompanyQuoteBoard({ items, onOpen, onSave, savePending, 
             <button type="button" aria-pressed={brokers.comparing} onClick={brokers.toggleMode}>
               <Columns2 size={16} aria-hidden="true" />{brokers.comparing ? "비교 종료" : "종목 비교"}
             </button>
-          </> : <span className="board-caption">표시 종목 · 한국시간</span>}
+          </> : <span className="board-caption">관심종목 시세</span>}
           <button type="button" disabled={busy} onClick={refresh}>
             <RefreshCw size={15} aria-hidden="true" />
             {busy ? "시세 조회 중" : unread.length === items.length ? `${nextCount}개 시세 조회` : unread.length ? `다음 ${nextCount}개 조회` : items.length > QUOTE_BATCH ? "첫 5개 갱신" : "시세 갱신"}
@@ -189,7 +189,7 @@ export default function CompanyQuoteBoard({ items, onOpen, onSave, savePending, 
       </ul>
       <p className="board-note">
         {brokers ? "증권업을 하는 상장사 일부를 모았어요. " : null}
-        KIS 시세 · 기록 시각은 한국시간이에요. 이전 시세는 마지막으로 확인한 값이에요.
+        KIS · 한국시간 기준 · 이전 시세는 마지막으로 확인한 값이에요.
       </p>
     </section>
   );

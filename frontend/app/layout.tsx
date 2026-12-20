@@ -75,6 +75,7 @@ import "./investor-navigation.css";
 import "./practice-reflection.css";
 import "./company-board.css";
 import "./pilot-pages.css";
+import "./trading-journey.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

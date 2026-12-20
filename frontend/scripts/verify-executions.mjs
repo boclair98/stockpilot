@@ -58,6 +58,9 @@ async function verify(width, height, dark) {
     await check("summary");
     const dollar = summary.getByRole("button",{name:"달러"});
     await dollar.press("Space");
+    assert.match(await summary.locator("h3").innerText(),/달러 체결 요약/);
+    assert.match(await page.locator(".history-scope").innerText(),/전체 시장 주문 20건/);
+    assert.equal(await rows.count(),20, "The summary currency does not filter the order ledger");
     assert.match(await summary.innerText(),/US\$/);
     assert.doesNotMatch(await summary.innerText(),/₩/);
     const before = await summary.innerText();
@@ -92,7 +95,8 @@ async function verify(width, height, dark) {
       await page.waitForTimeout(1300);
       assert.match(await rows.first().innerText(),/삼성전자/);
       await search("expired");
-      await page.getByText("로그인이 만료됐어요").waitFor();
+      await page.locator(".account-expired [role=alert]").filter({hasText:/로그인 계정이 달라졌거나 만료됐어요/}).waitFor();
+      assert.equal(await page.locator(".private-value").count(),0);
       assert(await summary.isHidden());
       assert.equal(await rows.count(),0);
     }

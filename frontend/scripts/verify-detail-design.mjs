@@ -91,6 +91,7 @@ async function verify({ width, height, theme, failure }) {
   const US = failure === "quote";
   const [symbol, market, exchange, name] = US ? ["AAPL", "US", "NAS", "애플"] : ["005930", "KR", "KRX", "삼성전자"];
   let failQuote = US;
+  let refreshWithCurrentTime = false;
   let failAccount = failure === "account";
   const pageErrors = [], writes = [];
   const label = `detail-${theme}-${width}${failure ? "-" + failure : ""}`;
@@ -116,6 +117,10 @@ async function verify({ width, height, theme, failure }) {
       if (failQuote && url.pathname === "/api/trading/quote" && url.searchParams.get("symbol") === symbol) {
         return route.fulfill({ status: 503, json: { detail: "격리 시세 오류" } });
       }
+      if (refreshWithCurrentTime && url.pathname === "/api/trading/quote" && url.searchParams.get("symbol") === symbol) {
+        const res = await route.fetch({ maxRedirects: 0 });
+        return route.fulfill({ response: res, json: { ...await res.json(), asOf: new Date().toISOString() } });
+      }
       if (failAccount && url.pathname === "/api/trading/portfolio") return route.fulfill({ status: 503, json: { detail: "격리 잔고 오류" } });
       return route.continue();
     });
@@ -140,7 +145,10 @@ async function verify({ width, height, theme, failure }) {
     await header.getByRole("heading", { name, exact: true }).waitFor();
     assert.match(await quote.locator("strong").innerText(), US ? /220\.00/ : /72,000/);
     if (US) {
-      await details.locator(".instrument-quote-recovery").waitFor({ state: "hidden" });
+      // A successful read of the dated fixture clears the error, not the stale-data warning.
+      await header.locator('[data-freshness="stale"]').waitFor();
+      assert.equal(await details.locator('.instrument-quote-recovery[role="alert"]').count(), 0);
+      await details.locator('.instrument-quote-recovery[role="status"]').waitFor();
       assert.equal(await page.locator(".toast").filter({ hasText: "이 종목의 시세" }).count(), 0);
     }
     const timestamp = header.locator(".instrument-meta time");
@@ -207,6 +215,19 @@ async function verify({ width, height, theme, failure }) {
       await ticket.getByText(/^주문 가능 금액 기준 · 최대 /).waitFor();
     }
     await ticket.getByRole("button", { name: "모의 매수 주문 확인", exact: true }).waitFor();
+    if (US) {
+      await ticket.locator("form select").first().selectOption("LIMIT");
+      const price = ticket.locator(".input-money input").first();
+      const quantity = ticket.locator('[aria-label="주문 수량"]');
+      await price.fill("218.35");
+      await quantity.fill("3");
+      refreshWithCurrentTime = true;
+      await ticket.locator(".ticket-quote-time button").press("Enter");
+      await ticket.locator('.ticket-quote-time[data-freshness="fresh"]').waitFor();
+      await details.locator(".instrument-quote-recovery").waitFor({ state: "hidden" });
+      assert.equal(await price.inputValue(), "218.35");
+      assert.equal(await quantity.inputValue(), "3");
+    }
     if (width < 1024) {
       await page.keyboard.press("Escape");
       await ticket.waitFor({ state: "hidden" });

@@ -763,13 +763,6 @@
 }
 
 /* Saved instruments and receipts are lists, not stacks of cards. */
-.product-edition.stitch-workspace.view-watch .consumer-personal .watchlist-board {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
 .product-edition.stitch-workspace.view-watch .watchlist-board :is(.favorite-board-head, .watchlist-toolbar) {
   padding-inline: 0;
 }
