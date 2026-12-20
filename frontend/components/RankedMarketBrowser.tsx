@@ -104,6 +104,7 @@ export default function RankedMarketBrowser({
   const exchangeLabel = ({ KOSPI: "코스피", KOSDAQ: "코스닥", NAS: "나스닥", NYS: "뉴욕", AMS: "아멕스" } as Record<string, string>)[exchange];
   const filtered = filterRankedStocks(data?.items ?? [], lens, savedIds, market === "KR" ? "KRW" : "USD");
   const activeListFilter = data && marketLensActive(lens);
+  const asOfLabel = data ? rankTime.format(new Date(data.asOf)) : null;
   const directoryHref = embeddedDirectoryHref({market, exchange, q: "", page: 1, limit: 20});
   function focusBrowseMode() {
     browseModeGroup.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus({preventScroll: true});
@@ -302,7 +303,7 @@ export default function RankedMarketBrowser({
             aria-label={`${metricLabel} 순위 설명`} aria-describedby={data?.asOf ? "rank-as-of" : undefined}
             onClick={() => setExplaining(value => !value)}>
             <span>{exchangeLabel ? `${exchangeLabel} · ` : ""}{metricLabel}<Info size={15} aria-hidden="true" /></span>
-            {data?.asOf && <time id="rank-as-of" dateTime={data.asOf} title="한국시간 기준">{rankTime.format(new Date(data.asOf))}</time>}
+            {data && <time id="rank-as-of" dateTime={data.asOf} title="한국시간 기준">{asOfLabel}</time>}
           </button>
           {data?.partial && <span className="ranking-basis-note">일부 자료 지연</span>}
         </div>
@@ -409,33 +410,33 @@ export default function RankedMarketBrowser({
           </div>
         </div>
       ) : null}
-      {!busy && data?.items.length === 0 && !error ? (
-        <p className="ranked-state">이 조건의 자료가 없어요.</p>
-      ) : null}
       {!busy && Boolean(data?.items.length) && filtered.items.length === 0 && !error ? <div className="ranked-state lens-empty"><Search size={24} aria-hidden="true"/><b>{filtered.error ? "가격 조건을 확인해 주세요" : "현재 목록에서 찾지 못했어요"}</b><p>{data?.hasMore ? "조건을 바꾸거나 다음 20개를 불러와 더 살펴보세요." : "다른 조건이나 전체 종목 검색으로 찾아보세요."}</p><button type="button" onClick={() => setLens({ ...EMPTY_MARKET_LENS })}>조건 초기화</button></div> : null}
       {data?.hasMore && !error ? (
         <button
           className="ranked-more"
           type="button"
           ref={moreButton}
+          aria-describedby="ranked-summary"
           aria-disabled={busy}
           onClick={() => void more()}
         >
           <ChevronDown size={15} aria-hidden="true" />
-          <span>20개 더 보기</span><small>{` · ${data.items.length.toLocaleString("ko-KR")}개 조회`}</small>
+          <span>20개 더 보기</span>
         </button>
       ) : null}
       {data && !data.hasMore && !busy && !error ? <div className="ranked-list-end">
-        <div><strong>받은 순위는 여기까지예요</strong><p>상장 종목 목록에서 더 찾아볼 수 있어요.</p></div>
-        <a href={directoryHref} onClick={followMarketBrowseLink} ref={directoryLink}>전체 종목 이어 보기 <ArrowUpRight size={16} aria-hidden="true" /></a>
+        <strong role="status">
+          {data.items.length ? "제공된 순위는 여기까지예요." : data.partial ? "아직 확인된 순위가 없어요." : "이 조건의 자료가 없어요."}
+        </strong>
+        <a href={directoryHref} onClick={followMarketBrowseLink} ref={directoryLink}>
+          {data.items.length ? "전체 종목 이어 보기" : "전체 종목에서 찾기"} <ArrowUpRight size={16} aria-hidden="true" />
+        </a>
       </div> : null}
-      {data ? (
-        <p className="ranked-basis">
-          {new Date(data.asOf).toLocaleTimeString("ko-KR", {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}{" "}
-          조회 · {data.items.length.toLocaleString("ko-KR")}개{data.partial ? " · 일부 자료 지연" : ""}
+      {data && data.items.length > 0 ? (
+        <p className="ranked-summary" id="ranked-summary">
+          <span>{data.items.length.toLocaleString("ko-KR")}종목 조회</span>
+          <time dateTime={data.asOf} title="한국시간 기준">{asOfLabel}</time>
+          {data.partial && <span>일부 자료 지연</span>}
         </p>
       ) : null}
       </>}

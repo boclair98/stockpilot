@@ -167,9 +167,14 @@ test("actual ranking selection survives more pages and market changes without ne
   h.click("삼성전자 관심종목 추가"); assert.deepEqual(h.saved, ["KR:KRX:005930"]);
   h.click("삼성전자 상세 보기"); assert.deepEqual(h.opened, ["KR:KRX:005930"]);
   assert(h.nodes().filter(node => node.type === "button").every(button => !nodes(button.props.children).some(node => node.type === "button" || node.type === "a")));
-  h.click("20개 더 보기 · 2개 조회"); await h.flush();
+  const summary = () => h.nodes().find(node => node.props.id === "ranked-summary");
+  assert.equal(h.findButton("20개 더 보기").props["aria-describedby"], summary().props.id);
+  assert.match(text(summary()), /^2종목 조회/);
+  assert.equal(text(nodes(summary()).find(node => node.type === "time")), text(h.nodes().find(node => node.props.id === "rank-as-of")));
+  h.click("20개 더 보기"); await h.flush();
   assert.equal(new URL(h.requests[1].url, "https://example.test").searchParams.get("snapshot"), stamp);
   h.respond(1, page([kr("035420", "NAVER")])); await h.flush();
+  assert.match(text(summary()), /^3종목 조회/);
   assert(h.nodes().some(node => node.type === "a" && text(node).includes("전체 종목 이어 보기")));
   h.click("미국"); await h.flush(); h.respond(2, page([us(), us("NVDA", "엔비디아")])); await h.flush();
   assert(h.text().includes("SK하이닉스")); h.click("애플 비교 추가"); await h.flush();
@@ -188,9 +193,9 @@ test("timeout, malformed response, first-page retry and stale pagination recover
   assert(h.text().includes("응답이 늦어")); h.click("다시 조회"); await h.flush();
   h.respond(1, null); await h.flush(); assert(h.text().includes("확인 가능한 목록"));
   h.click("다시 조회"); await h.flush(); h.respond(2, page([kr()], { hasMore: true, nextOffset: 20 })); await h.flush();
-  h.click("20개 더 보기 · 1개 조회"); await h.flush(); h.respond(3, page([kr("000660")], { asOf: "2026-10-25T02:00:00Z" })); await h.flush();
+  h.click("20개 더 보기"); await h.flush(); h.respond(3, page([kr("000660")], { asOf: "2026-10-25T02:00:00Z" })); await h.flush();
   assert(h.text().includes("순위가 갱신됐어요")); assert(h.findButton("삼성전자 상세 보기"));
-  assert(!h.findButton("20개 더 보기 · 1개 조회"));
+  assert(!h.findButton("20개 더 보기"));
   h.click("첫 순위 다시 조회"); await h.flush(); assert.equal(new URL(h.requests[4].url, "https://example.test").searchParams.get("offset"), "0");
   h.respond(4, page([kr()], { hasMore: true, nextOffset: 20 })); await h.flush();
   h.click("순위 새로고침"); await h.flush(); h.respond(5, { detail: "temporarily unavailable" }, 503); await h.flush();
@@ -199,6 +204,23 @@ test("timeout, malformed response, first-page retry and stale pagination recover
   h.respond(6, page([kr("000660", "old data")])); h.respond(7, page([us()])); await h.flush();
   assert(!h.text().includes("old data")); assert(h.findButton("애플 상세 보기"));
   assert(h.requests.every(request => !request.init.method && !request.init.body && request.init.cache === "no-store"));
+});
+
+test("empty and delayed rankings offer the same catalog without claiming the list was exhausted", async t => {
+  for (const partial of [false, true]) {
+    const h = harness(); t.after(h.unmount);
+    h.pop("/?browse=cap&browseMarket=US&rankExchange=NAS");
+    h.render(); await h.flush();
+    h.respond(0, page([], { partial })); await h.flush();
+    assert.equal(h.text().includes("이 조건의 자료가 없어요."), !partial);
+    assert.equal(h.text().includes("아직 확인된 순위가 없어요."), partial);
+    assert(!h.text().includes("여기까지") && !h.text().includes("0종목 조회"));
+    assert(!h.findButton("20개 더 보기"));
+    const link = h.nodes().find(node => node.type === "a" && text(node).includes("전체 종목에서 찾기"));
+    const query = new URL(link.props.href, "https://example.test").searchParams;
+    assert.equal(query.get("browseMarket"), "US");
+    assert.equal(query.get("catalogExchange"), "NAS");
+  }
 });
 
 test("first ranking failure stays distinct from an empty list and links to the same market catalog", async t => {
@@ -224,7 +246,7 @@ test("actual list lens filters loaded rows, keeps server rank, and resets price 
   const field=label=>h.nodes().find(node=>node.type==="input"&&node.props["aria-label"]===label);
   field("불러온 종목에서 찾기").props.onChange({target:{value:"하이닉스"}});await h.flush();assert(h.findButton("SK하이닉스 상세 보기"));assert(!h.findButton("삼성전자 상세 보기"));
   assert.equal(h.nodes().find(node=>node.props?.className==="rank-number").props.children,2);
-  field("목록 최저 가격").props.onChange({target:{value:"200000"}});await h.flush();assert(h.text().includes("현재 목록에서 찾지 못했어요"));assert(h.findButton("20개 더 보기 · 2개 조회"));
+  field("목록 최저 가격").props.onChange({target:{value:"200000"}});await h.flush();assert(h.text().includes("현재 목록에서 찾지 못했어요"));assert(h.findButton("20개 더 보기"));
   h.click("조건 초기화");await h.flush();assert(h.findButton("삼성전자 상세 보기"));h.click("하락");await h.flush();assert(h.findButton("SK하이닉스 상세 보기"));assert(!h.findButton("삼성전자 상세 보기"));
   h.click("미국");await h.flush();h.respond(1,page([us()]));await h.flush();assert(h.findButton("애플 상세 보기"));assert.equal(field("목록 최저 가격").props.value,"");assert.equal(field("불러온 종목에서 찾기").props.value,"");
 });

@@ -1,5 +1,17 @@
 # StockPilot 디자인 기록
 
+## 2026-12-20 · 시장 순위에서 다음 종목 보기
+
+국내·미국 순위를 훑는 사람이 다음 20개를 요청할 때 이미 읽은 수와 혼동하지 않게 한다. 운영 390·1440px에서 버튼과 아래 줄에 20개가 반복되고 390px에서는 '한화에어로스페이스'의 마지막 한 글자만 내려갔다. 조회 시각도 위는 서울, 아래는 기기 시간대였다.
+
+- [토스증권](https://www.tossinvest.com/) PC의 순위 조작과 보조 정보 분리, 공통 선택표 13번의 홍보 홈 대신 [TradingView 국내 대형주 표](https://www.tradingview.com/markets/stocks-korea/market-movers-large-cap/)의 수량·단위 구분을 확인했다. 토스 390px는 PC 이용 안내, PC는 순위 로딩·관심 오류 상태였다. TradingView의 좁은 폭 종목명 생략이나 가로로 밀린 가격은 따르지 않는다.
+- [오마이디자인 토스증권](https://oh-my-design.kr/ko/design-systems/toss-securities) 웹 검증 기록의 8·12px 간격과 [VoltAgent](https://github.com/VoltAgent/awesome-design-md) [Coinbase](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md)의 버튼·캡션 위계만 참고한다. [한글 조판](https://github.com/dohyeon-kr/codex-skills/blob/main/skills/korean-typography/SKILL.md)·[Unslop CJK](https://github.com/heydamir/unslop/blob/main/skills/unslop/references/cjk.md)·[웹 점검](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md)에 따라 작은 글씨는 기본 자간, 좁은 종목명은 두 줄 균형과 온전한 표기를 우선한다.
+- RankedMarketBrowser와 investor-workspace.css 범위. ‘20개 더 보기’(14px·최소 44px) 아래 8px 간격으로 누적 수·한국시간·부분 지연을 묶는다. 기존 Pretendard 및 시스템 대체, 고정폭 숫자, 보조 13px/1.5, 주·보조·포커스는 기존 ws-ink/muted/brand 유지. 첫 조회·추가·실패 복구·필터·저장·목록 끝 이동과 API, 계좌·주문·앱인토스는 유지한다. 360·390·768·829·1440px 두 테마, 다른 시간대·대체 서체·키보드·빈 결과를 확인한다.
+
+1차 검사에서 순위가 비어도 ‘여기까지’ 안내가 붙었으며 글자만 200% 키우면 360px의 모의 자산 347px이 321px 칸을 넘었다. 빈 결과는 한 문구와 전체 종목 이동만 남기고, 금액은 시장 요약 안의 가용 폭에 맞춘다. 시세 누락과 실제 빈 목록은 구분한다. 색은 기본 글자 #191f28 / #f5f7fc, 보조 #536174 / #b8c3d5, 초점 #3055c7 / #adc3ff을 유지한다.
+
+2차 검사에서 글자 200%·768px일 때 가격 열이 종목명을 한 글자 폭으로 밀어냈다. 순위 영역이 31rem 이하인 태블릿·PC에서는 시가총액·거래량을 라벨과 함께 가격 아래에 놓고, 빈 목록 버튼 아래에는 12px을 남겼다. 최종 정적 빌드의 격리 Chrome에서 360·390·768·829·1440px 두 테마, 320~1440px 글자 200%, 글꼴 대체, 빈 결과·지연·추가 조회 실패와 복구를 확인했다. 미국 서부 시간대에서도 위·아래 서울 시각이 같고, 키보드로 더 보면 첫 추가 행으로 초점이 옮겨간다. 국내 60·미국 84종목까지 이어 본 것은 시험 데이터이며 운영 종목 수나 실기기 검증을 뜻하지 않는다.
+
 ## 2026-12-20 · 금액에 붙는 안내와 페이지별 정렬
 
 시장 → 관심 → 종목 상세와 모의주문 → 내 자산 → 매매 기록을 오가며 수량·금액·시세 유무를 구분하는 것이 우선이다. 격리 Chrome의 시세 누락 상태에서 시장 본문은 1,280px인데 안내가 1,425px로 벌어졌고, 모바일도 여백 없이 끝까지 닿았다. 문서와 푸터 폭은 각각 880px와 1,296px, 성장 화면에서 다음 단의 시작점은 72px 달랐다. 안내를 공통 폭으로만 줄이면 무관한 화면에 머물고, 없애면 참고액을 평가액으로 오해한다. **해당 금액 바로 아래에 기준과 재조회 동작을 둔다.** 보유 자료 자체가 불완전할 때와 시세만 없을 때를 분리한다.
