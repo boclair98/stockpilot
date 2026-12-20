@@ -289,12 +289,59 @@
   overflow-wrap: anywhere;
 }
 .stitch-workspace.view-assets .asset-summary-note { margin: 0; padding: 10px var(--journey-inset); }
+
+/* Reference prices belong to the balance, including when only one currency is estimated. */
+.stitch-workspace .balance-card .valuation-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ws-line);
+  color: var(--ws-ink);
+  font-size: .875rem;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.stitch-workspace.view-assets .asset-summary .valuation-notice {
+  margin: 0;
+  padding: 12px var(--journey-inset);
+}
+.stitch-workspace .valuation-notice > div { flex: 1 1 22rem; min-width: 0; }
+.stitch-workspace .balance-card .valuation-notice p {
+  margin: 3px 0 0;
+  color: var(--ws-muted);
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+.stitch-workspace .balance-card .valuation-notice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--ws-brand);
+  background: transparent;
+  border: 0;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.stitch-workspace .valuation-notice button:hover { text-decoration: underline; }
+.stitch-workspace .valuation-notice button:disabled { color: var(--ws-muted); cursor: wait; }
+.stitch-workspace > .release-account-status {
+  width: var(--sp-workspace-frame);
+  margin-inline: auto;
+}
+/* A direct link to the market must leave its heading clear of the sticky navigation. */
+.stitch-workspace.view-market #market-rankings { scroll-margin-top: 10rem; }
 .stitch-workspace.product-edition.view-assets .holdings-panel {
   background: var(--ws-surface);
   border: var(--journey-hairline);
   padding: var(--journey-inset);
   border-radius: var(--sp-radius-card);
-  margin: 16px 0;
+  margin: 0;
 }
 .stitch-workspace.view-assets .holding-security,
 .stitch-workspace.view-assets .holding-basis {

@@ -228,8 +228,8 @@ export default function StockComparison() {
       <div className="comparison-heading pilot-hero">
         <div>
           <PilotArt scene="compare" />
-          <p className="workspace-eyebrow">모의투자 · 종목 비교</p>
-          <h1>함께 놓고 살펴보세요</h1>
+          <p className="workspace-eyebrow">모의투자</p>
+          <h1>종목 비교</h1>
           <p>같은 기간의 가격 변화와 최대 하락폭을 비교해요.</p>
         </div>
         {items.length > 0 && <button type="button" disabled={loading} onClick={()=>retry()}><RefreshCw size={17}/> 다시 조회</button>}

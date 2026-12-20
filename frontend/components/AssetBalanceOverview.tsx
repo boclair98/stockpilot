@@ -8,6 +8,23 @@ const currencies = [
   { code: "USD", name: "달러" },
 ] as const;
 
+export function ValuationNotice({ count, refreshing, onRefresh }: {
+  count: number;
+  refreshing: boolean;
+  onRefresh?: () => void;
+}) {
+  if (count <= 0) return null;
+  return <section className="valuation-notice" aria-label="자산 평가 기준">
+    <div role="status">
+      <b>시세 미확인 {count}종목은 매입금액 기준이에요</b>
+      <p>해당 통화의 평가손익과 일부 투자 지표는 표시하지 않아요.</p>
+    </div>
+    {onRefresh && <button type="button" disabled={refreshing} onClick={onRefresh}>
+      <RefreshCw size={15} aria-hidden="true" />{refreshing ? "확인 중" : "평가 기준 다시 확인"}
+    </button>}
+  </section>;
+}
+
 export default function AssetBalanceOverview({
   state, confirmedAt, authenticated, incomplete, cash, positionValues, performance,
   estimated, refreshing, onRefresh, formatMoney, formatTime,
@@ -19,7 +36,7 @@ export default function AssetBalanceOverview({
   cash: CurrencyAmounts;
   positionValues: CurrencyAmounts;
   performance: CurrencyAmounts;
-  estimated: Record<Currency, boolean>;
+  estimated: Record<Currency, boolean> & { count: number };
   refreshing: boolean;
   onRefresh: () => void;
   formatMoney: (amount: number, currency: Currency) => string;
@@ -69,11 +86,12 @@ export default function AssetBalanceOverview({
           </section>;
         })}
       </div> : null}
-      {confirmed && authenticated ? <p className="asset-summary-note">
-        {incomplete ? "일부 보유 종목을 확인하지 못해 전체 평가액과 평가손익을 표시하지 않아요."
-          : Object.values(estimated).some(Boolean) ? "일부 종목은 매입금액 기준 참고액이에요. 평가액은 현금과 주식 평가액을 더한 금액이에요."
-          : "평가액은 같은 통화의 현금과 주식 평가액을 더한 금액이에요."}
-      </p> : null}
+      {confirmed && authenticated && (incomplete
+        ? <p className="asset-summary-note">보유 종목이 일부 누락돼 평가액과 평가손익을 표시하지 않아요.</p>
+        : estimated.count > 0
+          ? <ValuationNotice count={estimated.count} refreshing={refreshing} onRefresh={state === "ready" ? onRefresh : undefined} />
+          : <p className="asset-summary-note">평가액은 같은 통화의 현금과 주식 평가액을 합한 금액이에요.</p>
+      )}
     </article>
   </section>;
 }

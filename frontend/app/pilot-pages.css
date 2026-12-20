@@ -19,6 +19,67 @@ html[data-theme] main:is(.learn-page, .growth-app, .lounge-app, .league-app,
   border-bottom: 1px solid var(--ws-line);
 }
 .guide-page .pilot-nav { padding-inline: 0; }
+
+/* One measure per task. Keep fixed dialogs, tab strips and floating notices out of the grid. */
+html[data-theme] main:is(.practice-app, .league-app, .growth-app, .learn-page, .lounge-app, .pricing-page, .service-page) {
+  --page-measure: 1280px;
+  margin-inline: auto;
+  padding-inline: 0;
+}
+html[data-theme] main:is(.learn-page, .growth-app) { --page-measure: 1132px; }
+html[data-theme] main.service-page { --page-measure: 880px; }
+html[data-theme] main:is(.practice-app, .league-app, .growth-app, .learn-page, .lounge-app, .pricing-page, .service-page)
+  > :is(.pilot-nav, .pilot-hero, .practice-topbar, .practice-hero, .practice-presets,
+        .practice-grid, .practice-footer, .league-stats, .league-grid, .private-leagues, .league-rules,
+        .league-footer, .growth-notice, .growth-primary-grid, .growth-reflection, .weekly-section,
+        .investment-license, .safety-score, .journal-section, .growth-footer, .duel-cta,
+        .learn-content, .learn-live-ribbon, .learn-bottom-cta, .learn-footer, .lounge-grid, .lounge-footer,
+        .pricing-section, .pricing-trust, .pricing-compare, .service-document, .service-page-footer) {
+  width: min(var(--page-measure), 100% - 2 * var(--investor-gutter));
+  max-width: none;
+  margin-inline: auto;
+}
+html[data-theme] main:is(.practice-app, .league-app, .growth-app, .learn-page, .lounge-app, .pricing-page, .service-page)
+  > :is(.pilot-nav, .practice-topbar) { padding-inline: 0; }
+html[data-theme] main.service-page .pilot-nav nav { flex-wrap: nowrap; }
+html[data-theme] main.service-page .pilot-nav nav a { min-width: 44px; padding-inline: 6px; font-size: .85rem; }
+html[data-theme] .service-page .service-document dd { margin: 0; overflow-wrap: anywhere; }
+.service-page .profile-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.service-page .profile-error > p { margin: 0; }
+.service-page .profile-posts { list-style: none; padding: 0; }
+.pricing-page .pricing-section-head { flex-wrap: wrap; align-items: center; }
+html[data-theme] .pricing-page .pricing-section-head :is(.plan-retry, span) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  color: var(--ws-muted);
+  font-size: .875rem;
+  line-height: 1.5;
+}
+.pricing-page .plan-retry button { min-height: 44px; margin: 0; }
+html[data-theme] main.comparison-page {
+  --tool-width: 1180px;
+  padding-inline: 0;
+}
+html[data-theme] main.comparison-page.personal-page { --tool-width: 1120px; }
+html[data-theme] main.comparison-page .comparison-content {
+  width: min(var(--tool-width), 100% - 2 * var(--investor-gutter));
+  margin-inline: auto;
+  padding-inline: 0;
+}
+html[data-theme] main.comparison-page .topbar {
+  padding-inline: max(var(--investor-gutter), (100% - var(--tool-width)) / 2);
+}
+html[data-theme] main.growth-app .growth-primary-grid {
+  padding-inline: 0;
+  align-items: stretch;
+}
+.growth-app .skill-login { min-height: 144px; }
+html[data-theme] .growth-app .skill-card :is(.skill-score small, .skill-bars span) {
+  color: var(--ws-muted);
+  font-size: .875rem;
+}
 .stock-directory.directory-redirect {
   max-width: 620px;
   margin: 8vh auto;
@@ -475,11 +536,26 @@ html[data-theme] .learn-page .learning-arcade :is(.arcade-header p, .arcade-head
   .learn-page :is(.calculator-result, .calculator-inputs) { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .learn-page .calculator-result span { border: 0; padding: 0; }
   .learn-page :is(.quiz-card, .learning-tools-grid > article) { padding: 14px; }
-  .learn-page .learn-tabs { width: calc(100% - 24px); }
+  .learn-page .learn-tabs { width: var(--sp-workspace-frame); }
 }
 html[data-theme] .growth-app .growth-notice { margin-block: 16px; }
 .growth-app .challenge-unavailable { padding-block: 16px; color: var(--ws-muted); font-size: .9375rem; line-height: 1.6; }
 .growth-app .daily-challenge:has(.challenge-unavailable) { min-height: 0; }
+.growth-app .skill-card:not(:has(.skill-score)) { min-height: 0; }
+html[data-theme] .growth-app .skill-card > p {
+  color: var(--ws-muted);
+  font-size: .9375rem;
+  line-height: 1.6;
+  margin: 16px 0 0;
+}
+html[data-theme] .growth-app .growth-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.growth-app .growth-notice p { margin: 0; }
+.growth-app .growth-notice button { margin-left: auto; }
 .growth-app .growth-section-head { flex-wrap: wrap; }
 .growth-app .growth-section-head > div { flex: 1 1 min(12rem, 70%); }
 .growth-app .growth-section-head > em { margin-inline-start: auto; }

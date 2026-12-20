@@ -185,9 +185,9 @@ export default function LeagueBoard() {
       <section className="league-hero pilot-hero">
         <div>
           <PilotArt scene="league" />
-          <p>모의투자 · 수익률 리그</p>
-          <h1>종목은 비밀,<br />수익률로만 승부해요</h1>
-          <p>실제 KIS 시세로 거래한 내 가상계좌 수익률을 다른 투자자와 겨뤄보세요.</p>
+          <p>모의투자</p>
+          <h1>수익률 리그</h1>
+          <p>보유 종목은 공개하지 않고 모의계좌 수익률만 비교해요.</p>
         </div>
       </section>
 

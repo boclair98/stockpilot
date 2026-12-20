@@ -26,7 +26,7 @@ const routes = [
   "/", "/stocks", "/compare", "/notifications", "/account-tools", "/profile",
   "/practice", "/guide", "/learn", "/league", "/lounge", "/pricing", "/growth",
   "/support", "/terms", "/privacy", "/account-deletion",
-  "/operations", "/operations/workers", "/operations/personal", "/offline.html",
+  "/operations", "/operations/workers", "/operations/personal", "/offline.html", "/404.html",
 ];
 const viewports = [[360,800], [390,844], [768,1024], [829,713], [1440,900]];
 const coreViews = [
@@ -89,28 +89,93 @@ async function fits(page, label) {
     });
 }
 
+// Pages may use different reading widths. Siblings inside one page must share both edges.
+async function aligned(page, label) {
+  const problems = await page.locator("main").first().evaluate(root => {
+    const issues = [];
+    const groups = [
+      ".pilot-nav, .pilot-hero, .service-document, .service-page-footer, .learn-content, .learn-live-ribbon, .learn-footer, .lounge-grid, .lounge-footer, .growth-primary-grid, .growth-notice, .journal-section, .weekly-section, .growth-footer, .league-grid, .league-stats, .league-footer, .pricing-section, .pricing-compare",
+      ".practice-topbar, .practice-hero, .practice-presets, .practice-grid, .practice-footer",
+      ".workspace-intro, .instrument-breadcrumb, .release-account-status, .asset-summary, .workspace-secondary, .stockpilot-shell-footer",
+    ];
+    for (const group of groups) {
+      const siblings = [...root.children].filter(el => el.matches(group) && el.offsetWidth);
+      if (siblings.length < 2) continue;
+      const first = siblings[0].getBoundingClientRect();
+      for (const sibling of siblings.slice(1)) {
+        const rect = sibling.getBoundingClientRect();
+        if (Math.abs(rect.left - first.left) > 2 || Math.abs(rect.right - first.right) > 2) {
+          issues.push([sibling.className, rect.x, rect.width, "expected", first.x, first.width]);
+        }
+      }
+    }
+    for (const [outer, inner] of [
+      [".growth-primary-grid", ".daily-challenge, .skill-card"],
+      [".comparison-content", ".comparison-heading"],
+      [".asset-summary", ".holdings-panel"],
+    ]) {
+      const frame = root.querySelector(outer)?.getBoundingClientRect();
+      if (!frame) continue;
+      const rows = [...root.querySelectorAll(inner)].filter(el => el.offsetWidth).map(el => el.getBoundingClientRect());
+      if (!rows.length) continue;
+      if (Math.abs(frame.left - Math.min(...rows.map(r => r.left))) > 2 ||
+          Math.abs(frame.right - Math.max(...rows.map(r => r.right))) > 2) issues.push("Double inset: " + inner);
+    }
+    const note = root.querySelector(".skill-card > p");
+    if (note && parseFloat(getComputedStyle(note).fontSize) < 14) issues.push("Unreadable score status");
+    if (!root.innerText.trim()) issues.push("Blank page");
+    return issues;
+  });
+  assert.deepEqual(problems, [], label + ": " + JSON.stringify(problems));
+}
+
+// Failed reads must never be presented as a confirmed price or a live subscription.
+async function planRecovery(page, label) {
+  const offers = page.getByRole("button", {name: "출시 알림 신청"});
+  await page.locator(".plan-retry").waitFor();
+  assert.equal(await offers.count(), 2, label);
+  assert(await offers.first().isDisabled());
+  assert(await page.getByRole("button", {name: "무료로 시작"}).isEnabled());
+  await fits(page, label);
+  await page.locator(".plan-retry button").press("Enter");
+  await page.locator(".pricing-trust").waitFor();
+  assert.equal(await page.locator(".plan-retry").count(), 0);
+  assert(await offers.first().isEnabled());
+  assert.equal(await page.getByRole("button", {name: /구독 시작|결제/}).count(), 0);
+}
+
 async function sweep(width, height, dark) {
   const { context, page, errors, writes } = await contextFor(origin, dark, width, height);
   const theme = dark ? "dark" : "light";
   const failures = [];
-  const entries = (width === 390 && !dark) || (width === 1440 && dark)
-    ? [...routes.map(path => [null, path, "main"]), ...coreViews]
-    : [[null, "/", "main"], [null, "/practice", "main"], ...coreViews];
+  const entries = [...routes.map(path => [null, path, "main"]), ...coreViews];
+  // The isolated server simulates a cost-based position, including after route changes.
+  await context.addCookies([{ name: "release_fixture", value: "valuation-cost", url: origin }]);
   try {
     for (const [name, path, selector] of entries) {
       const label = `${width} ${theme} ${path}`;
       const from = errors.length;
       try {
+        if (path === "/pricing") {
+          let reads = 0;
+          await page.route(origin + "/api/billing/plans", route => {
+            if (route.request().method() !== "GET") return route.fallback();
+            if (!reads++) return route.fulfill({status: 503, json: {}});
+            const plans = ["FREE", "PRO", "TEAM"].map(id => ({
+              id, status: id === "FREE" ? "active" : "prelaunch", name: id, eyebrow: id, priceKrw: 0,
+              period: "테스트", description: "격리 검증", features: [], limits: {alerts: 1, leagues: 1, historyDays: 30},
+            }));
+            return route.fulfill({json: {plans, checkoutConfigured: true}});
+          });
+        }
         const response = await page.goto(origin + path, { waitUntil: "commit" });
         assert(!response || response.ok(), `${label}: ${response?.status()}`);
         if (path === "/stocks") {
           await page.waitForURL(url => url.pathname === "/" && url.searchParams.get("browse") === "all");
         }
         await page.locator(selector).first().waitFor();
-        if (name || path === "/practice" || path === "/") {
-          await page.locator("html").evaluate(el => el.ownerDocument.fonts.ready.then(() => undefined));
-        }
-        if (name === "watch" || name === "assets" || name === "records") {
+        await page.locator("html").evaluate(el => el.ownerDocument.fonts.ready.then(() => undefined));
+        if (path === "/stocks" || name === "watch" || name === "assets" || name === "records") {
           // A hash can scroll the SSR market before the workspace switches.
           // Capture only after the mounted workspace has restored its heading.
           await page.waitForFunction(() => {
@@ -119,6 +184,19 @@ async function sweep(width, height, dark) {
             return heading && topbar && heading.getBoundingClientRect().top + 1 >= topbar.getBoundingClientRect().bottom;
           }, null, { timeout: 4500 });
         }
+        if (path === "/" || name === "assets") {
+          const notice = page.getByRole("region", {name: "자산 평가 기준", exact: true});
+          await notice.waitFor();
+          assert.equal(await notice.evaluate(el => !!el.closest(".balance-card")), true);
+          assert.match(await notice.innerText(), /시세 미확인 1종목.*매입금액/);
+          const button = notice.getByRole("button", {name: "평가 기준 다시 확인"});
+          assert((await button.boundingBox()).height >= 44);
+        }
+        if (name && name !== "assets") {
+          assert.equal(await page.locator('[aria-label="자산 평가 기준"]').count(), 0, label);
+        }
+        if (path === "/pricing") await planRecovery(page, label);
+        await aligned(page, label);
         await fits(page, label);
         assert.deepEqual(errors.slice(from), [], label);
         if (name === "watch") {
@@ -142,8 +220,14 @@ async function sweep(width, height, dark) {
           ]);
           assert(contrast(fg, bg) >= 4.5, "Search must be legible on both masthead themes");
         }
-        if (output && (name === "watch" || name === "records" || path === "/practice") && (width === 390 || width === 1440)) {
-          await page.screenshot({ path: join(output, `${name || "practice"}-${width}-${theme}.png`), animations: "disabled", timeout: 30000 });
+        if (output && (width === 390 || width === 1440)) {
+          const key = name || path.slice(1).replaceAll("/", "-") || "market";
+          const capture = id => page.screenshot({ path: join(output, `${width}-${theme}-${id}.png`), animations: "disabled", timeout: 30000 });
+          await capture(key);
+          if (path === "/") {
+            await page.locator(".valuation-notice").evaluate(el => el.scrollIntoView({block: "center"}));
+            await capture("notice");
+          }
         }
       } catch (e) { failures.push(`${label}: ${e.message.split("\n").slice(0, 6).join(" ")}`); }
     }

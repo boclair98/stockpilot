@@ -71,9 +71,6 @@ export function Profile() {
         <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight">
           {me.display_name}
         </h2>
-        <p className="mt-2 text-[15px] text-muted-foreground">
-          StockPilot에 연결된 내 계정 정보예요.
-        </p>
       </header>
 
       <section className="space-y-4">
@@ -92,25 +89,23 @@ export function Profile() {
         <h2 className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
           내가 작성한 글
         </h2>
-        <ul className="space-y-1">
-          {postError && <li role="alert"><p>{postError}</p><button type="button" className="profile-retry" onClick={() => setAttempt(value => value + 1)}>다시 조회</button></li>}
-          {posts === null && !postError && (
-            <li>
-              <Skeleton className="h-16 w-full" />
-            </li>
-          )}
-          {posts && posts.length === 0 && (
-            <li className="rounded-md border border-dashed bg-muted/40 px-5 py-6 text-center text-[13px] text-muted-foreground">
+        {postError && <div className="profile-error" role="alert">
+          <p>{postError}</p>
+          <button type="button" className="profile-retry" onClick={() => {setPostError(""); setAttempt(value => value + 1);}}>다시 조회</button>
+        </div>}
+        {posts === null && !postError && <Skeleton className="h-16 w-full" />}
+        {posts?.length === 0 && (
+            <p className="rounded-md border border-dashed bg-muted/40 px-5 py-6 text-center text-[13px] text-muted-foreground">
               아직 작성한 글이 없어요.{" "}
               <Link
                 href="/lounge"
                 className="font-medium text-foreground underline-offset-4 hover:underline"
               >
                 투자 라운지
-              </Link>{" "}
-              에서 투자 생각을 나눠보세요.
-            </li>
-          )}
+              </Link>에서 글을 남겨보세요.
+            </p>
+        )}
+        {posts && posts.length > 0 && <ul className="profile-posts space-y-1">
           {posts?.map((p) => (
             <li
               key={p.id}
@@ -124,7 +119,7 @@ export function Profile() {
               </div>
             </li>
           ))}
-        </ul>
+        </ul>}
       </section>
 
       <section className="space-y-4">
@@ -181,7 +176,7 @@ function Row({
       <dt className="text-[12px] uppercase tracking-[0.08em] text-muted-foreground">
         {label}
       </dt>
-      <dd className={mono ? "font-mono text-[12px]" : ""}>{children}</dd>
+      <dd className={mono ? "m-0 font-mono text-[12px]" : "m-0"}>{children}</dd>
     </div>
   );
 }

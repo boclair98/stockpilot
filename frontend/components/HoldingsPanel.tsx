@@ -59,7 +59,7 @@ export default function HoldingsPanel({positions,readState,incomplete,refreshing
         </div>
       </details>
       <div className="holdings-scope"><span role="status">{filtered ? "조건에 맞는 " : "보유 "} {visible.length}개 중 {Math.min(displayCount,visible.length)}개 표시</span>{filtered&&<button type="button" onClick={reset}>조건 초기화</button>}</div>
-      {estimatedCount>0&&<p className="holdings-note">시세 미확인 {estimatedCount}종목은 매입금액 기준 참고액만 표시해요. 수익률 정렬에서는 마지막에 표시해요.</p>}
+      {estimatedCount>0&&<p className="holdings-note">시세 미확인 {estimatedCount}종목은 수익률순으로 정렬할 때 맨 아래에 표시해요.</p>}
       {opening&&<p role="status" className="holdings-note">현재 시세를 확인하고 있어요…</p>}
       {openError&&<p role="alert" className="holdings-note">{openError}</p>}
       <ul className="holdings-list">{visible.slice(0,displayCount).map(position=>{
@@ -84,7 +84,7 @@ export default function HoldingsPanel({positions,readState,incomplete,refreshing
       </li>;})}</ul>
       {visible.length>displayCount&&<button className="holdings-more" type="button" onClick={()=>setDisplayCount(count=>count+20)}>보유 종목 20개 더 보기</button>}
       {!visible.length&&<div className="holdings-empty"><p>조건에 맞는 보유 종목이 없어요.</p><button type="button" onClick={reset}>전체 보유 종목 보기</button></div>}
-      <p className="holdings-note">평가액과 평가손익은 원화·달러 각각의 금액이에요. 시세가 있는 종목은 마지막으로 받은 시세 기준이며, 계좌 조회 시각과 다를 수 있어요.</p>
+      <p className="holdings-note">종목별 시세와 잔고 조회 시각은 다를 수 있어요.</p>
     </>:readState === "ready" && !incomplete ? <div className="holdings-empty"><b>아직 보유한 주식이 없어요</b><p>관심 있는 종목을 찾아 연습을 시작해 보세요.</p><Link href="/#market-rankings">주식 둘러보기</Link></div> : null}
   </section>;
 }

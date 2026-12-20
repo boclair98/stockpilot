@@ -424,9 +424,9 @@ export default function GrowthHub() {
       <section className="growth-hero pilot-hero">
         <div>
           <PilotArt scene="growth" />
-          <p>모의투자 · 성장 허브</p>
-          <h1>수익보다 오래 남는<br />나만의 투자 습관</h1>
-          <small>매일 5분 예측하고, 거래 전 계획하고, 거래 후 복기해 보세요.</small>
+          <p>모의투자</p>
+          <h1>성장 허브</h1>
+          <small>차트를 예측하고 이번 주 거래를 돌아보세요.</small>
         </div>
         <aside>
           <Flame size={26} />
@@ -456,7 +456,7 @@ export default function GrowthHub() {
         <article className="daily-challenge" id="license-challenge">
           <div className="growth-section-head">
             <span><BrainCircuit size={18} /></span>
-            <div><p>TODAY&apos;S 5 MIN</p><h2>오늘의 익명 차트</h2></div>
+            <div><h2>오늘의 익명 차트</h2></div>
             {data?.challenge.market && <em>{data.challenge.market === "US" ? "미국 시장" : "한국 시장"}</em>}
           </div>
           {!data && !readError ? (
@@ -512,7 +512,7 @@ export default function GrowthHub() {
         <article className="skill-card">
           <div className="growth-section-head">
             <span><Gauge size={18} /></span>
-            <div><p>SKILL SCORE</p><h2>StockPilot 실력 점수</h2></div>
+            <div><h2>StockPilot 실력 점수</h2></div>
           </div>
           {data?.authenticated && data.skill ? (
             <>
@@ -549,7 +549,7 @@ export default function GrowthHub() {
       <section className="weekly-section" id="safety-weekly-card">
         <div className="growth-section-head">
           <span><Medal size={18} /></span>
-          <div><p>WEEKLY REPORT</p><h2>최근 7일 활동</h2></div>
+          <div><h2>최근 7일 활동</h2></div>
         </div>
         {data?.authenticated && data.weeklyCard ? (
           <div className="weekly-card">
@@ -585,7 +585,7 @@ export default function GrowthHub() {
       <section className="journal-section" id="license-journal" tabIndex={-1} aria-labelledby="journal-title">
         <div className="growth-section-head">
           <span><BookOpenCheck size={18} /></span>
-          <div><p>PRIVATE JOURNAL</p><h2 id="journal-title">투자일지와 복기</h2></div>
+          <div><h2 id="journal-title">투자일지와 복기</h2></div>
           <em>본인에게만 공개</em>
         </div>
         {data?.authenticated && <JournalComparison journals={data.journals} />}

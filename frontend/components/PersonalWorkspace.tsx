@@ -206,16 +206,16 @@ export default function PersonalWorkspace({ mode }: { mode: Mode }) {
         <div className="comparison-heading pilot-hero">
           <div>
             <PilotArt scene={mode} />
-            <p className="workspace-eyebrow">StockPilot · {mode === "operations" ? "운영" : "모의투자"}</p>
+            <p className="workspace-eyebrow">{mode === "operations" ? "운영" : "모의투자"}</p>
             <h1>{titles[mode]}</h1>
             <p>
               {mode === "account"
                 ? "연습 자금과 정기 매수 일정을 관리해요."
                 : mode === "notifications"
-                  ? "내 투자에 필요한 소식을 한곳에서 확인해요."
+                  ? "주문·계좌·가격 알림을 확인해요."
                   : mode === "operations"
                     ? "접수된 문의와 처리 상태를 확인해요."
-                    : "필요할 때 도움을 받고 진행 상황을 확인하세요."}
+                    : "공지를 읽거나 문의 내역을 확인해요."}
             </p>
           </div>
         </div>
@@ -853,8 +853,7 @@ function Account() {
   return (
     <>
       <p className="personal-simulation">
-        <Wallet size={18} /> 실제 돈이 아닌 연습용 자금이에요. 기존 웹 계좌를
-        사용하며 리그·친구 챌린지의 별도 계좌는 변경하지 않아요.
+        <Wallet size={18} aria-hidden="true" /> 웹 모의계좌의 연습 자금이에요. 리그·친구 챌린지 계좌와는 별개예요.
       </p>
       <div className="personal-tabs" aria-label="계좌 관리 메뉴">
         {[

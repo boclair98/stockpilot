@@ -155,9 +155,9 @@ export default function CommunityLounge() {
       <section className="lounge-hero pilot-hero">
         <div>
           <PilotArt scene="lounge" />
-          <p className="service-eyebrow"><MessageCircle size={15} /> 모의투자 · 라운지</p>
-          <h1>투자 생각을 가볍게 나눠요</h1>
-          <p>보유 종목과 자산은 공개하지 않고, 오늘의 배움과 투자 습관만 한 줄로 공유하는 공간이에요.</p>
+          <p className="service-eyebrow"><MessageCircle size={15} /> 모의투자</p>
+          <h1>투자 라운지</h1>
+          <p>보유 종목과 자산은 비공개예요. 오늘 배운 점을 나눠보세요.</p>
         </div>
         <div className="lounge-stat"><Users size={21} /><span><b>{!posts.length && (loading || readError) ? "—" : writers}</b><small>최근 참여자</small></span></div>
       </section>

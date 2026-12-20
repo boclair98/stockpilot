@@ -168,7 +168,7 @@ export default function WorkerStatusPanel() {
         <div className="worker-intro">
           <span className="worker-eyebrow">StockPilot · 운영 점검</span>
           <h1>워커 운영 상태</h1>
-          <p>서버의 응답과 작업 점검 기록을 구분해 확인해요.</p>
+          <p>서버 응답과 작업별 점검 기록을 확인해요.</p>
         </div>
         <div className="worker-actions">
           <WorkspaceControls themeOnly />
@@ -206,13 +206,10 @@ export default function WorkerStatusPanel() {
         <>
           {error && (
             <p className="worker-error" role="alert">
-              {error}{" "}
-              {data
-                ? "아래는 이전에 확인한 기록이에요."
-                : "다시 확인을 눌러 재조회해 주세요."}
+              {error}{data && " 아래는 이전에 확인한 기록이에요."}
             </p>
           )}
-          {!data ? (
+          {!data ? error ? null : (
             <section className="worker-access" aria-busy={busy}>
               <Activity size={28} aria-hidden />
               <p>

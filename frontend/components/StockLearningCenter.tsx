@@ -308,9 +308,9 @@ export default function StockLearningCenter() {
       <section className="learn-hero pilot-hero">
         <div className="learn-hero-copy">
           <PilotArt scene="learn" />
-          <p><Sparkles size={14} /> 모의투자 · 주식 학습</p>
-          <h1>주식이 뭔지부터<br /><em>내 판단을 만드는 법</em>까지</h1>
-          <span>어려운 용어를 외우는 대신, 실제 시세를 읽고 가상투자로 확인하면서 배워요.</span>
+          <p><Sparkles size={14} /> 모의투자</p>
+          <h1>주식 학습</h1>
+          <span>시세 읽기부터 모의주문까지 차례로 배워요.</span>
           <div className="learn-hero-actions">
             <button type="button" onClick={() => goToTab("course")}><BookOpen size={17} /> 첫 코스 시작</button>
             <button type="button" className="secondary" onClick={() => goToTab("arcade")}><Gamepad2 size={17} /> 라이브 게임</button>
@@ -353,7 +353,7 @@ export default function StockLearningCenter() {
         {activeTab === "home" && (
           <>
             <section className="learn-section">
-              <div className="section-heading"><div><p>START HERE</p><h2>처음이라면 이 순서가 좋아요</h2></div><button type="button" onClick={() => goToTab("course")}>전체 코스 <ChevronRight size={16} /></button></div>
+              <div className="section-heading"><div><h2>처음 배우는 순서</h2></div><button type="button" onClick={() => goToTab("course")}>전체 코스 <ChevronRight size={16} /></button></div>
               <div className="learning-path">
                 {[
                   [Landmark, "1", "주식의 정체", "회사의 조각과 시장 구조 이해"],

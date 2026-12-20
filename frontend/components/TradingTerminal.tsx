@@ -56,7 +56,7 @@ import { isInstrument } from "@/lib/instrument-identity";
 import StockLogo from "./StockLogo";
 import MarketWatchlist, { type WatchlistItem } from "./MarketWatchlist";
 import HoldingsPanel from "./HoldingsPanel";
-import AssetBalanceOverview from "./AssetBalanceOverview";
+import AssetBalanceOverview, { ValuationNotice } from "./AssetBalanceOverview";
 import { portfolioRisk } from "@/lib/portfolio-insights";
 import { useCloudSaved } from "@/lib/cloud-saved";
 import { importWatchlist, watchlistImportMessage } from "@/lib/watchlist-import";
@@ -1719,7 +1719,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     <section className={`release-account-status is-${accountState}${workspaceView === "DETAIL" ? " detail-order-recovery" : ""}`} aria-label="잔고 조회 상태">
       <div>
         <b>{accountState === "loading" ? "계좌를 확인하고 있어요" : "잔고를 다시 확인해 주세요"}</b>
-        <p>{accountState === "loading" ? "최신 잔고를 받은 뒤 주문할 수 있어요." : accountUpdatedAt ? "마지막으로 받은 잔고를 유지하고 있어요. 다시 확인하기 전에는 새 주문을 보내지 않아요." : "아직 계좌 잔고를 확인하지 못했어요. 새 주문을 보내기 전에 다시 확인해 주세요."}</p>
+        <p>{accountState === "loading" ? "잔고 확인 후 주문할 수 있어요." : accountUpdatedAt ? "이전 잔고예요. 다시 확인할 때까지 주문할 수 없어요." : "잔고를 확인해야 주문할 수 있어요."}</p>
         {accountUpdatedAt ? <small>마지막 확인 · {new Date(accountUpdatedAt).toLocaleTimeString("ko-KR")}</small> : null}
       </div>
       <button type="button" disabled={accountRefreshing} onClick={() => void refreshPortfolio()}>
@@ -1787,7 +1787,9 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               </b>
             </span>
           </div>
-          {holdingsIncomplete ? <p className="balance-coverage-note">일부 보유 종목을 확인하지 못해 전체 평가액을 표시하지 않아요.</p> : null}
+          {holdingsIncomplete ? <p className="balance-coverage-note">보유 종목이 일부 누락돼 주문 가능 금액만 표시해요.</p> :
+            portfolio.authenticated && <ValuationNotice count={valuation.count} refreshing={accountRefreshing}
+              onRefresh={accountState === "ready" ? refreshPortfolio : undefined} />}
           </> : null}
           {accountState !== "ready" ? (
             <div className="workspace-balance-status">
@@ -1807,11 +1809,6 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   );
   const marketCheckup = (
     <>
-        {valuation.count > 0 ? <section className="release-account-status" aria-label="자산 평가 기준">
-          <div role="status"><b>일부 자산은 매입금액 기준 참고액이에요</b><p>시세 미확인 {valuation.count}종목이 참고 평가액에 포함돼요. 해당 통화의 평가손익과 시세가 필요한 투자 체크업은 확인할 수 없어요.</p></div>
-          <button type="button" disabled={accountRefreshing} onClick={() => void refreshPortfolio()}><RefreshCw size={16} aria-hidden="true"/>{accountRefreshing ? "확인 중" : "평가 기준 다시 확인"}</button>
-        </section> : null}
-
         <details className="advanced-checkup">
           <summary>
             <span>

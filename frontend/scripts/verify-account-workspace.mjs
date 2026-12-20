@@ -53,7 +53,7 @@ async function run(width, height, theme) {
     if (url.pathname !== "/api/trading/portfolio") return route.continue();
     portfolioReads++;
     if (scenario === "failure") return route.fulfill({status: 503, json: {}});
-    if (scenario === "normal") return route.continue();
+    if (scenario === "normal" || scenario === "cost") return route.continue();
     const actual = await route.fetch();
     const body = await actual.json();
     const positions = scenario === "partial" ? body.positions.slice(0, 2) : [];
@@ -98,6 +98,22 @@ async function run(width, height, theme) {
     assert.equal(await holdings.getByRole("button", {name: "잔고 다시 확인",exact:true}).count(), 0);
     assert(await holdings.getByText(empty).isHidden());
 
+    scenario = "cost";
+    await page.goto(base + "/?release_case=valuation-cost#holdings");
+    const valuation = balance.getByRole("region", {name:"자산 평가 기준", exact:true});
+    await valuation.waitFor();
+    assert.equal(await balance.getByText("참고 평가액", {exact:true}).count(), 1);
+    assert.equal(await balance.getByText("시세 확인 필요", {exact:true}).count(), 1);
+    await context.clearCookies({name:"release_fixture"});
+    scenario = "normal";
+    const readsBefore = portfolioReads;
+    await valuation.getByRole("button", {name:"평가 기준 다시 확인"}).press("Enter");
+    await valuation.waitFor({state:"detached"});
+    assert(portfolioReads > readsBefore);
+    assert.equal(await balance.getByText("평가액", {exact:true}).count(), 2);
+    scenario = "failure";
+    await page.goto(base + "/?qa=empty#holdings");
+    await holdings.getByText("보유 주식을 확인하지 못했어요").waitFor();
     await recover("empty");
     await holdings.getByText(empty).waitFor();
     assert(await holdings.getByRole("link", {name: "주식 둘러보기"}).isVisible());
@@ -162,7 +178,7 @@ async function run(width, height, theme) {
     assert(portfolioReads >= 5);
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
-    cases.push({width,height,theme,writes:0,states:"first failure → partial → previous → confirmed empty → guest",workflow:theme==="dark"});
+    cases.push({width,height,theme,writes:0,states:"first failure → partial → previous → cost → quote → confirmed empty → guest",workflow:theme==="dark"});
   } finally {
     await context.close();
   }
