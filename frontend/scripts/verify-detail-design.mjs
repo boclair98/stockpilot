@@ -157,6 +157,21 @@ async function verify({ width, height, theme, failure }) {
     const chart = details.locator(".broker-chart");
     await chart.locator(".broker-chart-canvas svg").waitFor();
     await page.evaluate(() => document.fonts.ready);
+    const fitsAxis = () => chart.locator(".broker-chart-axis b").evaluate(label => {
+      const axis = label.parentElement.getBoundingClientRect();
+      const date = label.getBoundingClientRect();
+      return date.height <= axis.height && date.left >= axis.left - 1 && date.right <= axis.right + 1;
+    });
+    assert(await fitsAxis(), "Latest date must fit on one line inside the chart");
+    for (const side of ["low", "high"]) {
+      const bound = chart.locator(`button[data-bound="${side}"]`);
+      assert((await bound.boundingBox()).height >= 44);
+      await bound.press("Enter");
+      const day = await bound.locator("time").getAttribute("datetime");
+      assert.equal(await chart.locator(".broker-chart-inspection time").getAttribute("datetime"), day);
+      assert(await fitsAxis(), "Selected date must stay within the axis");
+    }
+    await chart.getByRole("slider", { name: "차트 날짜 선택" }).press("End");
     await page.evaluate(() => window.scrollTo(0, 0));
     const [nameBox, priceBox, timestampBox, chartBox] = await Promise.all([
       header.locator(".instrument-identity").boundingBox(), quote.boundingBox(), timestamp.boundingBox(), chart.boundingBox(),

@@ -33,6 +33,42 @@ test('chart preserves calendar gaps and uses real MA20 values; incomplete candle
  const ma=lib.buildStockChart(full.points,5,'line',true);assert.equal(ma.averageAvailable,true);assert.ok(ma.averagePath.includes('M'));assert.ok(ma.coords.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
  assert.equal(lib.nearestChartPoint(chart.coords,chart.coords[1].x),1);
 });
+test('range uses observed prices only, separate from padded axes, MA20 and first-to-last change',t=>{
+  const h=harness();t.after(h.unmount);
+  const {buildStockChart,parseStockHistory}=h.load('lib/stock-chart.ts');
+  const history=Array.from({length:22},(_,i)=>point('2026-10-'+String(i+1).padStart(2,'0'),
+    i<19 ? {high:1010,close:1000} : {high:120,low:90,close:i===20?99:105}));
+  const {points}=parseStockHistory(payload(history),identity);
+  const line=buildStockChart(points,3,'line',true);
+  assert(line.scaleMax>120);
+  assert.equal(line.range.low.index,1);
+  assert.equal(line.range.high.index,2);
+  assert.equal(line.range.spread,6);
+  assert.equal(line.changePercent,0);
+  assert.equal(buildStockChart(points,3,'candle',false).range.spread,30);
+  assert.equal(buildStockChart(points,1,'line',false).range,null);
+  assert.equal(buildStockChart(points,1,'candle',false).range.spread,30);
+  assert.equal(buildStockChart(points.slice(0,19),5,'line',false).range.spread,0);
+  const incomplete=parseStockHistory(payload([point('2026-10-01',{high:null}),point('2026-10-02')]),identity);
+  assert.equal(buildStockChart(incomplete.points,2,'candle',false).range.spread,0);
+});
+
+test('jump to an extreme selects its trading day and volume, switching period resets to latest',async t=>{
+  const h=harness();t.after(h.unmount);
+  h.render();await h.flush();
+  h.respond(0,payload([point('2026-10-01',{close:99,volume:42}),point('2026-10-02',{high:120}),point('2026-10-05')]));
+  await h.flush();
+  const jump=async side=>{h.nodes().find(n=>n.props['data-bound']===side).props.onClick();await h.flush();};
+  const slider=()=>h.nodes().find(n=>n.props.type==='range').props;
+  await jump('low');
+  assert.equal(slider().value,0);
+  assert.match(slider()['aria-valuetext'],/2026-10-01.*42주/);
+  h.click('일봉');await h.flush();await jump('high');
+  assert.equal(slider().value,1);
+  h.click('1주');await h.flush();
+  assert.equal(slider().value,2);
+});
+
 test('actual chart switches line and candles, exposes OHLCV table and keyboard date control',async t=>{
  const h=harness();t.after(h.unmount);h.render();await h.flush();h.respond(0,payload());await h.flush();
  assert(h.text().includes('거래량'));h.click('일봉');await h.flush();assert(h.nodes().some(n=>n.type==='svg'&&n.props['aria-label'].includes('일봉')));assert.equal(h.nodes().filter(n=>n.type==='g'&&n.props.className==='broker-chart-candle').length,3);

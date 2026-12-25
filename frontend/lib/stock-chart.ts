@@ -44,6 +44,13 @@ export function buildStockChart(history: StockHistoryPoint[], days: number, mode
   });
   const allHighs = points.map(point => effectiveMode === "candle" ? point.high! : point.close);
   const allLows = points.map(point => effectiveMode === "candle" ? point.low! : point.close);
+  // Only observed prices count. Ties take the most recent trading day.
+  const highest = Math.max(...allHighs), lowest = Math.min(...allLows);
+  const range = points.length === 1 && effectiveMode === "line" ? null : {
+    high: { price: highest, index: allHighs.lastIndexOf(highest) },
+    low: { price: lowest, index: allLows.lastIndexOf(lowest) },
+    spread: highest - lowest,
+  };
   const scaleValues = [...allHighs, ...allLows, ...(showAverage ? averages.filter((value): value is number => value !== null) : [])];
   const low = Math.min(...scaleValues), high = Math.max(...scaleValues), margin = (high - low || high * .01) * .12;
   const scaleMin = Math.max(0, low - margin), scaleMax = high + margin, span = scaleMax - scaleMin || 1;
@@ -59,7 +66,7 @@ export function buildStockChart(history: StockHistoryPoint[], days: number, mode
   const maxVolume = Math.max(0, ...points.map(point => point.volume ?? 0));
   const candles = points.map((point, index) => point.candleValid ? { x: coords[index].x, top: y(Math.max(point.open!, point.close)), bottom: y(Math.min(point.open!, point.close)), high: y(point.high!), low: y(point.low!), sign: point.close === point.open ? "flat" : point.close > point.open! ? "up" : "down" } : null);
   const change = points.length > 1 ? (points.at(-1)!.close - points[0].close) / points[0].close * 100 : null;
-  return { points, coords, candles, barWidth, width, height, priceTop, priceBottom, volumeTop, volumeBottom, maxVolume, scaleMin, scaleMax, line, averagePath, canCandle, mode: effectiveMode,
+  return { points, coords, candles, barWidth, width, height, priceTop, priceBottom, volumeTop, volumeBottom, maxVolume, scaleMin, scaleMax, line, range, averagePath, canCandle, mode: effectiveMode,
     averageAvailable: averages.some(value => value !== null), changePercent: change !== null && Number.isFinite(change) ? change : null };
 }
 export function nearestChartPoint(coords: { x: number }[], x: number): number {
