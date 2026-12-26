@@ -14,8 +14,9 @@ function DistributionBar({ counts }: { counts: ReturnType<typeof marketDistribut
   </span>;
 }
 
-export function RankingPulse({ items, movement, onChange }: {
+export function RankingPulse({ items, movement, onChange, filtered }: {
   items: RankedStock[];
+  filtered?: boolean;
   movement: MarketLensValue["movement"];
   onChange: (next: MarketLensValue["movement"]) => void;
 }) {
@@ -24,6 +25,7 @@ export function RankingPulse({ items, movement, onChange }: {
   const id = useId();
   const distribution = marketDistribution(items);
   const { total, up, flat, down, unknown } = distribution;
+  const basis = `${filtered ? "조건 일치" : "불러온"} ${total}종목`;
   const segments = [["UP", "상승", up], ["FLAT", "보합", flat], ["DOWN", "하락", down]] as const;
   const active = segments.find(([key]) => key === movement);
   const counts = `상승 ${up}, 하락 ${down}, 보합 ${flat}${unknown ? `, 미확인 ${unknown}` : ""}`;
@@ -35,9 +37,9 @@ export function RankingPulse({ items, movement, onChange }: {
   }
   return <>
     <button type="button" ref={toggle} className="pulse-toggle" aria-expanded={expanded} aria-controls={id}
-      aria-label={`불러온 ${total}종목 등락 필터, ${counts}${active ? `, ${active[1]} 선택 중` : ""}`}
+      aria-label={`${basis} 등락 필터, ${counts}${active ? `, ${active[1]} 선택 중` : ""}`}
       onKeyDown={closeOnEscape} onClick={() => setExpanded(!expanded)}>
-      <small>불러온 {total}종목</small>
+      <small>{basis}</small>
       <span className="pulse-counts">
         {active ? <span data-move={active[0]}>{active[1]} {active[2]}</span>
           : unknown === total ? "등락 미확인"
@@ -50,8 +52,8 @@ export function RankingPulse({ items, movement, onChange }: {
       <DistributionBar counts={distribution} />
       <ChevronDown size={14} aria-hidden="true"/>
     </button>
-    <div id={id} className="ranking-pulse" data-expanded={expanded} role="group" aria-label={`불러온 ${total}종목 등락 필터`} onKeyDown={closeOnEscape}>
-      <span className="pulse-sample">불러온 {total}종목<DistributionBar counts={distribution} /></span>
+    <div id={id} className="ranking-pulse" data-expanded={expanded} role="group" aria-label={`${basis} 등락 필터`} onKeyDown={closeOnEscape}>
+      <span className="pulse-sample">{basis}<DistributionBar counts={distribution} /></span>
       {segments.map(([key, label, count]) => (
         <button key={key} type="button" aria-pressed={movement === key} data-move={key}
           onClick={() => onChange(movement === key ? "ALL" : key)}>

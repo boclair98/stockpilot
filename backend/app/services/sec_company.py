@@ -104,12 +104,13 @@ def parse_recent_filings(payload: dict) -> list[dict]:
             date.fromisoformat(filing_date)
         except ValueError:
             continue
+        description = field("primaryDocDescription", index).strip()
         rows.append(
             {
                 "receiptNo": accession,
-                "title": " · ".join(
-                    filter(None, (form, field("primaryDocDescription", index)))
-                ),
+                "title": form
+                if not description or description.casefold() == form.casefold()
+                else f"{form} · {description}",
                 "date": filing_date.replace("-", ""),
                 "submitter": "SEC EDGAR",
                 "url": (

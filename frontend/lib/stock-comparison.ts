@@ -35,6 +35,27 @@ export function comparisonHref(ids: string, days: unknown): string {
   return `/compare?${params}`;
 }
 
+/** Keep the return destination separate from the public, shareable URL. */
+export function comparisonWatchlistHref(ids: string, days: unknown) {
+  const safe = comparisonInstruments(ids).map(item => item.id).join(",");
+  const params = new URLSearchParams({ items: safe, days: String(comparisonDays(days)) });
+  return `/?${params}#favorite-board-title`;
+}
+
+export function comparisonPageHref(ids: string, days: unknown, fromWatchlist: boolean, hash: string) {
+  const anchor = hash.split("#").find(value => [
+    "comparison-content", "compare-chart-title", "compare-search-title", "compare-save-title",
+    "comparison-practice-title", "compare-quotes-title",
+  ].includes(value));
+  return comparisonHref(ids, days) + (fromWatchlist ? "&from=watchlist" : "") + (anchor ? "#" + anchor : "");
+}
+
+/** Use one sign convention across the trend, the selected date and the quotation. */
+export function comparisonPercent(value: number) {
+  const rounded = value.toFixed(2);
+  return Number(rounded) === 0 ? "0.00%" : (value > 0 ? "+" : "") + rounded + "%";
+}
+
 /** Older browser/account records have no days field and retain the old 20-day default. */
 export function savedComparison(value: unknown): SavedComparison | null {
   if (!value || typeof value !== "object") return null;

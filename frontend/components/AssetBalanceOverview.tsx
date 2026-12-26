@@ -53,7 +53,7 @@ export default function AssetBalanceOverview({
       <header className="asset-summary-head">
         <div>
           <h2><Wallet size={17} aria-hidden="true"/>{confirmed && !authenticated ? "시작 연습 자금" : "통화별 모의 자산"}</h2>
-          <p>원화와 달러는 합산하지 않아요.</p>
+        <p>{confirmed && !authenticated ? "모의계좌를 처음 만들 때 받는 금액이에요. 내 주문 가능액과 체결 기록은 로그인 후 확인하세요." : "원화와 달러는 합산하지 않아요."}</p>
         </div>
         {confirmed && authenticated ? <a href="#decision-review">매매 기록<ArrowUpRight size={15} aria-hidden="true"/></a> : null}
       </header>

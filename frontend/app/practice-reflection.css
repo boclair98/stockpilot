@@ -20,7 +20,7 @@
 }
 html[data-theme] .practice-app .practice-hero {
   display: block;
-  padding-block: clamp(16px, 2vw, 26px);
+  padding-block: 16px 8px;
   margin-top: 12px;
   border: 1px solid var(--ws-line);
   border-radius: var(--sp-radius-card);
@@ -49,7 +49,7 @@ html[data-theme] .practice-app .practice-hero > div > .practice-session-note {
   html[data-theme] .practice-app .practice-hero {
     display: grid;
     align-items: center;
-    grid-template-columns: minmax(0, 1fr) min(30%, 340px);
+    grid-template-columns: minmax(0, 1fr) min(24%, 260px);
     gap: 16px;
   }
   .practice-hero .replay-flight {
@@ -235,9 +235,51 @@ html[data-theme] .practice-app .practice-advance .next-day {
 .replay-review summary span { font-size: 14px; font-variant-numeric: tabular-nums; }
 .replay-review summary b { margin-inline-start: 8px; color: var(--ws-ink); }
 .replay-review .replay-memo { margin: 2px 0 14px; padding-inline-start: 12px; border-inline-start: 3px solid var(--ws-brand); overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.55; }
-.replay-review .replay-memo-hidden,
-html[data-private="true"] .replay-review .replay-memo { display: none; }
-html[data-private="true"] .replay-review .replay-memo-hidden { display: block; color: var(--ws-muted); font-size: .875rem; }
+.practice-app :is(.replay-account, .practice-rules, .practice-undo) {
+  min-width: 0;
+  color: var(--ws-ink);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.practice-app :is(.practice-rules, .replay-trades) summary {
+  min-height: 44px;
+  padding-block: 11px;
+  font-weight: 650;
+  color: var(--ws-brand);
+  cursor: pointer;
+}
+.practice-rules dl { display: grid; gap: 12px; margin: 0 0 12px; }
+.practice-rules dt { font-weight: 700; }
+.practice-rules dd { margin: 2px 0 0; color: var(--ws-muted); }
+.practice-app :is(.practice-private, .practice-undo) button {
+  padding: 8px 12px;
+  min-height: 44px;
+  border-radius: 10px;
+  background: var(--ws-soft);
+  color: var(--ws-brand);
+  font-weight: 650;
+}
+.practice-undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.practice-app .replay-balance > span { flex-wrap: wrap; gap: 4px 8px; }
+.practice-app .replay-balance b { margin-inline-start: auto; }
+.practice-app .replay-account :is(.replay-model-note, .practice-estimate p, .practice-costs dt, .replay-balance small) {
+  color: var(--ws-muted);
+  font-size: .875rem;
+  line-height: 1.55;
+}
+.practice-app #practice-order-error { margin: 6px 0 0; color: #ae2946; }
+html[data-theme="dark"] .practice-app #practice-order-error { color: var(--ws-up); }
+.practice-app .practice-estimate p { margin: 10px 0 6px; }
+.practice-costs { display: grid; gap: 6px; margin: 0; }
+.practice-costs > div { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+.practice-costs dd { margin: 0 0 0 auto; text-align: right; font-weight: 650; }
+.replay-trades details { border-top: 1px solid var(--ws-line); }
+.replay-trades summary b { display: block; color: var(--ws-ink); }
+.replay-trades .practice-costs { background: var(--ws-soft); padding: 12px; border-radius: 10px; }
+.replay-trades .practice-costs > div:last-child { border-top: 1px solid var(--ws-line); padding-top: 8px; }
 .replay-journal { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ws-line); }
 .replay-journal p { margin: 0; color: var(--ws-muted); font-size: .875rem; line-height: 1.55; }
 .replay-journal #practice-exit-note { color: var(--ws-ink); font-weight: 600; margin-bottom: 4px; }

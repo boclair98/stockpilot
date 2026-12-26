@@ -143,7 +143,7 @@ test('guest writes remain explicit, account transitions do not inherit drafts, a
 
 test('notebook describes the loaded recent-order scope instead of claiming no lifetime orders', t => {
   const h = harness('notebook', { orders: [{ id: 'other', symbol: 'AAPL', exchange: 'NAS', side: 'BUY', quantity: 1, status: 'FILLED', fillPrice: 10, createdAt: '2026-11-05T01:00:00Z' }] }); t.after(h.unmount); h.render();
-  assert(h.text().includes('최근 전체 주문 최대 30건')); assert(h.text().includes('불러온 최근 주문에는 이 종목의 기록이 없어요'));
+  assert(h.text().includes('최근 모의주문 30건 중 이 종목의 주문을 최대 20건')); assert(h.text().includes('불러온 최근 주문에는 이 종목의 기록이 없어요'));
   assert(!h.text().includes('이 종목의 주문 기록이 아직 없어요')); assert(h.nodes().some(node => node.type === 'a' && node.props.href === '#decision-review'));
 });
 

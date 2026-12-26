@@ -27,14 +27,17 @@ import {
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useDialogFocus } from "@/lib/dialog-focus";
 import { ALL_INSTRUMENTS_HREF, followMarketBrowseLink } from "@/lib/market-browse";
+import { comparisonWatchlistHref } from "@/lib/stock-comparison";
 import WorkspaceControls from "./WorkspaceControls";
 const subscribeHash = (callback: () => void) => {
   window.addEventListener("hashchange", callback);
   window.addEventListener("popstate", callback);
   window.addEventListener("stockpilot:market-browse", callback);
-  return () => { window.removeEventListener("hashchange", callback); window.removeEventListener("popstate", callback); window.removeEventListener("stockpilot:market-browse", callback); };
+  window.addEventListener("stockpilot:comparison", callback);
+  return () => { window.removeEventListener("hashchange", callback); window.removeEventListener("popstate", callback); window.removeEventListener("stockpilot:market-browse", callback); window.removeEventListener("stockpilot:comparison", callback); };
 };
 const readHash = () => window.location.hash;
+const readComparison = () => window.location.pathname === "/compare" ? window.location.search : "";
 
 const primaryItems = [
   { href: "/#market-rankings", label: "시장", icon: Home },
@@ -72,8 +75,10 @@ function isCurrent(pathname: string, href: string) {
 export default function MobileServiceNav() {
   const pathname = usePathname();
   const hash = useSyncExternalStore(subscribeHash, readHash, () => "");
+  const comparisonQuery = useSyncExternalStore(subscribeHash, readComparison, () => "");
+  const compare = new URLSearchParams(comparisonQuery);
   const [open, setOpen] = useState(false);
-  const closeMenu = useCallback(() => setOpen(false), []);
+  const closeMenu = useCallback(() => setOpen(false), [setOpen]);
   useDialogFocus(open, ".mobile-menu-sheet", closeMenu);
   const hideNavigation = pathname.startsWith("/operations");
 
@@ -173,9 +178,11 @@ export default function MobileServiceNav() {
           const active = href === "/#market-rankings"
             ? pathname === "/" && (!hash || ["#market-rankings", "#search-card", "#kr-top", "#us-top"].includes(hash))
             : pathname + hash === href;
+          const target = pathname === "/compare" && href === "/#favorite-board-title" && compare.has("items")
+            ? comparisonWatchlistHref(compare.get("items") || "", compare.get("days")) : href;
           return (
-            <Link
-              href={href}
+            <a
+              href={target}
               className={active ? "active" : ""}
               aria-current={active ? "page" : undefined}
               key={href}
@@ -190,7 +197,7 @@ export default function MobileServiceNav() {
                 <Icon size={20} strokeWidth={active ? 2.35 : 1.8} aria-hidden="true" />
               </span>
               <small>{label}</small>
-            </Link>
+            </a>
           );
         })}
         <button

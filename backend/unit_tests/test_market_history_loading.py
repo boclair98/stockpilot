@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, call
 
 import httpx
@@ -6,6 +7,7 @@ import pytest
 from app.core.config import settings
 from app.core.traffic import traffic_store
 from app.routes import engagement
+from app.services import kis_market
 from app.services.instrument_catalog import InstrumentCatalog
 from app.services.kis_market import KISMarket
 from fastapi import FastAPI, HTTPException, Response
@@ -25,6 +27,89 @@ def history(monkeypatch):
     monkeypatch.setattr(market, "_rate_limit_rest", AsyncMock())
     monkeypatch.setattr(market, "_token", AsyncMock(return_value="test"))
     return market, catalog
+
+
+@pytest.fixture
+def seoul_clock(monkeypatch):
+    class Clock(datetime):
+        instant = datetime(2026, 12, 22, 14, 59, 40, tzinfo=UTC)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.instant.astimezone(tz)
+
+    monkeypatch.setattr(kis_market, "datetime", Clock)
+    monkeypatch.setattr(engagement, "datetime", Clock)
+    return Clock
+
+
+async def test_domestic_history_turns_over_at_local_midnight(history, seoul_clock, monkeypatch):
+    market, catalog = history
+    instrument = catalog.get_cached("005930", "KR", "KRX")
+    writes = {}
+    traffic_store.get_json.side_effect = writes.get
+    traffic_store.set_json.side_effect = lambda key, rows, ttl: writes.update({key: rows})
+    ends = []
+
+    def provider(request):
+        end = request.url.params["FID_INPUT_DATE_2"]
+        ends.append(end)
+        return httpx.Response(200, json={"rt_cd": "0", "output2": [
+            {"stck_bsop_date": end, "stck_clpr": "10200"},
+        ]})
+
+    app = FastAPI()
+    app.include_router(engagement.router)
+    path = "/api/features/history?symbol=005930&market=KR&exchange=KRX"
+    async with (
+        httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as web,
+    ):
+        market._http = client
+        before = await web.get(path)
+        assert before.json()["items"][-1]["date"] == "20261221"
+        assert "s-maxage=20" in before.headers["cache-control"]
+        assert "must-revalidate" in before.headers["cache-control"]
+        assert "stale-while-revalidate" not in before.headers["cache-control"]
+        seoul_clock.instant = datetime(2026, 12, 22, 15, 0, 1, tzinfo=UTC)
+        after = await web.get(path)
+        assert after.json()["items"][-1]["date"] == "20261222"
+        assert (await market.daily_history(instrument))[-1]["date"] == "20261222"
+        # A second worker sees the new shared entry, not yesterday's result.
+        monkeypatch.setattr(settings, "kis_app_key", "")
+        replica = KISMarket()
+        assert (await replica.daily_history(instrument))[-1]["date"] == "20261222"
+    assert ends == ["20261221", "20261222"]
+    assert len(writes) == 2
+
+
+async def test_domestic_history_before_nine_and_inflight_rollover(history, seoul_clock):
+    market, catalog = history
+    instrument = catalog.get_cached("005930", "KR", "KRX")
+    ends = []
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def provider(request):
+        end = request.url.params["FID_INPUT_DATE_2"]
+        ends.append(end)
+        entered.set()
+        await release.wait()
+        return httpx.Response(200, json={"rt_cd": "0", "output2": [
+            {"stck_bsop_date": end, "stck_clpr": "10000"},
+        ]})
+
+    async with asyncio.timeout(3), httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
+        market._http = client
+        first = asyncio.create_task(market.daily_history(instrument))
+        await entered.wait()
+        seoul_clock.instant = datetime(2026, 12, 22, 15, 0, 1, tzinfo=UTC)
+        second = asyncio.create_task(market.daily_history(instrument))
+        release.set()
+        results = await asyncio.gather(first, second)
+        assert [rows[-1]["date"] for rows in results] == ["20261222", "20261222"]
+        seoul_clock.instant = datetime(2026, 12, 22, 23, 30, tzinfo=UTC)
+        assert (await market.daily_history(instrument))[-1]["date"] == "20261222"
+    assert ends == ["20261221", "20261222", "20261222"]
 
 
 async def test_featured_history_skips_masters_but_wrong_exchange_requires_lookup(history):
@@ -205,7 +290,7 @@ async def test_invalid_rows_reject_whole_series_without_cache_poisoning(
     calls = []
 
     async def provider(request):
-        calls.append(request.url.path)
+        calls.append(request.url.params["FID_INPUT_DATE_2"])
         output = [{"stck_bsop_date": "20260103", "stck_clpr": "15"}]
         if source == "provider" and len(calls) == 1:
             output = [{
@@ -222,7 +307,9 @@ async def test_invalid_rows_reject_whole_series_without_cache_poisoning(
             traffic_store.set_json.assert_not_awaited()
         result = await market.daily_history(instrument)
         assert [row["close"] for row in result] == [15]
-        traffic_store.set_json.assert_awaited_once_with("market:history:KR:KRX:005930", result, 3600)
+        traffic_store.set_json.assert_awaited_once_with(
+            f"market:history:KR:KRX:005930:{calls[-1]}", result, 3600,
+        )
 
 
 async def test_shared_inflight_failure_has_distinct_web_and_internal_contracts(history):

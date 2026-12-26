@@ -3,7 +3,13 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 const root = path.resolve('out');
-const quotes = [['005930','삼성전자','KR','KRX',72000],['000660','SK하이닉스','KR','KRX',175000],['AAPL','애플','US','NAS',220]].map(([symbol,name,market,exchange,price]) => ({id:`${market}:${exchange}:${symbol}`,symbol,name,englishName:symbol,market,exchange,price,currency:market==='KR'?'KRW':'USD',change:100,changePercent:1.25,asOf:'2026-10-13T01:00:00Z',source:'격리된 로컬 검증 자료',marketState:'OPEN'}));
+const quotes = [['005930','삼성전자','KR','KRX',72000],['000660','SK하이닉스','KR','KRX',175000],['AAPL','애플','US','NAS',220]].map(([symbol,name,market,exchange,price]) => {
+  const previousBase = price - (market === 'KR' ? 100 : 2);
+  return {id:`${market}:${exchange}:${symbol}`,symbol,name,englishName:symbol,market,exchange,price,
+    currency:market==='KR'?'KRW':'USD',venue:market==='KR'?'KRX+NXT 통합':'미국 현지시장',
+    previousBase,change:price-previousBase,changePercent:(price-previousBase)*100/previousBase,
+    asOf:'2026-10-13T01:00:00Z',source:'격리된 로컬 검증 자료',marketState:'OPEN'};
+});
 const historyRows = Array.from({length:43},(_,i)=>{
   const quote=quotes[i%3], filled=i%5!==0, quantity=i%4+1;
   return {id:`local-history-${i}`,symbol:quote.symbol,name:quote.name,exchange:quote.exchange,market:quote.market,currency:quote.currency,side:i%2?'SELL':'BUY',orderType:filled?'MARKET':'LIMIT',quantity,status:filled?'FILLED':'OPEN',fillPrice:filled?quote.price:null,grossAmount:filled?quote.price*quantity:null,fee:filled?10:0,tax:0,realizedPnl:i%2&&filled?100:null,createdAt:new Date(Date.UTC(2026,9,22-Math.floor(i/6),3,i%6)).toISOString()};
@@ -218,6 +224,10 @@ http.createServer(async(req,res) => {
         return [market,{count:sample.length,latestAt:sample[0]?.asOf??null}];
       })),
     };
+    else if (p === '/api/trading/dow') data = {
+      name:'다우존스',value:105,change:5,changePercent:5,asOf:'2026-10-22T01:00:00Z',source:'격리된 로컬 검증 자료',
+      points:[{date:'2026-10-20',close:100},{date:'2026-10-21',close:105}],
+    };
     else if (p === '/api/trading/kospi') data = {
       name:'KOSPI',value:5555.55,change:-12.5,changePercent:-0.22,
       asOf:'2026-10-22T01:00:00Z',source:'격리된 로컬 검증 자료',
@@ -225,9 +235,9 @@ http.createServer(async(req,res) => {
     };
     else if (p === '/api/trading/portfolio') {
       if (scenario === 'portfolio-error') return res.writeHead(503,{'Content-Type':'application/json'}).end('{}');
-      const positions=upgradeFixture?holdingRows.map((row,i)=>scenario==='valuation-cost'&&i===0?{...row,currentPrice:row.averagePrice,marketValue:row.costBasis,profit:0,returnRate:0,valuationBasis:'COST',quoteAsOf:null}:{...row,valuationBasis:'QUOTE',quoteAsOf:'2026-11-06T00:00:00Z'}):[];
+      const positions=upgradeFixture && process.env.VISITOR_FIXTURE !== '1'?holdingRows.map((row,i)=>scenario==='valuation-cost'&&i===0?{...row,currentPrice:row.averagePrice,marketValue:row.costBasis,profit:0,returnRate:0,valuationBasis:'COST',quoteAsOf:null}:{...row,valuationBasis:'QUOTE',quoteAsOf:'2026-11-06T00:00:00Z'}):[];
       const authenticated=process.env.VISITOR_FIXTURE !== '1';
-      data = {authenticated,webOwner:authenticated?'00000000-0000-0000-0000-000000000123':undefined,cash:{KRW:100000000,USD:100000},positions:positions.map(row=>({...row,profitExact:String(row.profit)})),positionCoverageComplete:true,estimatedPositions:positions.filter(row=>row.valuationBasis==='COST').length,orders:[],protections:[]};
+      data = {authenticated,orderFees:{commissionRate:0.015,krSellTaxRate:0.2},webOwner:authenticated?'00000000-0000-0000-0000-000000000123':undefined,cash:{KRW:100000000,USD:100000},positions:positions.map(row=>({...row,profitExact:String(row.profit)})),positionCoverageComplete:true,estimatedPositions:positions.filter(row=>row.valuationBasis==='COST').length,orders:[],protections:[]};
     }
     else if (p.startsWith('/api/trading/orders/request/')) {
       data = fixtureReceipts.get(p.split('/').pop());
@@ -254,7 +264,7 @@ http.createServer(async(req,res) => {
       const q = quotes.find(q=>q.market===market);
       const listing=exchange==='ALL'?(market==='US'?'NAS':'KRX'):exchange==='KOSPI'||exchange==='KOSDAQ'?'KRX':exchange;
       const known=quotes.filter(item=>item.market===market);
-      data = {asOf:'2026-10-13T01:00:00Z',items:Array.from({length:20},(_,i)=>{const source=offset+i<known.length?known[offset+i]:null,symbol=source?.symbol||`${offset+i+100000}`;return {...(source||q),id:`${market}:${listing}:${symbol}`,symbol,exchange:listing,name:source?.name||`${exchange} 검증 종목 ${offset+i+1}`,marketCapEok:1000,marketCapUsd:1000000,volume:1000};}),hasMore:offset===0,nextOffset:offset===0?20:null,partial:false};
+      data = {asOf:'2026-10-13T01:00:00Z',items:Array.from({length:20},(_,i)=>{const source=offset+i<known.length?known[offset+i]:null,symbol=source?.symbol||`${offset+i+100000}`;return {...(source||q),venue:market==='KR'?'KRX':'미국 현지시장',id:`${market}:${listing}:${symbol}`,symbol,exchange:listing,name:source?.name||`${exchange} 검증 종목 ${offset+i+1}`,marketCapEok:1000,marketCapUsd:1000000,volume:1000};}),hasMore:offset===0,nextOffset:offset===0?20:null,partial:false};
     }
     else if (p === '/api/features/history') {
       const symbol=url.searchParams.get('symbol'),market=url.searchParams.get('market')||'KR',exchange=url.searchParams.get('exchange')||(market==='US'?'NAS':'KRX');

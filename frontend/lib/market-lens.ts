@@ -37,10 +37,10 @@ export function marketLensActive(value: MarketLensValue) {
 export function filterRankedStocks(items: RankedStock[], value: MarketLensValue, savedIds: Set<string>, currency: "KRW" | "USD") {
   const range = priceRange(value, currency);
   if (range.error) return { items: [], error: range.error };
-  const query = value.query.trim().toLocaleLowerCase("ko-KR").slice(0, 100);
+  const query = value.query.replace(/\s+/g, "").toLocaleLowerCase("ko-KR").slice(0, 100);
   const matches = items.map((stock, index) => ({ stock, rank: index + 1 })).filter(({ stock }) => {
     if (stock.currency !== currency) return false;
-    if (query && !`${stock.name} ${stock.symbol} ${stock.exchange}`.toLocaleLowerCase("ko-KR").includes(query)) return false;
+    if (query && ![stock.name, stock.englishName, stock.symbol, stock.exchange].some(field => field?.replace(/\s+/g, "").toLocaleLowerCase("ko-KR").includes(query))) return false;
     if (value.savedOnly && !savedIds.has(stock.id)) return false;
     if (value.movement !== "ALL") {
       const change = stock.changePercent;

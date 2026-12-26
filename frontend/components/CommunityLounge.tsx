@@ -157,7 +157,7 @@ export default function CommunityLounge() {
           <PilotArt scene="lounge" />
           <p className="service-eyebrow"><MessageCircle size={15} /> 모의투자</p>
           <h1>투자 라운지</h1>
-          <p>보유 종목과 자산은 비공개예요. 오늘 배운 점을 나눠보세요.</p>
+          <p>게시글과 작성자 이름은 누구나 볼 수 있어요. 보유 종목과 잔고는 자동으로 공유되지 않아요.</p>
         </div>
         <div className="lounge-stat"><Users size={21} /><span><b>{!posts.length && (loading || readError) ? "—" : writers}</b><small>최근 참여자</small></span></div>
       </section>
@@ -168,9 +168,10 @@ export default function CommunityLounge() {
             <form className="lounge-composer" onSubmit={submit}>
               <div className="lounge-author">
                 {me.picture ? <span className="lounge-profile-photo" role="img" aria-label={`${me.display_name} 프로필`} style={{ backgroundImage: `url("${me.picture}")` }} /> : <span>{initials(me.display_name)}</span>}
-                <div><b>{me.display_name}</b><small>오늘 무엇을 배웠나요?</small></div>
+                <div><b>{me.display_name}</b><small>이 이름으로 공개돼요. 계좌번호와 개인 정보는 빼 주세요.</small></div>
               </div>
               <textarea
+                aria-label="라운지에 공개할 글"
                 value={body}
                 onChange={(event) => setBody(event.target.value.slice(0, 280))}
                 placeholder="예: 계획한 손절 기준을 지켜서 결과보다 과정이 좋았어요."

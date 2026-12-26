@@ -1,0 +1,194 @@
+/* Keep feedback adjacent to a changing field and align both ticket totals. */
+#order-ticket .ticket-title {
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+#order-ticket .ticket-title .ticket-funds {
+  flex-shrink: 1;
+  min-width: 0;
+  white-space: normal;
+  word-break: keep-all;
+  text-align: center;
+}
+
+#order-ticket .ticket-title button {
+  flex-shrink: 0;
+}
+
+#order-ticket .ticket-quote-time {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  line-height: 1.45;
+}
+
+#order-ticket .ticket-quote-time :is(time, span) {
+  grid-column: 1;
+  margin-inline: 0;
+  min-width: 0;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+#order-ticket .ticket-quote-time button {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+#order-ticket .order-entry :is(.ticket-error, .ticket-return, .ticket-unit, .ticket-maximum, .order-error, .order-help),
+#order-ticket .order-entry .quick-quantity > span {
+  min-width: 0;
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  color: var(--investor-muted);
+}
+
+#order-ticket .order-entry :is(.ticket-error, .order-error) {
+  margin: 4px 0 8px;
+  color: var(--investor-up);
+  font-weight: 600;
+}
+
+#order-ticket .order-entry .ticket-unit {
+  margin: 4px 0;
+}
+
+#order-ticket .order-entry .ticket-return {
+  margin: 0 0 12px;
+  color: var(--investor-accent);
+}
+
+#order-ticket .order-entry :is(.input-money, .stepper):has([aria-invalid="true"]) {
+  border-color: var(--investor-up);
+  box-shadow: inset 0 0 0 1px var(--investor-up);
+}
+
+#order-ticket .order-entry :is(.input-money, .stepper):focus-within {
+  outline: 2px solid var(--investor-accent);
+  outline-offset: 2px;
+}
+
+#order-ticket .order-entry :is(.input-money, .stepper) input:focus-visible {
+  outline: none;
+}
+
+#order-ticket .order-entry .order-help {
+  display: block;
+  margin: 8px 0 12px;
+  text-align: start;
+}
+
+:is(#order-ticket .order-entry, .order-confirm .order-review-scroll) dl.ticket-costs {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+  font-variant-numeric: tabular-nums;
+}
+
+:is(#order-ticket .order-entry, .order-confirm .order-review-scroll) .ticket-costs > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-height: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+:is(#order-ticket .order-entry, .order-confirm .order-review-scroll) .ticket-costs :is(dt, dd) {
+  margin: 0;
+  min-width: 0;
+  color: var(--investor-muted);
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+:is(#order-ticket .order-entry, .order-confirm .order-review-scroll) .ticket-costs dd {
+  margin-inline-start: auto;
+  text-align: right;
+  color: var(--investor-ink);
+  font-weight: 600;
+}
+
+:is(#order-ticket .order-entry, .order-confirm .order-review-scroll) .ticket-costs > div:last-child :is(dt, dd) {
+  color: var(--investor-ink);
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+#order-ticket .order-entry :is(.stepper button, .quick-quantity button) {
+  min-height: 44px;
+}
+
+#order-ticket .order-entry .quick-quantity > div {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.75rem), 1fr));
+}
+
+#order-ticket .order-entry .quick-quantity button {
+  min-width: 0;
+  padding-inline: 3px;
+}
+
+#order-ticket .order-entry .quick-quantity button:disabled {
+  opacity: 1;
+  background: transparent;
+  border-style: dashed;
+  color: var(--investor-muted);
+}
+
+#order-ticket .order-entry .estimate {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+#order-ticket .order-entry .estimate b {
+  margin-inline-start: auto;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-confirm .order-review-scroll .confirm-simulation-note {
+  display: grid;
+  gap: 4px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.release-order-result .receipt-settlement {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--investor-ink);
+  font-size: .875rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.release-order-result[data-fill] .release-actions .receipt-open:nth-last-child(4) {
+  grid-column: auto;
+}
+
+.release-order-result[data-fill] [role="status"] small {
+  display: block;
+  color: var(--investor-muted);
+  font-size: .8125rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}

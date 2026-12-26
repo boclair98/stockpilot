@@ -181,7 +181,7 @@ export default function PricingPage() {
                   <span className={`pricing-plan-icon ${plan.id.toLowerCase()}`}><Icon size={19} /></span>
                   <div><small>{plan.eyebrow}</small><h3>{plan.name}</h3></div>
                 </div>
-                <p className="pricing-highlight">{planHighlights[plan.id]}</p>
+            <p className="pricing-highlight">{plan.id !== "FREE" && "출시 예정 · "}{planHighlights[plan.id]}</p>
                 <p className="pricing-description">{plan.description}</p>
                 <div className="pricing-price"><strong>{priceText(plan.priceKrw)}</strong><small>{plan.period}</small></div>
                 <ul>

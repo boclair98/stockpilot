@@ -91,6 +91,9 @@ async def extend_exchange(
                         and (not isinstance(meta, dict) or meta.get("curr") != "USD")
                     ):
                         raise ValueError("Unverified currency")
+                    # Keep the continuation epoch stable. Later pages have their
+                    # own observation time, not the first page's timestamp.
+                    page_received = datetime.now(UTC).isoformat()
                     raw = data.get("output" if market == "KR" else "output2")
                     if not isinstance(raw, list):
                         raise ValueError("Invalid provider page")
@@ -110,7 +113,7 @@ async def extend_exchange(
                             if symbol:
                                 raw_symbols.add(str(symbol).strip())
                         row = (
-                            normalize_row(item, market, exchange, epoch)
+                            normalize_row(item, market, exchange, page_received)
                             if isinstance(item, dict)
                             else None
                         )

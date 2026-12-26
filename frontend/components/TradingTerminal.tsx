@@ -40,6 +40,7 @@ import {
 
 import DeferredMount from "./DeferredMount";
 import MarketIndexChart, { type IndexData } from "./MarketIndexChart";
+import { marketHoursLabel } from "@/lib/market-hours";
 import WorkspaceControls, { ThemeShortcut } from "./WorkspaceControls";
 import { PaperLabel, PilotMark, StockPilotAccountAction, StockPilotAccountIdentity, StockPilotFooter, StockPilotPageHeading } from "./StockPilotShellParts";
 import CommandSearch from "./CommandSearch";
@@ -67,7 +68,12 @@ import { describeOrderReceipt, type OrderResultState } from "@/lib/order-receipt
 import { ApiRequestError, requestJson } from "@/lib/reliable-request";
 import { isOrderReceipt, isValidPortfolio, isValidQuote, type OrderReceipt } from "@/lib/trading-validation";
 import { mergeQuoteSnapshots } from "@/lib/quote-snapshots";
+import { previousQuoteBase, quoteTrace, quoteVenue, type QuoteBasis } from "@/lib/quote-basis";
 import { confirmedSellCapacity, formatShares, MAX_ORDER_SHARES, UNKNOWN_SELL_CAPACITY } from "@/lib/sell-capacity";
+import { BALANCE_TTL_MS, evaluateOrder, orderBalanceExpired, priceIssue, type OrderFees } from "@/lib/order-ticket";
+import OrderCosts from "./OrderCosts";
+import { orderMoney } from "@/lib/order-history";
+import "./order-ticket.css";
 
 const InvestmentHistory = dynamic(() => import("./InvestmentHistory"), {
   loading: () => <p role="status">투자 기록 화면을 준비하고 있어요…</p>,
@@ -134,7 +140,7 @@ const MarketReplayStudio = dynamic(() => import("./MarketReplayStudio"), {
 
 type Currency = "KRW" | "USD";
 type Market = "KR" | "US";
-type Quote = {
+type Quote = QuoteBasis & {
   id: string;
   symbol: string;
   name: string;
@@ -201,6 +207,7 @@ type Portfolio = {
   authenticated: boolean;
   webOwner?: string;
   cash: Record<Currency, number>;
+  orderFees?: OrderFees;
   positions: Position[];
   orders: Order[];
   protections: Protection[];
@@ -319,6 +326,8 @@ function TerminalHistory({ profile, onRetry, onSessionChange }: { profile: Termi
 
 function terminalDetailUrl(href: string, instrument: { symbol: string; market: Market; exchange: string }) {
   const url = new URL(href);
+  url.searchParams.delete("items");
+  url.searchParams.delete("days");
   // Legacy #us-top/#kr-top carries the market only in its hash. Materialize
   // that browse context before replacing the hash with the detail anchor.
   if (["#us-top", "#kr-top"].includes(url.hash)) {
@@ -483,6 +492,9 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   const [quantity, setQuantity] = useState("1");
   const [limitPrice, setLimitPrice] = useState("");
   const [triggerPrice, setTriggerPrice] = useState("");
+  const orderPriceEdited = useRef({ limit: false, trigger: false });
+  const [returnQuotePending, setReturnQuotePending] = useState<string | null>(null);
+  const [returnedToOrder, setReturnedToOrder] = useState<string | null>(null);
   const [socketConnected, setSocketConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [accountState, setAccountState] = useState<"loading" | "ready" | "error">("loading");
@@ -515,7 +527,14 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   const [searchComposing, setSearchComposing] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const composingSearch = useRef(false);
-  const [searchMarket, setSearchMarket] = useState<"ALL" | Market>("ALL");
+  const [searchScopeChoice, setSearchScopeChoice] = useState<{context: Market; scope: "ALL" | Market} | null>(null);
+  const browseMarket = isUS ? "US" : "KR";
+  const primaryCurrency = isUS ? "USD" : "KRW";
+  const primaryUnit = isUS ? "달러" : "원화";
+  const otherUnit = isUS ? "원화" : "달러";
+  const explicitMarket = new URLSearchParams(browseLocation.split("#")[0]).has("browseMarket") || isUS;
+  const searchMarket = searchScopeChoice?.context === browseMarket ? searchScopeChoice.scope : (explicitMarket ? browseMarket : "ALL");
+  const setSearchMarket = (scope: "ALL" | Market) => setSearchScopeChoice({context: browseMarket, scope});
   const searchScope = searchMarket === "ALL" ? "국내·미국" : searchMarket === "KR" ? "국내" : "미국";
   const [searchResults, setSearchResults] = useState<SearchItem[]>([]);
   const [searching, setSearching] = useState(false);
@@ -569,11 +588,24 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   }, [setWorkspaceView]);
   const [detailTab, setDetailTab] = useState("RESEARCH");
   const [searchFailed, setSearchFailed] = useState(false);
+  const [searchCoverage, setSearchCoverage] = useState({partial:false, total:0});
+  const [resultsScope, setResultsScope] = useState(searchMarket);
+  // Market switches and history traversal must invalidate the previous
+  // results before Enter can select a stale row during the debounce.
+  if (resultsScope !== searchMarket) {
+    setResultsScope(searchMarket);
+    setSearchResults([]);
+    setSearchFailed(false);
+    setSearching(Boolean(searchQuery.trim()));
+  }
   const activateInstrument = useCallback((id: string, price?: number) => {
     selectedIdentity.current = id;
     setSelected(id);
     setSide("BUY");
     setKind("MARKET");
+    orderPriceEdited.current = { limit: false, trigger: false };
+    setReturnQuotePending(null);
+    setReturnedToOrder(null);
     setQuantity("1");
     setLimitPrice(price === undefined ? "" : String(price));
     setTriggerPrice(price === undefined ? "" : String(price));
@@ -616,12 +648,15 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       if (instrument && selectedIdentity.current !== instrument.id) activateInstrument(instrument.id);
       setWorkspaceView(view, instrument?.id);
       if (view !== "DETAIL") setMobileOrderOpen(false);
-      if (hash === "#decision-review") setDetailTab("REVIEW");
-      if (hash === "#investor-tools") {
+      if (hash === "#decision-review" || hash === "#instrument-review") setDetailTab("REVIEW");
+      if (hash === "#investor-tools" || (!hash && view === "DETAIL" && new URLSearchParams(location.search).get("panel") === "alerts")) {
         setDetailTab("TOOLS");
         setAlertFocusKey((value) => value + 1);
       }
-      if (hash === "#news-panel") setDetailTab("RESEARCH");
+      if (hash === "#news-panel") {
+        setAlertFocusKey(0);
+        setDetailTab("TOOLS");
+      }
       if (
         view === "DETAIL" && hash === "#order-ticket" &&
         window.matchMedia("(max-width:1023px)").matches
@@ -707,7 +742,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     if (accountUpdatedAt === null) return;
     const timeout = window.setTimeout(
       () => setExpiredAccountAt(accountUpdatedAt),
-      Math.max(0, accountUpdatedAt + 30_000 - Date.now()),
+      Math.max(0, accountUpdatedAt + BALANCE_TTL_MS - Date.now()),
     );
     return () => window.clearTimeout(timeout);
   }, [accountUpdatedAt]);
@@ -947,14 +982,19 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     const request = ++searchRequest.current;
     const timer = window.setTimeout(async () => {
       try {
-        const data = await requestJson<{items?: unknown[]}>(
+        const data = await requestJson<{items?: unknown[]; partial?: boolean; total?: number}>(
           `/api/trading/search?q=${encodeURIComponent(query)}&market=${searchMarket}&limit=20`,
           { signal: controller.signal, cache: "no-store" },
         );
         if (!controller.signal.aborted && request === searchRequest.current) {
           setSearchFailed(false);
           if (!data || !Array.isArray(data.items)) throw new Error("search unavailable");
-          setSearchResults(data.items.filter(isInstrument).map(item => ({
+          const valid = data.items.filter(isInstrument).filter(item => searchMarket === "ALL" || item.market === searchMarket);
+          if (data.items.length && !valid.length) throw new Error("search scope mismatch");
+          const partial = data.partial === true || valid.length !== data.items.length;
+          setSearchCoverage({partial, total: typeof data.total === "number" && Number.isSafeInteger(data.total) && data.total >= valid.length ? data.total : valid.length});
+          if (partial && !valid.length) setSearchFailed(true);
+          setSearchResults(valid.map(item => ({
             ...item,
             englishName: "englishName" in item && typeof item.englishName === "string" ? item.englishName : "",
           })));
@@ -962,6 +1002,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       } catch {
         if (!controller.signal.aborted && request === searchRequest.current) {
           setSearchResults([]);
+          setSearchCoverage({partial:false, total:0});
           setSearchFailed(true);
         }
       } finally {
@@ -980,6 +1021,9 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   );
   const snapshot = quoteById.get(selected);
   const quote = snapshot && `${snapshot.market}:${snapshot.exchange}:${snapshot.symbol}` === selected ? snapshot : undefined;
+  const quoteBase = quote ? previousQuoteBase(quote) : null;
+  const observedQuotes = useRef(quoteById);
+  useEffect(() => { observedQuotes.current = quoteById; }, [quoteById]);
   const activeMarket: Market = selected.startsWith("US:") ? "US" : "KR";
   const activeExchange = selected.split(":")[1] || (activeMarket === "US" ? "NAS" : "KRX");
   const activeCurrency: Currency = activeMarket === "US" ? "USD" : "KRW";
@@ -989,8 +1033,8 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     () => new Set(favoriteStocks.map((item) => item.id)),
     [favoriteStocks],
   );
-  // Share the ten public company readings with the watchlist only, so a newly
-  // starred broker has a price in the adjacent panel without another request.
+  // Keep verified list reads when moving between the watchlist and its sidebar.
+  // The ticket still re-reads the selected instrument before an order.
   const [brokerQuotes, setBrokerQuotes] = useState<Record<string, BoardQuote>>({});
   const onBrokerQuote = useCallback((quote: BoardQuote) => {
     setBrokerQuotes(current => latestBoardQuote(current[quote.id], quote) === quote
@@ -1005,7 +1049,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           ...item,
           snapshot: liveQuote,
           price: liveQuote?.price,
-          changePercent: liveQuote?.changePercent,
+          changePercent: liveQuote?.rateAvailable === false ? undefined : liveQuote?.changePercent,
           logoUrl: liveQuote?.logoUrl ?? item.logoUrl,
         };
       }),
@@ -1065,44 +1109,53 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       ? confirmedSellCapacity(activePosition, portfolio.positionCoverageComplete)
       : null;
   const maxSellQuantity = sellCapacity
-    ? Math.min(MAX_ORDER_SHARES, Math.floor(sellCapacity.availableQuantity))
+    ? Math.min(MAX_ORDER_SHARES, sellCapacity.availableQuantity)
     : 0;
   const sellCapacityIssue = !sellCapacity
     ? UNKNOWN_SELL_CAPACITY
     : sellCapacity.heldQuantity === 0
-      ? `${selectedName}은 현재 보유하고 있지 않아 매도할 수 없어요.`
+      ? `${selectedName} 보유 수량이 없어 매도할 수 없어요.`
       : sellCapacity.availableQuantity === 0
         ? "보유 수량이 대기 매도 또는 보호 설정에 묶여 있어요."
-        : maxSellQuantity === 0
-          ? "주문은 1주 단위예요. 지금 매도 가능 수량은 1주 미만이에요."
-          : "";
-  const requestedQuantity = Number(quantity);
+        : "";
+  const fractionalSale = side === "SELL" && !Number.isInteger(maxSellQuantity);
+  const { estimate, errors } = evaluateOrder({
+    currency: activeCurrency, side, kind, quotePrice: quote?.price, quantity,
+    limitPrice, triggerPrice, availableToSell: sellCapacity?.availableQuantity,
+    fees: portfolio.orderFees,
+  });
+  const requestedQuantity = estimate?.quantity ?? 0;
   const sellIssue =
     side !== "SELL" || !portfolio.authenticated
       ? ""
       : sellCapacityIssue || (requestedQuantity > maxSellQuantity
           ? `한 번에 ${formatShares(maxSellQuantity)}까지 매도할 수 있어요.`
           : "");
-  const estimatedPrice =
-    ["LIMIT", "STOP_LIMIT"].includes(kind) && Number(limitPrice) > 0
-      ? Number(limitPrice)
-      : quote?.price || 0;
+  const estimatedPrice = estimate?.unitPrice;
   const balanceExpired = accountUpdatedAt !== null && expiredAccountAt === accountUpdatedAt;
   const buyCapacityKnown =
     portfolio.authenticated && accountState === "ready" && accountUpdatedAt !== null &&
-    !balanceExpired && Boolean(quote) && estimatedPrice > 0;
+    !balanceExpired && Boolean(quote);
   const maxBuyQuantity =
-    estimatedPrice > 0
+    estimate && buyCapacityKnown
       ? Math.min(MAX_ORDER_SHARES, Math.max(0, Math.floor(
-          ((portfolio.cash[quote?.currency ?? "KRW"] || 0) * 0.998) / estimatedPrice,
+          (portfolio.cash[activeCurrency] * 0.998) / estimate.unitPrice,
         )))
       : 0;
+  const orderQuotePending = returnQuotePending === selected;
+  const orderInputReady = Boolean(estimate) && !sellIssue && !orderQuotePending;
+  const projected = orderInputReady ? estimate : null;
+  const grossLabel = projected
+    ? Number.isInteger(projected.quantity) ? money(projected.gross, activeCurrency) : orderMoney(projected.gross, activeCurrency, 8)
+    : "—";
+  const quantityCeiling = side === "SELL" && sellCapacity ? maxSellQuantity : MAX_ORDER_SHARES;
   // A quote tick alone is not a new decision. Compare the price used by this
   // order type, not the timestamp or an unrelated market price for a limit.
   const currentTerms = JSON.stringify([
     me?.coders_id, quote?.id, quote?.currency, side, kind, requestedQuantity, estimatedPrice,
-    accountState === "ready" && !balanceExpired,
-    kind === "STOP" || kind === "STOP_LIMIT" ? Number(triggerPrice) : null,
+    accountState === "ready" && !balanceExpired, orderInputReady,
+    estimate?.triggerPrice, estimate?.fee, estimate?.tax,
+    side === "BUY" ? portfolio.cash[activeCurrency] : null,
     side === "SELL" ? sellCapacity?.heldQuantity : null,
     side === "SELL" ? sellCapacity?.availableQuantity : null,
   ]);
@@ -1111,7 +1164,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   if (reviewChanged && reviewedTerms !== null) setReviewedTerms(null);
   const orderSafetyCount =
     Object.values(orderSafetyChecks).filter(Boolean).length;
-  const orderSafetyReady = orderAccountReady && !reviewChanged && orderSafetyCount === 4;
+  const orderSafetyReady = orderAccountReady && orderInputReady && !balanceExpired && !reviewChanged && orderSafetyCount === 4;
   const orderSafetyItems: Array<{
     key: keyof OrderSafetyChecks;
     label: string;
@@ -1131,7 +1184,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     {
       key: "amount",
       label: "수량과 예상 주문금액을 확인했어요.",
-      detail: `${requestedQuantity.toLocaleString("ko-KR")}주 · ${money(estimatedPrice * requestedQuantity, quote?.currency ?? "KRW")}`,
+      detail: projected ? `${formatShares(projected.quantity)} · ${grossLabel}` : "—",
     },
     {
       key: "inventory",
@@ -1318,12 +1371,15 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   const readInstrumentQuote = useCallback(async (item: SearchItem, request: number) => {
     setQuoteReadError(null);
     try {
-      const data = await loadQuote(item);
+      const incoming = await loadQuote(item);
       if (request !== selectionRequest.current) return;
+      const visible = observedQuotes.current.get(item.id);
+      const data = visible ? mergeQuoteSnapshots([visible], [incoming])[0] : incoming;
       setQuotes(current => mergeQuoteSnapshots(current, [data]));
       // The ticket may already have a price entered while the quote was loading.
-      setLimitPrice(current => current || String(data.price));
-      setTriggerPrice(current => current || String(data.price));
+      if (!orderPriceEdited.current.limit) setLimitPrice(current => current || String(data.price));
+      if (!orderPriceEdited.current.trigger) setTriggerPrice(current => current || String(data.price));
+      setReturnQuotePending(previous => previous === item.id ? null : previous);
       return data;
     } catch {
       if (request === selectionRequest.current) {
@@ -1358,7 +1414,19 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       if (!instrument) return;
       const {id} = instrument;
       if (selectedIdentity.current !== id) activateInstrument(id);
-      if (location.hash === "#order-ticket" && window.matchMedia("(max-width:1023px)").matches) setMobileOrderOpen(true);
+      if (location.hash === "#order-ticket") {
+        if (window.matchMedia("(max-width:1023px)").matches) setMobileOrderOpen(true);
+        // Only a navigation marker is returned from login. The page's initial
+        // no-store portfolio read and this quote must both succeed before review.
+        const url = new URL(location.href);
+        if (url.searchParams.get("reviewOrder") === "1") {
+          url.searchParams.delete("reviewOrder");
+          history.replaceState(history.state, "", url);
+          quoteRequestCache.current.delete(id);
+          setReturnQuotePending(id);
+          setReturnedToOrder(id);
+        }
+      }
       void readInstrumentQuote(instrument, request);
     };
     restoreInstrument();
@@ -1494,14 +1562,14 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     if (!me) { notify("계정을 확인한 뒤 보호 설정을 등록해 주세요."); return; }
     if (!portfolio.authenticated || !quote || !activePosition) return;
     if (accountActionLock.current || orderLock.current || pendingOrder.current) return;
-    // Event handler only: a real wall clock is required to reject an expired balance.
-    // eslint-disable-next-line react-hooks/purity
-    if (accountState !== "ready" || Date.now() - accountLastSuccess.current > 30_000) { notify("잔고를 다시 확인한 뒤 보호 주문을 설정해 주세요."); void refreshPortfolio(); return; }
+    if (accountState !== "ready" || orderBalanceExpired(accountLastSuccess.current)) { notify("잔고를 다시 확인한 뒤 보호 주문을 설정해 주세요."); void refreshPortfolio(); return; }
     const takeProfit = Number(takeProfitPrice);
     const stopLoss = Number(stopLossPrice);
     const protectedQuantity = Number(protectionQuantity);
-    if (![protectedQuantity,takeProfit,stopLoss].every(Number.isFinite) || protectedQuantity <= 0 || takeProfit <= 0 || stopLoss <= 0) {
-      notify("보호할 수량을 입력해 주세요.");
+    const protectionIssue = priceIssue(takeProfitPrice, activeCurrency, "익절 가격") ||
+      priceIssue(stopLossPrice, activeCurrency, "손절 가격");
+    if (protectionIssue || !Number.isInteger(protectedQuantity) || protectedQuantity <= 0) {
+      notify(protectionIssue || "보호 수량은 1주 단위로 입력해 주세요.");
       return;
     }
     if (sellCapacityIssue || protectedQuantity > maxSellQuantity) {
@@ -1578,29 +1646,24 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   }
 
   function setQuickQuantity(percent: number) {
+    if (!estimate) return;
     const maximum = side === "SELL" ? maxSellQuantity : maxBuyQuantity;
-    const next =
-      percent === 100 ? maximum : Math.floor(maximum * (percent / 100));
-    if (next >= 1) setQuantity(String(next));
+    const next = percent === 100 ? maximum : Math.floor(maximum * percent / 100);
+    if (next > 0) setQuantity(String(next));
   }
 
-  async function submit(event: FormEvent) {
+  function reviewOrder(event: FormEvent) {
     event.preventDefault();
-    if (!orderAccountReady || !quote) return;
+    if (!orderAccountReady || !quote || !orderInputReady || busy) return;
     if (!portfolio.authenticated) {
-      location.href = `/api/auth/google/login?return_to=${encodeURIComponent(location.pathname + location.search)}`;
+      const target = terminalDetailUrl(location.href, quote);
+      target.searchParams.set("reviewOrder", "1");
+      target.hash = "order-ticket";
+      window.location.assign(`/api/auth/google/login?return_to=${encodeURIComponent(target.pathname + target.search + target.hash)}`);
       return;
     }
     if (pendingOrder.current) { notify("이전 주문의 처리 결과를 먼저 확인해 주세요."); return; }
-    if (accountState !== "ready" || Date.now() - accountLastSuccess.current > 30_000) { notify("잔고를 다시 확인한 뒤 주문해 주세요."); void refreshPortfolio(); return; }
-    if (!Number.isFinite(requestedQuantity) || requestedQuantity <= 0) {
-      notify("주문 수량을 1주 이상 입력해 주세요.");
-      return;
-    }
-    if (sellIssue) {
-      notify(sellIssue);
-      return;
-    }
+    if (accountState !== "ready" || orderBalanceExpired(accountLastSuccess.current)) { notify("잔고를 다시 확인한 뒤 주문해 주세요."); void refreshPortfolio(); return; }
     setOrderSafetyChecks({
       simulation: false,
       quote: false,
@@ -1619,6 +1682,18 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
 
   function showReceipt(data: OrderReceipt, name: string) {
     const result = describeOrderReceipt(data, name, money);
+    if (data.status === "FILLED") {
+      const [, pendingExchange, pendingSymbol] = pendingOrder.current?.instrument?.split(":") ?? [];
+      const symbol = data.symbol ?? pendingSymbol;
+      const exchange = data.exchange ?? pendingExchange;
+      if (symbol && exchange) {
+        const market = data.currency === "KRW" ? "KR" : "US";
+        const params = new URLSearchParams({ view: "detail", market, exchange, symbol });
+        if (readTerminalRoute(params.toString(), "").instrument) {
+          result.reviewURL = `/?${params}#instrument-review`;
+        }
+      }
+    }
     if (data.riskCode === "STALE_MARKET_DATA") result.staleQuote = pendingOrder.current?.instrument;
     clearPendingOrder();
     setOrderResult(result);
@@ -1654,19 +1729,15 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       notify("주문 전 확인 항목을 모두 체크해 주세요.");
       return;
     }
-    // Called only by explicit order actions; re-check the real wall clock before sending.
-    // eslint-disable-next-line react-hooks/purity
-    if (accountState !== "ready" || Date.now() - accountLastSuccess.current > 30_000) { notify("잔고를 다시 확인한 뒤 주문해 주세요."); void refreshPortfolio(); return; }
+    if (accountState !== "ready" || orderBalanceExpired(accountLastSuccess.current)) { notify("잔고를 다시 확인한 뒤 주문해 주세요."); void refreshPortfolio(); return; }
     if (retry && (!pendingOrder.current?.body || pendingOrder.current.owner !== me.coders_id)) return;
-    if (!retry && (pendingOrder.current || !quote)) return;
-    if (!retry && sellIssue) {
-      notify(sellIssue);
-      setConfirmingOrder(false);
-      return;
-    }
+    if (!retry && (pendingOrder.current || !quote || !estimate || !orderInputReady)) return;
     const attempt = retry ? pendingOrder.current! : {
       key:crypto.randomUUID(),name:selectedName,owner:me.coders_id,instrument:selected,
-      body:JSON.stringify({symbol:activeSymbol,market:quote!.market,exchange:quote!.exchange,side,orderType:kind,quantity:Number(quantity),limitPrice:["LIMIT","STOP_LIMIT"].includes(kind)?Number(limitPrice):null,triggerPrice:["STOP","STOP_LIMIT"].includes(kind)?Number(triggerPrice):null}),
+      body: JSON.stringify({
+        symbol: activeSymbol, market: quote!.market, exchange: quote!.exchange, side, orderType: kind,
+        quantity: estimate!.quantity, limitPrice: estimate!.limitPrice, triggerPrice: estimate!.triggerPrice,
+      }),
     };
     pendingOrder.current = attempt;
     setPendingRetryAvailable(true);
@@ -1703,7 +1774,11 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       setCheckingOrder(false);
       setConfirmingOrder(false);
       setMobileOrderOpen(false);
-      requestAnimationFrame(() => window.scrollTo({top:0,behavior:"auto"}));
+      requestAnimationFrame(() => {
+        document.getElementById("order-ticket")?.scrollTo({ top: 0, behavior: "instant" });
+        window.scrollTo({ top: 0, behavior: "instant" });
+        document.querySelector<HTMLElement>(".release-order-result")?.focus({ preventScroll: true });
+      });
     }
   }
 
@@ -1731,9 +1806,11 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   const marketIndex = (
     <div id="market-indices" className="workspace-index">
       <MarketIndexChart
-        initialData={bootstrapKospi}
-        getLatestSnapshot={getLatestKospiSnapshot}
-        onSnapshot={rememberKospiSnapshot}
+        key={browseMarket}
+        market={browseMarket}
+        initialData={isUS ? null : bootstrapKospi}
+        getLatestSnapshot={isUS ? undefined : getLatestKospiSnapshot}
+        onSnapshot={isUS ? undefined : rememberKospiSnapshot}
         compactOnMobile={workspaceView === "MARKET"}
       />
     </div>
@@ -1749,14 +1826,15 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
             <span>
               {!hasConfirmedAccount ? "모의투자 자산" : holdingsIncomplete ? "모의 주문 가능 금액" : portfolio.authenticated ? "내 모의투자 자산" : "시작 연습 자금"}
             </span>
-            {hasConfirmedAccount ? <small>{holdingsIncomplete ? "원화 현금 · 달러 별도" : valuation.KRW ? "원화 참고 평가액 · 달러 별도" : "원화 평가액 · 달러 별도"}</small> : null}
+            {hasConfirmedAccount ? <small>{!portfolio.authenticated ? "로그인 후 모의계좌에서 사용" : `${primaryUnit} ${holdingsIncomplete ? "현금" : valuation[primaryCurrency] ? "참고 평가액" : "평가액"} · ${otherUnit} 별도`}</small> : null}
             {workspaceView === "MARKET" ? <a className="balance-account-link" href="#holdings" aria-label="내 자산 보기"><ArrowUpRight size={18} aria-hidden="true"/></a> : null}
           </div>
           {hasConfirmedAccount ? <>
           <strong className="private-value">
-            {money(holdingsIncomplete ? portfolio.cash.KRW : portfolio.cash.KRW + positionValues.KRW, "KRW")}
+            {money(!portfolio.authenticated || holdingsIncomplete ? portfolio.cash[primaryCurrency] : portfolio.cash[primaryCurrency] + positionValues[primaryCurrency], primaryCurrency)}
           </strong>
-          {workspaceView === "MARKET" ? <details className="balance-mobile-disclosure"><summary>주문 가능 금액<ChevronDown size={14} aria-hidden="true"/></summary><div><span>원화<b className="private-value">{money(portfolio.cash.KRW,"KRW")}</b></span><span>달러<b className="private-value">{money(portfolio.cash.USD,"USD")}</b></span></div></details> : null}
+            {portfolio.authenticated && workspaceView === "MARKET" ? <details className="balance-mobile-disclosure"><summary>주문 가능 금액<ChevronDown size={14} aria-hidden="true"/></summary><div><span>원화<b className="private-value">{money(portfolio.cash.KRW,"KRW")}</b></span><span>달러<b className="private-value">{money(portfolio.cash.USD,"USD")}</b></span></div></details> : null}
+          {portfolio.authenticated ? (
           <div className="balance-detail">
             <span>
               원화 주문 가능{" "}
@@ -1787,6 +1865,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               </b>
             </span>
           </div>
+          ) : <p className="starting-funds">{otherUnit} 시작 자금 <b className="private-value">{isUS ? money(portfolio.cash.KRW,"KRW") : money(portfolio.cash.USD,"USD")}</b><br/>내 주문 가능액은 로그인 후 확인할 수 있어요.</p>}
           {holdingsIncomplete ? <p className="balance-coverage-note">보유 종목이 일부 누락돼 주문 가능 금액만 표시해요.</p> :
             portfolio.authenticated && <ValuationNotice count={valuation.count} refreshing={accountRefreshing}
               onRefresh={accountState === "ready" ? refreshPortfolio : undefined} />}
@@ -2097,7 +2176,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
             자산 분석 <ChevronDown size={16} aria-hidden="true" />
           </button>
         )}
-        {workspaceView === "MARKET" ? <p className="paper-intro"><strong>내 돈 없이</strong> {isUS ? "미국" : "국내"} 주식 매매를 연습해요.</p> : null}
+        {workspaceView === "MARKET" ? <p className="paper-intro market-session-label"><strong>{isUS ? "미국 · USD" : "국내 · KRW"}</strong> {marketHoursLabel(browseMarket, clock)}</p> : null}
         {workspaceView === "MARKET" || workspaceView === "WATCH" ? (
           <MarketHomeSettings watching={workspaceView === "WATCH"} notify={notify} />
         ) : null}
@@ -2111,6 +2190,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           }}>
             <summary>시세 기준 <ChevronDown size={13} aria-hidden="true" /></summary>
             <div className="market-overview-context" aria-label="시장 데이터">
+            <p>{isUS ? "미국 정규장 09:30~16:00 뉴욕 시간" : "KRX 정규장 09:00~15:30 한국시간"} 기준이에요. 휴일·임시 변경은 <a href={isUS ? "https://www.nyse.com/markets/hours-calendars" : "https://global.krx.co.kr/"} target="_blank" rel="noopener noreferrer">거래소 일정</a>을 확인하세요. 장 시간과 시세 수신, 모의 체결 가능 여부는 달라요.</p>
             <div className="market-overview-labels">
               <span className="market-feed-label" data-connected={feedConnected}>
                 시세 수신 {feedConnected ? "연결됨" : "확인 중"}
@@ -2189,7 +2269,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           >
             <div className="discovery-search-meta">
               <label htmlFor="market-instrument-query">빠른 종목 검색</label>
-              <span id="market-quick-scope">{searchScope} 검색</span>
+              <span id="market-quick-scope">{searchScope} · 이름, 별칭, 코드, 티커 · 최대 20개</span>
             </div>
             <div className="search-controls">
               <div className="search-input">
@@ -2213,14 +2293,11 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                   onCompositionEnd={(event) => finishSearchComposition(event.currentTarget.value)}
                   onBlur={(event) => finishSearchComposition(event.currentTarget.value)}
                   onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing || composingSearch.current) return;
-                    if (event.key === "ArrowDown") {
+                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || composingSearch.current) return;
+                    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                       event.preventDefault();
-                      document
-                        .querySelector<HTMLButtonElement>(
-                          ".search-results button",
-                        )
-                        ?.focus();
+                      const rows = document.querySelectorAll<HTMLButtonElement>("#search-results button");
+                      rows[event.key === "ArrowUp" ? rows.length - 1 : 0]?.focus();
                     }
                     if (event.key === "Enter" && !searching && !searchFailed && searchResults[0]) {
                       event.preventDefault();
@@ -2258,7 +2335,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                   }}><X size={17} aria-hidden="true" /></button>
                 ) : <kbd className="search-key-hint" aria-hidden="true">/</kbd>}
               </div>
-              <div className="search-market">
+              <div className="search-market" role="group" aria-label="빠른 검색 범위">
                 {(["ALL", "KR", "US"] as const).map((item) => (
                   <button
                     type="button"
@@ -2275,7 +2352,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                       setSearching(Boolean(searchQuery.trim()));
                     }}
                   >
-                    {item === "ALL" ? "전체" : item === "KR" ? "한국" : "미국"}
+                    {item === "ALL" ? "국내·미국" : item === "KR" ? "국내만" : "미국만"}
                   </button>
                 ))}
               </div>
@@ -2286,11 +2363,24 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                 id="search-results"
                 aria-busy={searching}
                 onKeyDown={(event) => {
-                  if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+                  if (event.nativeEvent.isComposing || !["ArrowDown", "ArrowUp", "Home", "End", "Escape"].includes(event.key)) return;
                   event.preventDefault();
-                  searchInputRef.current?.focus({preventScroll: true});
+                  const rows = Array.from(event.currentTarget.querySelectorAll("button"));
+                  const at = rows.findIndex(row => row === event.target);
+                  if (event.key === "Escape" || (event.key === "ArrowUp" && at === 0)) {
+                    searchInputRef.current?.focus();
+                    return;
+                  }
+                  const next = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : at + (event.key === "ArrowUp" ? -1 : 1);
+                  rows[Math.min(rows.length - 1, next)]?.focus();
                 }}
               >
+                {!searching && searchResults.length > 0 && (searchCoverage.partial || searchCoverage.total > searchResults.length) ? (
+                  <p className="search-state" role="status">
+                    {searchCoverage.partial ? "일부 거래소의 목록을 받지 못했어요. " : ""}
+                    {searchCoverage.total.toLocaleString("ko-KR")}개 일치 · {searchResults.length}개 표시
+                  </p>
+                ) : null}
                 {searching ? (
                   <p className="search-state" role="status" aria-live="polite">
                     <RefreshCw className="spin" size={16} /> 종목을 찾고 있어요
@@ -2335,7 +2425,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                     role={searchFailed ? "alert" : "status"}
                   >
                     {searchFailed
-                      ? "검색을 불러오지 못했어요. 다시 시도해 주세요."
+                      ? searchCoverage.partial ? "일부 거래소의 목록이 없어 검색 결과를 확인할 수 없어요." : "검색을 불러오지 못했어요. 다시 시도해 주세요."
                       : "제안할 종목이 없어요."}
                     {searchFailed ? (
                       <button type="button" onClick={() => {
@@ -2368,6 +2458,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               loadState={cloudFavorites.error ? "error" : cloudFavorites.authenticated === null ? "loading" : "ready"}
               errorMessage={cloudFavorites.error}
               onRetry={cloudFavorites.refresh}
+              onQuote={onBrokerQuote}
               retryDisabled={cloudFavorites.busy || importingFavorites}
               dedicated={workspaceView === "WATCH"}
               items={favoriteItems}
@@ -2378,6 +2469,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               onRemove={(item) => toggleFavorite({ ...item, englishName: "" })}
             />
             {workspaceView === "WATCH" && cloudFavorites.authenticated === true ? <div className="personal-inline-actions">
+              <small>이 브라우저에서 저장한 종목 중 계정에 없는 종목을 추가해요. 브라우저 목록은 그대로 남아요.</small>
               <button type="button" disabled={cloudFavorites.busy || importingFavorites} onClick={async () => {
                 if (importFavoritesLock.current || cloudFavorites.busy) return;
                 importFavoritesLock.current = true;
@@ -2393,7 +2485,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
             </div> : null}
             {workspaceView === "WATCH" ? (
               <nav className="watchlist-tools" aria-label="관심종목 투자 도구">
-                <Link href="/compare"><BarChart3 size={17} aria-hidden="true" />종목 비교</Link>
+                <Link href="/compare"><BarChart3 size={17} aria-hidden="true" />새 비교 시작</Link>
                 <Link href="/notifications"><Bell size={17} aria-hidden="true" />알림 모아보기</Link>
                 <Link href="/account-tools"><Wallet size={17} aria-hidden="true" />계좌 관리·정기 매수</Link>
               </nav>
@@ -2427,7 +2519,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                 className={quote && quote.changePercent !== 0 ? (quote.changePercent > 0 ? "up" : "down") : undefined}
               >
                 {quote
-                  ? `${percentText(quote.changePercent)} · 전일 대비`
+                  ? quote.rateAvailable === false ? "전일 대비 미확인" : `${percentText(quote.changePercent)} · 전일 대비`
                   : detailQuoteFailed ? "시세 조회 실패" : "시세 확인 중"}
               </span>
             </div>
@@ -2435,7 +2527,14 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               <span className="detail-quote-status" data-freshness={quoteFreshness.state}>
                 {detailQuoteFailed ? "시세 미확인" : quoteFreshness.label}
               </span>
-              {detailQuoteAsOf && <time dateTime={detailQuoteAsOf}>조회 · {marketTimeFormat.format(new Date(detailQuoteAsOf))} 한국시간</time>}
+              {quote && <span>{quoteVenue(quote)}</span>}
+              {detailQuoteAsOf && <time dateTime={detailQuoteAsOf}>{marketTimeFormat.format(new Date(detailQuoteAsOf))} 한국시간 조회</time>}
+              {quote && <details className="quote-provenance">
+                <summary>전일 기준가 {quoteBase != null ? money(quoteBase, quote.currency) : "—"}</summary>
+                <p>{quoteTrace(quote)}</p>
+                {quoteBase != null && <p>{quote.baseSource === "REPORTED" ? "KIS가 제공한 기준가예요." : "현재가에서 전일 대비 금액을 빼서 구한 기준가예요."}</p>}
+                <p>모의주문은 접수 시점의 {quoteVenue(quote)} 시세로 다시 확인해요. 조회 시각은 체결 시각과 다를 수 있어요.</p>
+              </details>}
             </div>
             <div className="instrument-actions">
               <button
@@ -2505,7 +2604,10 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                 key={tab.id}
                 className={detailTab === tab.id ? "active" : ""}
                 aria-pressed={detailTab === tab.id}
-                onClick={() => setDetailTab(tab.id)}
+                onClick={() => {
+                  if (tab.id === "TOOLS" && detailTab !== "TOOLS") setAlertFocusKey(0);
+                  setDetailTab(tab.id);
+                }}
               >
                 {tab.name}
               </button>
@@ -2524,7 +2626,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           ) : null}
 
           {detailTab === "RESEARCH" ? (
-            <div id="news-panel" className="market-anchor-section">
+            <div id="filings-panel" className="market-anchor-section">
               <DeferredMount minHeight={320} rootMargin="320px 0px" eager={workspaceView === "DETAIL"}>
                 <CompanyInsight
                   symbol={activeSymbol}
@@ -2537,8 +2639,10 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
           {detailTab === "RESEARCH" ? <AdSlot placement="market-news" /> : null}
 
           {detailTab === "TOOLS" ? (
-            <DeferredMount minHeight={420} rootMargin="320px 0px">
+            <DeferredMount minHeight={420} rootMargin="320px 0px" eager>
               <InvestorTools
+                key={selected}
+                showNews={!alertFocusKey}
                 authenticated={portfolio.authenticated}
                 selected={
                   quote
@@ -2581,9 +2685,9 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
             ) : null}
             {detailTab === "REVIEW" ? (
               <DecisionNotebook
-                key={`${quote?.exchange}:${activeSymbol}`}
+                key={`${activeExchange}:${activeSymbol}`}
                 symbol={activeSymbol}
-                exchange={quote?.exchange || "KRX"}
+                exchange={activeExchange}
                 orders={portfolio.orders}
               />
             ) : (
@@ -2666,11 +2770,11 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               </p>
             </div>
             <span className="current">
-              <small>참고 가격</small>
+              <small>모의주문 참고가</small>
               <b>{quote ? money(quote.price, quote.currency) : "—"}</b>
             </span>
             <div className="ticket-quote-time" data-freshness={quoteFreshness.state}>
-              <span>{quote ? quoteFreshness.label : "시세 미확인"}</span>
+              <span>{quote ? `${quoteVenue(quote)} · ${quoteFreshness.label}` : "시세 미확인"}</span>
               {detailQuoteAsOf && <time dateTime={detailQuoteAsOf}>{marketTimeFormat.format(new Date(detailQuoteAsOf))} 한국시간</time>}
               {quote && !detailQuoteIssue && (quoteFreshness.state === "stale" || orderResult?.staleQuote === selected || refreshingQuote === selected) && (
                 <button type="button" aria-label="주문 시세 재조회" disabled={busy || refreshingQuote === selected} onClick={refreshSelectedQuote}>
@@ -2697,7 +2801,14 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               {side === "SELL" && <Check size={16} aria-hidden="true" />} 매도
             </button>
           </div>
-          <form onSubmit={submit}>
+          <form onSubmit={reviewOrder} noValidate className="order-entry">
+            {returnedToOrder === selected && portfolio.authenticated && (
+              <p className="ticket-return" role="status">
+                {orderQuotePending || !orderAccountReady
+                  ? "로그인 후 시세와 잔고를 다시 확인해야 해요. 아직 주문을 보내지 않았어요."
+                  : "시세와 잔고를 다시 조회했어요. 주문 조건을 입력하고 직접 확정해 주세요."}
+              </p>
+            )}
             {side === "BUY" && buyCapacityKnown && quote ? (
               <p className="ticket-buying-power"><span>주문 가능 금액</span><b className="private-value">{money(portfolio.cash[quote.currency], quote.currency)}</b></p>
             ) : side === "BUY" && portfolio.authenticated && accountState === "ready" && balanceExpired ? (
@@ -2728,6 +2839,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                 ) : maxSellQuantity > 0 && (
                   <button
                     type="button"
+                    disabled={!estimate}
                     onClick={() => setQuickQuantity(100)}
                   >
                     가능 수량 채우기
@@ -2767,12 +2879,16 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                     type="number"
                     min={activeCurrency === "KRW" ? "1" : "0.01"}
                     step={activeCurrency === "KRW" ? "1" : "0.01"}
+                    inputMode={activeCurrency === "KRW" ? "numeric" : "decimal"}
+                    aria-invalid={Boolean(errors.trigger)}
+                    aria-describedby={errors.trigger ? "order-trigger-error" : undefined}
                     value={triggerPrice}
-                    onChange={(event) => setTriggerPrice(event.target.value)}
+                    onChange={(event) => { orderPriceEdited.current.trigger = true; setTriggerPrice(event.target.value); }}
                   />
                 </div>
               </label>
             )}
+            {errors.trigger && <p className="ticket-error" role="alert" id="order-trigger-error">{errors.trigger}</p>}
             {["LIMIT", "STOP_LIMIT"].includes(kind) && (
               <label>
                 희망 가격
@@ -2783,60 +2899,69 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                     type="number"
                     min={activeCurrency === "KRW" ? "1" : "0.01"}
                     step={activeCurrency === "KRW" ? "1" : "0.01"}
+                    inputMode={activeCurrency === "KRW" ? "numeric" : "decimal"}
+                    aria-invalid={Boolean(errors.limit)}
+                    aria-describedby={errors.limit ? "order-limit-error" : undefined}
                     value={limitPrice}
-                    onChange={(event) => setLimitPrice(event.target.value)}
+                    onChange={(event) => { orderPriceEdited.current.limit = true; setLimitPrice(event.target.value); }}
                   />
                 </div>
               </label>
             )}
+            {errors.limit && <p className="ticket-error" role="alert" id="order-limit-error">{errors.limit}</p>}
             <label>
               수량
               <div className="stepper">
                 <button
                   type="button"
                   aria-label="주문 수량 1주 줄이기"
-                  disabled={requestedQuantity <= 1}
-                  onClick={() =>
-                    setQuantity(String(Math.max(1, Number(quantity) - 1)))
-                  }
+                  disabled={Boolean(errors.quantity) || !Number.isInteger(Number(quantity)) || Number(quantity) <= 1}
+                  onClick={() => setQuantity(String(Number(quantity) - 1))}
                 >
                   −
                 </button>
                 <input
                   aria-label="주문 수량"
                   type="number"
-                  min="1"
-                  max={
-                    side === "SELL" && portfolio.authenticated && maxSellQuantity > 0
-                      ? maxSellQuantity
-                      : MAX_ORDER_SHARES
-                  }
+                  required
+                  inputMode={fractionalSale ? "decimal" : "numeric"}
+                  min={fractionalSale ? Math.min(maxSellQuantity, 1) : 1}
+                  step={fractionalSale ? "any" : "1"}
+                  max={quantityCeiling > 0 ? quantityCeiling : MAX_ORDER_SHARES}
+                  aria-invalid={Boolean(errors.quantity || sellIssue)}
+                  aria-describedby={errors.quantity ? "order-quantity-error" : sellIssue && sellCapacity ? "order-sell-error" : "order-quantity-unit"}
                   value={quantity}
                   onChange={(event) => setQuantity(event.target.value)}
                 />
                 <button
                   type="button"
                   aria-label="주문 수량 1주 늘리기"
-                  disabled={requestedQuantity >= (side === "SELL" && sellCapacity ? maxSellQuantity : MAX_ORDER_SHARES)}
+                  disabled={Boolean(errors.quantity) || !Number.isInteger(Number(quantity)) || Number(quantity) + 1 > quantityCeiling}
                   onClick={() => setQuantity(String(Number(quantity) + 1))}
                 >
                   ＋
                 </button>
               </div>
             </label>
-            {(side === "BUY" ? buyCapacityKnown : sellCapacity && maxSellQuantity > 0) && (
+            <p className="ticket-unit" id="order-quantity-unit">
+              {fractionalSale
+                  ? "소수 보유분은 매도 가능 수량 전부를 입력하면 팔 수 있어요. 일부만 팔 때는 정수로 입력하세요."
+                : "1주 단위로 입력하세요."}
+            </p>
+            {errors.quantity && <p className="ticket-error" role="alert" id="order-quantity-error">{errors.quantity}</p>}
+            {(side === "BUY" ? buyCapacityKnown : sellCapacity && maxSellQuantity > 0) ? (
               <div className={`quick-quantity ${side === "SELL" ? "sell-percentages" : ""}`}>
-                <span>
+                <span className="ticket-maximum private-value">
                   {side === "BUY"
-                    ? `주문 가능 금액 기준 · 최대 ${formatShares(maxBuyQuantity)} 예상`
-                    : "가능 수량의 비율로 입력"}
+                    ? `주문 가능 금액 기준 · 최대 ${projected ? formatShares(maxBuyQuantity) + " 예상" : "—"}`
+                    : `매도 가능 수량 기준 · 최대 ${projected ? formatShares(maxSellQuantity) : "—"}`}
                 </span>
                 <div>
                   {(side === "SELL" ? [25, 50, 75] : [25, 50, 75, 100]).map((percent) => (
                   <button
                     type="button"
                     key={percent}
-                    disabled={Math.floor((side === "SELL" ? maxSellQuantity : maxBuyQuantity) * (percent / 100)) < 1}
+                    disabled={!estimate || Math.floor((side === "SELL" ? maxSellQuantity : maxBuyQuantity) * percent / 100) < 1}
                     onClick={() => setQuickQuantity(percent)}
                   >
                     {`${percent}%`}
@@ -2844,27 +2969,22 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                   ))}
                 </div>
               </div>
+            ) : <p className="ticket-maximum">최대 수량 —</p>}
+            {sellIssue && sellCapacity && !errors.quantity && (
+              <p className="order-error" role="alert" id="order-sell-error">{sellIssue}</p>
             )}
-            {sellIssue && sellCapacity && (
-              <p className="order-error" role="alert">
-                {sellIssue}
-              </p>
-            )}
-            <small className="order-help">
-              {side === "BUY" && buyCapacityKnown ? "최대 수량은 잔액의 99.8%와 1회 한도 기준이에요. " : null}
-              모의 수수료와 국내 매도비용은 체결 시 반영돼요.
-            </small>
-            <div className="estimate">
+            <div className="estimate" aria-live="polite">
               <span>예상 주문금액</span>
-              <b className="private-value">
-                {quote && estimatedPrice > 0 && Number.isFinite(requestedQuantity) && requestedQuantity > 0
-                  ? money(estimatedPrice * requestedQuantity, quote.currency)
-                  : "—"}
-              </b>
+              <b className="private-value">{grossLabel}</b>
             </div>
+            <OrderCosts estimate={projected} currency={activeCurrency} side={side} />
+            <small className="order-help">
+              {side === "BUY" && buyCapacityKnown && "최대 수량은 잔액의 99.8%와 1회 10,000주 한도로 계산해요. "}
+              {kind === "LIMIT" || kind === "STOP_LIMIT" ? "희망 가격" : "참고 가격"}으로 계산한 금액은 체결가에 따라 달라질 수 있어요.
+            </small>
             <button
               className={`submit ${side.toLowerCase()}`}
-              disabled={busy || !quote || !orderAccountReady || Boolean(sellIssue) || orderResult?.kind === "uncertain"}
+              disabled={busy || !orderInputReady || !orderAccountReady || balanceExpired || orderResult?.kind === "uncertain"}
             >
               {busy ? (
                 <>
@@ -2872,7 +2992,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                 </>
               ) : !orderAccountReady ? (
                 accountState === "loading" || accountState === "ready" && profile.kind === "loading" ? "계좌 확인 중" : "계좌 확인 필요"
-              ) : !quote ? (
+              ) : !quote || orderQuotePending ? (
                 detailQuoteFailed ? "시세 확인 필요" : "시세 확인 중"
               ) : portfolio.authenticated ? (
                 `${side === "BUY" ? "모의 매수" : "모의 매도"} 주문 확인`
@@ -2908,8 +3028,10 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                       보호 수량
                       <input
                         type="number"
+                        required
                         min="1"
-                        max={maxSellQuantity > 0 ? maxSellQuantity : MAX_ORDER_SHARES}
+                        step="1"
+                        max={maxSellQuantity >= 1 ? Math.floor(maxSellQuantity) : MAX_ORDER_SHARES}
                         value={protectionQuantity}
                         onChange={(event) =>
                           setProtectionQuantity(event.target.value)
@@ -2920,6 +3042,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                       익절 가격
                       <input
                         type="number"
+                        required
                         min={activeCurrency === "KRW" ? "1" : "0.01"}
                         step={activeCurrency === "KRW" ? "1" : "0.01"}
                         placeholder={
@@ -2943,6 +3066,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                       손절 가격
                       <input
                         type="number"
+                        required
                         min={activeCurrency === "KRW" ? "1" : "0.01"}
                         step={activeCurrency === "KRW" ? "1" : "0.01"}
                         placeholder={
@@ -2962,7 +3086,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                         }
                       />
                     </label>
-                    <button disabled={busy || maxSellQuantity <= 0 || orderResult?.kind === "uncertain"}>
+                    <button disabled={busy || maxSellQuantity < 1 || orderResult?.kind === "uncertain"}>
                       <Target size={14} /> 보호 설정
                     </button>
                   </form>
@@ -3149,26 +3273,27 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               </div>
               <div>
                 <dt>수량</dt>
-                <dd>{requestedQuantity.toLocaleString("ko-KR")}주</dd>
+                <dd className="private-value">{formatShares(requestedQuantity)}</dd>
               </div>
               <div>
                 <dt>{kind === "LIMIT" || kind === "STOP_LIMIT" ? "희망 가격" : "기준 가격"}</dt>
-                <dd>{money(estimatedPrice, quote.currency)}</dd>
+                <dd>{estimatedPrice ? money(estimatedPrice, quote.currency) : "—"}</dd>
               </div>
               {kind === "STOP" || kind === "STOP_LIMIT" ? <div>
                 <dt>감시 가격</dt>
-                <dd>{money(Number(triggerPrice), quote.currency)}</dd>
+                <dd>{estimate?.triggerPrice ? money(estimate.triggerPrice, quote.currency) : "—"}</dd>
               </div> : null}
               <div className="confirm-total">
                 <dt>예상 주문금액</dt>
                 <dd className="private-value">
-                  {money(estimatedPrice * requestedQuantity, quote.currency)}
+                {grossLabel}
                 </dd>
               </div>
             </dl>
+            <OrderCosts estimate={projected} currency={activeCurrency} side={side} />
             <div className="confirm-simulation-note">
-              <span>실제 돈이 아닌 연습용 자금으로 주문해요.</span>
-              <span>{quoteFreshness.label}{detailQuoteAsOf ? <> · <time dateTime={detailQuoteAsOf}>{marketTimeFormat.format(new Date(detailQuoteAsOf))}</time> 한국시간</> : null}</span>
+              <span>{orderExplanation(kind, side)}</span>
+              <span>모의주문 · {quoteVenue(quote)} · {quoteFreshness.label}{detailQuoteAsOf ? <> · <time dateTime={detailQuoteAsOf}>{marketTimeFormat.format(new Date(detailQuoteAsOf))}</time> 한국시간</> : null}</span>
             </div>
             {!reviewChanged && <div className="confirm-checklist" aria-label="거래 전 안전 확인">
               <div className="confirm-checklist-head">

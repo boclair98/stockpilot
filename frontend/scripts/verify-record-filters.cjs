@@ -10,8 +10,9 @@ function load(name) {
   const source = fs.readFileSync(`components/${name}.tsx`, 'utf8');
   const code = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX}}).outputText;
   const exports = {};
-  vm.runInNewContext(code, {exports, require: id => {
-    if (id === 'react') return {memo: fn => fn, useMemo: fn => fn(), useState: initial => [states[cursor++] ?? initial, () => {}]};
+  vm.runInNewContext(code, {exports, URLSearchParams, require: id => {
+    if (id === 'react') return {memo: fn => fn, useMemo: fn => fn(), useState: initial => [states[cursor++] ?? initial, () => {}], useSyncExternalStore: () => ''};
+    if (id === '@/lib/stock-comparison') return { comparisonDays: () => 20 };
     if (id === 'react/jsx-runtime') return {jsx, jsxs: jsx};
     return {default: 'mock-component', History: 'icon', Star: 'icon'};
   }});

@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import { RefreshCw, ChevronDown, X, ArrowUpRight, Search, SlidersHorizontal, Info } from "lucide-react";
+import { RefreshCw, ChevronDown, X, ArrowUpRight, Search, SlidersHorizontal, Info, Columns2 } from "lucide-react";
 import StockRow from "./StockRow";
 import MarketLens, { RankingPulse } from "./MarketLens";
 import CompanyQuoteBoard from "./CompanyQuoteBoard";
 import { BROKER_COMPANIES, type BoardQuote } from "@/lib/company-quotes";
+import { quoteTimestamp, quoteTrace } from "@/lib/quote-basis";
 import StockDirectory from "./StockDirectory";
 import { BROWSE_METRICS, followMarketBrowseLink, marketBrowseHref, navigateMarketBrowse, parseMarketBrowse, readMarketBrowse, serverMarketBrowse, subscribeMarketBrowse } from "@/lib/market-browse";
 import { EMPTY_MARKET_LENS, filterRankedStocks, marketLensActive, type MarketLensValue } from "@/lib/market-lens";
@@ -84,6 +85,25 @@ export default function RankedMarketBrowser({
   const [attempt, setAttempt] = useState(0);
   const [comparison, setComparison] = useState<InstrumentIdentity[]>([]);
   const [comparisonMode, setComparisonMode] = useState(false);
+  // Store only validated public identities. Do not persist prices, balances or a watchlist.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("stockpilot:rank-compare:v1") || "null");
+      if (!Array.isArray(saved) || saved.length > 3) return;
+      let items: InstrumentIdentity[] = [];
+      for (const row of saved) items = toggleComparison(items, row).items;
+      if (items.length !== saved.length) return;
+      const timer = setTimeout(() => { setComparison(items); setComparisonMode(true); }, 0);
+      return () => clearTimeout(timer);
+    } catch { /* A restricted tab can still compare in memory. */ }
+  }, []);
+  function saveSelection(items: InstrumentIdentity[], enabled = true) {
+    setComparison(items);
+    try {
+      if (enabled) sessionStorage.setItem("stockpilot:rank-compare:v1", JSON.stringify(items));
+      else sessionStorage.removeItem("stockpilot:rank-compare:v1");
+    } catch { /* Tab storage is optional. */ }
+  }
   const [selectionNotice, setSelectionNotice] = useState("");
   const data = loadedData?.queryKey === queryKey ? loadedData : null;
   const loaded = data?.attempt === attempt;
@@ -104,6 +124,7 @@ export default function RankedMarketBrowser({
   const exchangeLabel = ({ KOSPI: "코스피", KOSDAQ: "코스닥", NAS: "나스닥", NYS: "뉴욕", AMS: "아멕스" } as Record<string, string>)[exchange];
   const filtered = filterRankedStocks(data?.items ?? [], lens, savedIds, market === "KR" ? "KRW" : "USD");
   const activeListFilter = data && marketLensActive(lens);
+  const movementBase = filterRankedStocks(data?.items ?? [], {...lens, movement: "ALL"}, savedIds, market === "KR" ? "KRW" : "USD").items.map(({stock}) => stock);
   const asOfLabel = data ? rankTime.format(new Date(data.asOf)) : null;
   const directoryHref = embeddedDirectoryHref({market, exchange, q: "", page: 1, limit: 20});
   function focusBrowseMode() {
@@ -111,19 +132,20 @@ export default function RankedMarketBrowser({
   }
   function selectForComparison(item: Stock | InstrumentIdentity) {
     const next = toggleComparison(comparison, item);
-    setComparison(next.items);
+    saveSelection(next.items);
     setSelectionNotice(next.message);
   }
   function clearComparison() {
     focusBrowseMode();
-    setComparison([]);
+    saveSelection([]);
     setSelectionNotice("비교 선택을 모두 해제했어요.");
   }
   function toggleComparisonMode() {
     if (comparisonMode) {
-      setComparison([]);
+      saveSelection([], false);
       setSelectionNotice("비교 선택을 끝냈어요.");
     } else {
+      saveSelection([]);
       setSelectionNotice("목록에서 비교할 종목을 2~3개 골라 주세요.");
     }
     setComparisonMode(!comparisonMode);
@@ -208,8 +230,9 @@ export default function RankedMarketBrowser({
     }
   }
   const comparisonControl = (
-    <button className="start-comparison" type="button" aria-pressed={comparisonMode} onClick={toggleComparisonMode}>
-      {comparisonMode ? "비교 선택 끝내기" : "목록에서 비교 종목 고르기"}
+    <button className="start-comparison" type="button" aria-pressed={comparisonMode} onClick={toggleComparisonMode}
+      aria-label={comparisonMode ? "비교 선택 끝내기" : "목록에서 비교 종목 고르기"}>
+      <Columns2 size={16} aria-hidden="true"/>{comparisonMode ? "비교 종료" : "종목 비교"}
     </button>
   );
   const renderDiscoveryHeader = (search: ReactNode) => (
@@ -266,7 +289,6 @@ export default function RankedMarketBrowser({
         <div className="ranking-comparison-heading"><div><h3 id="ranking-comparison-title">함께 비교하기 <span>{comparison.length}/3</span></h3><p>종목 옆 비교 버튼으로 2~3개를 골라보세요.</p></div>
           <div className="comparison-mode-actions">
             {comparison.length ? <button className="ranking-comparison-clear" type="button" onClick={clearComparison}>선택 초기화</button> : null}
-            <button className="ranking-comparison-clear" type="button" onClick={() => { toggleComparisonMode(); focusBrowseMode(); }}>비교 선택 끝내기</button>
           </div>
         </div>
         {comparison.length ? <ul className="ranking-comparison-items">{comparison.map(item => <li key={item.id}><span><b>{item.name}</b><small>{item.symbol} · {item.exchange}</small></span><button type="button" aria-label={`${item.name} 비교 선택 해제`} onClick={() => { focusBrowseMode(); selectForComparison(item); }}><X size={16} aria-hidden="true" /></button></li>)}</ul> : null}
@@ -307,8 +329,9 @@ export default function RankedMarketBrowser({
           </button>
           {data?.partial && <span className="ranking-basis-note">일부 자료 지연</span>}
         </div>
-        {data?.items.length ? <RankingPulse key={queryKey} items={data.items} movement={lens.movement}
+        {data?.items.length ? <RankingPulse key={queryKey} items={movementBase} filtered={movementBase.length !== data.items.length} movement={lens.movement}
           onChange={movement => setLens({ ...lens, movement })} /> : null}
+        {comparisonControl}
         <details className="ranked-settings">
           <summary><SlidersHorizontal size={15} aria-hidden="true" /> 조건
             {activeListFilter ? <small className="ranked-filter-active">{filtered.error ? "가격 확인 필요" : `불러온 ${data.items.length}개 중 ${filtered.items.length}개`}</small> : null}
@@ -327,19 +350,23 @@ export default function RankedMarketBrowser({
                 </button>
               </div>
               {data ? <MarketLens items={data.items} value={lens} currency={market === "KR" ? "KRW" : "USD"} matched={filtered.items.length} error={filtered.error} onChange={setLens}/> : null}
-              {comparisonControl}
           </div>
         </details>
       </div>
       <div className="rank-guide" id="rank-guide" hidden={!explaining}>
         <strong>{metricLabel}</strong> {rankingGuide[metric]}
-        <p>표시 시각은 순위를 조회한 한국시간이에요. 등락과 조건은 불러온 종목에만 적용돼요.</p>
+        <p>표시 시각은 순위 목록을 시작한 한국시간이에요. 등락과 조건은 불러온 종목에만 적용돼요.</p>
       </div>
+      {data?.items.length ? <details className="ranking-origin">
+        <summary>{market === "KR" ? "순위 KRX · 모의주문 KRX+NXT 통합" : "미국 현지 시세 · 모의주문 시 다시 조회"}</summary>
+        <p>순위는 2분 단위로 목록을 만들고 이어 볼 때 기존 순서를 유지해요. 관심·상세와 모의주문은 종목별 시세를 따로 조회해 가격이 다를 수 있어요.</p>
+        <p>{data.items[0].name} · {quoteTimestamp(data.items[0].asOf)} 조회 · {quoteTrace(data.items[0])}</p>
+      </details> : null}
       {Boolean(data?.items.length) ? <div
         className={`stock-list-heading${metric === "CAP" || metric === "VOLUME" ? " with-metric" : ""}`}
       >
         <span>종목</span>
-        <span className="rank-price-heading"><span>현재가</span> <span>전일 대비</span></span>
+        <span className="rank-price-heading"><span>{market === "KR" ? "KRX 현재가" : "현지 현재가"}</span> <span>전일 대비</span></span>
         {metric === "CAP" || metric === "VOLUME" ? (
           <span className="stock-metric-heading">
             {metric === "CAP" ? "시가총액" : "거래량"}
@@ -435,6 +462,7 @@ export default function RankedMarketBrowser({
       {data && data.items.length > 0 ? (
         <p className="ranked-summary" id="ranked-summary">
           <span>{data.items.length.toLocaleString("ko-KR")}종목 조회</span>
+          {activeListFilter && <span>{filtered.items.length}개 표시</span>}
           <time dateTime={data.asOf} title="한국시간 기준">{asOfLabel}</time>
           {data.partial && <span>일부 자료 지연</span>}
         </p>

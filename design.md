@@ -1,5 +1,31 @@
 # StockPilot 디자인 기록
 
+## 2026-12-27 · 검색에서 체결과 복기까지
+
+시세를 처음 보는 사람이 시장에서 종목을 찾고 2~3종목을 같은 기간으로 비교한 다음, 한 종목의 가격 근거를 확인하고 모의주문을 낸다. 접수와 체결을 구분하고 금액을 거래별로 다시 계산한 뒤 판단을 남길 수 있어야 한다. 웹 정적 내보내기, 기존 API·계정·보유·미체결·화면 설정·차트 표와 별도 앱의 호환성을 보존한다.
+
+**기준선과 근거.** `4b46363`의 정적 빌드와 [운영 시장](https://stockpilot.coders.kr/) 및 [삼성전자](https://stockpilot.coders.kr/?view=detail&market=KR&exchange=KRX&symbol=005930)를 Chrome 390×844, 1440×900에서 대조한다. 공개 화면에서 같은 조회 분에 순위와 상세의 가격·전일 등락률이 달랐다. 한쪽은 거래소 순위 스냅샷, 다른 쪽은 개별 조회다. 화면 관찰만으로 원천 시각이나 실제 체결가를 추정하지 않는다. 비로그인 공개 화면 관찰에서 계좌 조회는 차단했다. 재현과 주문은 격리 환경에서 수행한다.
+
+- [토스증권 주문](https://www.tossinvest.com/stocks/A005930/order) PC의 검색과 종목명, 가격 옆 기준일, 차트 옆 주문 패널과 수량 아래 합계를 확인했다. 모바일은 로딩·앱 열기만 보였다. [TradingView 한국 대형주](https://www.tradingview.com/markets/stocks-korea/market-movers-large-cap/) 양쪽 폭에서 가격·통화와 등락 열, 선택된 조건을 구분하는 방식을 참고한다. 90번 선택표의 13번 홍보 홈은 과거 비채택이다. 이번 목록의 긴 소개, 좁은 화면에서 밀리는 가격, 다수 보조 탭은 제외한다.
+- [Oh My Design 토스증권](https://oh-my-design.kr/ko/design-systems/toss-securities)과 검증 기록의 짧은 조작 간격, [VoltAgent 목록](https://github.com/VoltAgent/awesome-design-md)의 [Coinbase](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md) 숫자·본문과 캡션 위계만 적용한다. [웹 점검표](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md), [한글 조판](https://github.com/dohyeon-kr/codex-skills/blob/main/skills/korean-typography/SKILL.md)과 [CJK](https://github.com/heydamir/unslop/blob/main/skills/unslop/references/cjk.md)를 대조했다. 전용 서체·브랜드·장식·시세를 복제하지 않는다.
+
+**같은 과제의 두 안.** Gemini 연결은 Hydrogen으로 응답했고 웹 열람은 하지 못했다. 두 제안의 기획 참고와 Codex의 직접 관찰·구현·별도 검토를 구분한다. 현행을 유지하면 비교 진입과 주문 기준을 찾기 어렵다.
+
+| 안 | 1440px | 390px | 가장 큰 위험 |
+|---|---|---|---|
+| A 순차 진행 | 가운데 검색 → 비교 → 가격 확인 → 주문 → 체결·복기 | 같은 순서로 한 단계씩 전환 | 비교·분석·주문을 오갈 때 기준과 선택을 다시 찾아야 한다 |
+| B 나란히 대조 | 순위와 보조 정보, 상세 차트와 주문서, 비교 결과와 선택 목록을 각각 두 영역으로 | 가로 종목 전환과 근거·주문·복기 탭 | 좁은 화면에서 숨은 근거나 주문 상태를 놓친다 |
+
+**채택.** PC는 B의 나란히 읽기, 모바일은 A의 읽기 순서로 통일한다. 별도 진행 바 없이 시장 검색과 순위 → 조건 밖 비교 → 결과 → 종목명·시세와 기준 → 차트 → 모의주문 → 해당 주문 내역 → 판단 기록 순서다. 모바일은 기존 고정 탐색과 주문 시트를 유지한다. 비교와 상세 이동은 URL로 복구하고 가격 알림은 첫 조작에 제목과 입력을 노출한다.
+
+기존 `--ws-ink`, `--ws-muted`, `--ws-surface`, `--ws-line`, `--ws-brand`, `--ws-up/down`의 테마별 실제 값은 investor-workspace.css 등 현재 토큰을 우선한다. 설치된 한글 글꼴·Pretendard·시스템 대체 순서를 유지한다. 본문 14~16px, 보조 12~13px, 주요 수치 16~22px, 가격 31~43px, 본문 행간 1.45~1.6, 기본 자간과 고정폭 숫자, 4·8·12·16·24px 간격, 주요 조작 44px를 기준으로 한다. 단위·부호를 빼지 않고 긴 이름은 어절 단위로, 긴 코드는 필요한 경우 줄을 나눈다. 장식과 설명을 먼저 줄인다.
+
+**실패와 검증.** TradingTerminal·시장/관심·비교·상세, 모의주문 API·원장, PracticeLab·MarketReplayStudio와 부가 화면을 나누어 확인한다. 잘못된 가격·수량에는 계산·전송을 멈추고 입력을 보존한다. 로그인 후 재확인하며 자동 전송하지 않는다. 지연·닫힘·빈 결과·실패·재조회, 중복·응답 유실·동시 매도·취소, 전일과 기간 분모, 비용·잔액 및 현금 전략 일별 지표를 검증한다. 320/360/390/430/768/1024/1366/1440과 양쪽 테마, 확대·키보드·재연결 전후를 동일 자료로 비교한다. 익명 공개 열람, 격리 브라우저, 실제 테스트 DB, 배포 결과를 나누어 기록한다.
+
+**최종 대조.** [구조 시안 A·B](docs/stockpilot-layout-study.html)를 같은 가상 종목 2주와 비용 15원으로 렌더링했다. 1440px에서 주문 확인 단계의 시작은 A의 y=1,366에서 B의 y=660으로 올라왔다. 390px에서 주문부터 보이면 가격 근거가 y=816까지 밀렸다. 모바일은 가격 근거를 먼저 보여 주고 하단의 모의주문으로 주문서를 열도록 했다. 제품 캡처와 시안 수치는 서로 구분한다.
+
+비교 결과 표를 앞에 놓고 PC 세 열에서 현재가 행의 높이를 맞췄다. 관심으로 돌아갈 때 종목과 기간을 복원한다. 화면과 키보드로 확인한 경로, 읽지 못한 자료와 성능 변화는 [웹 검토 기록](docs/stockpilot-release-audit.md), [가격](docs/stockpilot-quote-audit.md), [주문](docs/stockpilot-order-audit.md), [과거 연습](docs/stockpilot-practice-audit.md)에 정리했다.
+
 ## 2026-12-25 · 종목 상세에서 변동폭 읽기
 
 - [현재 상세](https://stockpilot.coders.kr/?view=detail&market=KR&exchange=KRX&symbol=005930) 삼성전자 공개 차트(Chrome 390·1440)를 확인했다. 상하 눈금은 여백을 더한 축 범위이고, 첫날 대비 등락은 도구 아래에 있어 기간 중 얼마나 움직였는지 알기 어렵다. 기존 그래프에 실제 범위와 양 끝 날짜 탐색을 통합한다. 별도 페이지나 통계적 변동성 추정은 제외.

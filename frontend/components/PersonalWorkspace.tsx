@@ -231,7 +231,13 @@ export default function PersonalWorkspace({ mode }: { mode: Mode }) {
           <p role="status">계정을 확인하고 있어요…</p>
         ) : identity === false ? (
           <Panel title="내 계정으로 이용해 주세요">
-            <p>개인 기록과 가상 자금은 로그인한 계정별로 분리돼요.</p>
+          <p>{mode === "notifications"
+            ? "가격 도달과 모의주문 처리 결과, 읽음 상태가 계정에 저장돼요. 내 알림을 보려면 로그인하세요."
+            : mode === "account"
+            ? "정기 매수와 환전은 내 모의계좌 잔고를 바꿔요. 사용할 계정을 먼저 확인해 주세요."
+            : mode === "support"
+            ? "공지와 자주 묻는 질문은 로그인 없이 읽을 수 있어요. 내 문의와 답변은 로그인 후 확인하세요."
+            : "운영자 권한이 있는 계정으로 로그인하세요."}</p>
             <a
               className="personal-primary"
               href={`/api/auth/google/login?return_to=${encodeURIComponent(mode === "account" ? "/account-tools" : mode === "operations" ? "/operations/personal" : `/${mode}`)}`}
@@ -280,6 +286,11 @@ export default function PersonalWorkspace({ mode }: { mode: Mode }) {
                 투자 수익률에서 제외해요.
               </p>
             </details>
+          <details>
+            <summary>로그인하기 전에 저장한 기록이 안 보여요</summary>
+            <p>기록을 만든 브라우저에서 로그인한 뒤 관심종목이나 종목 비교에서 가져오기를 선택하세요. 판단 메모는 종목 상세의 판단 기록에서 불러와 내용을 확인한 뒤 저장하세요. 계정 목록을 읽지 못했다면 먼저 다시 조회하세요.</p>
+            <p>브라우저 저장소를 지우면 계정으로 옮기지 않은 기록은 복구할 수 없어요. 과거 종가 연습은 화면을 나가면 종료돼요.</p>
+          </details>
             <Link href="/guide">전체 이용 가이드</Link>
           </Panel>
         ) : null}
@@ -853,7 +864,7 @@ function Account() {
   return (
     <>
       <p className="personal-simulation">
-        <Wallet size={18} aria-hidden="true" /> 웹 모의계좌의 연습 자금이에요. 리그·친구 챌린지 계좌와는 별개예요.
+        <Wallet size={18} aria-hidden="true" /> 웹 모의계좌의 자금이에요. 오픈 리그에 참여하면 이 계좌의 수익률을 사용해요. 친구 챌린지와 과거 종가 연습은 별도 자금을 써요.
       </p>
       <div className="personal-tabs" aria-label="계좌 관리 메뉴">
         {[

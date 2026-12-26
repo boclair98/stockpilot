@@ -7,7 +7,7 @@ import math
 import re
 from collections import OrderedDict
 from contextlib import asynccontextmanager
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from enum import Enum, auto
 
@@ -21,6 +21,8 @@ from app.services.instrument_catalog import (
     Instrument,
     instrument_catalog,
 )
+from app.services.quote_basis import daily_basis, newer_quote, number, provider_clock
+from app.services.us_market_index import parse_dow_index
 from app.services.us_quote_details import normalize_us_details
 
 logger = logging.getLogger(__name__)
@@ -30,24 +32,10 @@ REST_LOCK_TIMEOUT_SECONDS = 3.0
 FEATURED_SNAPSHOT_TTL_SECONDS = 86400 * 7
 DOMESTIC_REST_MARKET = "UN"
 DOMESTIC_STREAM_TR_ID = "H0UNCNT0"
+SEOUL = timezone(timedelta(hours=9))
 
-DOMESTIC_COLUMNS = ("symbol", "time", "price", "sign", "change", "change_percent")
-OVERSEAS_COLUMNS = (
-    "symbol",
-    "decimal_places",
-    "local_date",
-    "korea_date",
-    "local_time",
-    "korea_date_2",
-    "korea_time",
-    "open",
-    "high",
-    "low",
-    "price",
-    "sign",
-    "change",
-    "change_percent",
-)
+# KIS H0UNCNT0 and HDFSCNT0 record sizes. A frame can contain multiple trades.
+STREAM_RECORD_SIZE = {DOMESTIC_STREAM_TR_ID: 47, "HDFSCNT0": 26}
 
 
 def _number(value: object, default: Decimal = Decimal("0")) -> Decimal:
@@ -60,6 +48,14 @@ def _number(value: object, default: Decimal = Decimal("0")) -> Decimal:
 class HistoryFailure(Enum):
     UNAVAILABLE = auto()
     BAD_RESPONSE = auto()
+
+
+def _history_end(instrument: Instrument, now: datetime) -> date | None:
+    # Domestic requests exclude the trading day still in progress. A blank
+    # overseas BYMD already selects the provider's latest completed session.
+    if instrument.market == "KR":
+        return now.astimezone(SEOUL).date() - timedelta(days=1)
+    return None
 
 
 HISTORY_FIELDS = ("date", "open", "high", "low", "close", "volume")
@@ -174,8 +170,12 @@ class KISMarket:
         self._last_rest_call = 0.0
         self._news_cache: dict[str, tuple[datetime, list[dict]]] = {}
         self._history_cache: dict[str, tuple[datetime, list[dict]]] = {}
-        self._history_loads: dict[str, asyncio.Task[list[dict] | HistoryFailure]] = {}
+        self._history_loads: dict[
+            str, tuple[date | None, asyncio.Task[list[dict] | HistoryFailure]]
+        ] = {}
         self._index_cache: tuple[datetime, dict] | None = None
+        self._dow_cache: tuple[datetime, dict] | None = None
+        self._dow_lock = asyncio.Lock()
         self.connected = False
         self.last_error: str | None = None
 
@@ -248,15 +248,18 @@ class KISMarket:
     async def shared_snapshot(self, *, top_only: bool = False) -> list[dict]:
         """Return local ticks or restore the last healthy snapshot from Redis."""
         local = self.snapshot(top_only=top_only)
-        if local and self.connected:
+        if local and self.connected and self._socket is not None:
             return local
         cached = await traffic_store.get_json("market:quotes:top")
         if not isinstance(cached, list):
             self.schedule_featured_refresh()
             return local
         for row in cached:
-            if isinstance(row, dict) and row.get("id"):
-                self._quotes[str(row["id"])] = row.copy()
+            if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+                continue
+            key = row["id"]
+            if key in self._watched and newer_quote(row, self._quotes.get(key)):
+                self._quotes[key] = {**row, "quoteCache": "FEATURED"}
         # API replicas may intentionally not run the collector process. Use
         # the worker's fresh Redis snapshot as the connection signal so the
         # browser does not show a false "connecting" state after scale-out.
@@ -264,7 +267,7 @@ class KISMarket:
         for row in cached:
             try:
                 age = datetime.now(UTC) - datetime.fromisoformat(row["asOf"])
-                if age.total_seconds() <= settings.market_data_max_age_seconds * 2:
+                if 0 <= age.total_seconds() <= settings.market_data_max_age_seconds * 2:
                     fresh_rows.append(row)
             except (KeyError, TypeError, ValueError):
                 continue
@@ -376,16 +379,18 @@ class KISMarket:
         if cached:
             try:
                 age = datetime.now(UTC) - datetime.fromisoformat(cached["asOf"])
-                if age.total_seconds() < 5:
-                    return cached.copy()
-            except (KeyError, ValueError):
+                if 0 <= age.total_seconds() < 5:
+                    return {**cached, "quoteCache": "MEMORY"}
+            except (KeyError, ValueError, TypeError):
                 pass
         cache_key = f"market:quote:{instrument.id}"
 
         async def refresh() -> dict | None:
+            before = self._quotes.get(instrument.id)
             await self._fetch_rest(instrument)
             fresh = self._quotes.get(instrument.id)
-            return fresh.copy() if fresh else None
+            # A failed REST response must not re-cache the expired quote as fresh.
+            return fresh.copy() if fresh and fresh is not before else None
 
         try:
             shared = await asyncio.wait_for(
@@ -402,9 +407,13 @@ class KISMarket:
             self.last_error = "KIS 시세 응답 지연"
             logger.info("KIS quote request timed out for %s", instrument.id)
             return None
-        if shared:
-            self._quotes[instrument.id] = shared
-            return shared.copy()
+        current = self._quotes.get(instrument.id)
+        if isinstance(shared, dict) and shared.get("id") == instrument.id:
+            if newer_quote(shared, current):
+                self._quotes[instrument.id] = {**shared, "quoteCache": "SHARED"}
+                return self._quotes[instrument.id].copy()
+        if current and current is not cached:
+            return current.copy()
         return None
 
     async def us_quote_details(self, instrument: Instrument) -> dict | None:
@@ -558,22 +567,34 @@ class KISMarket:
     async def daily_history_result(self, instrument: Instrument) -> list[dict] | HistoryFailure:
         cached = self._history_cache.get(instrument.id)
         now = datetime.now(UTC)
-        if cached and (now - cached[0]).total_seconds() < 3600:
+        end = _history_end(instrument, now)
+        if (
+            cached and 0 <= (now - cached[0]).total_seconds() < 3600
+            and _history_end(instrument, cached[0]) == end
+        ):
             return [item.copy() for item in cached[1]]
         # A burst of chart opens must not queue identical calls in the single
         # REST slot. A cancelled caller cannot cancel another reader's load.
-        load = self._history_loads.get(instrument.id)
-        if load is None:
-            load = asyncio.create_task(self._load_history(instrument))
-            self._history_loads[instrument.id] = load
-        result = await asyncio.shield(load)
-        return result if isinstance(result, HistoryFailure) else [item.copy() for item in result]
+        for _ in range(2):
+            pending = self._history_loads.get(instrument.id)
+            if pending is None:
+                pending = end, asyncio.create_task(self._load_history(instrument, now))
+                self._history_loads[instrument.id] = pending
+            requested_end, load = pending
+            result = await asyncio.shield(load)
+            # Readers on either side of midnight can share one in-flight call.
+            # Retry once in the new window before publishing to the client.
+            now = datetime.now(UTC)
+            end = _history_end(instrument, now)
+            if requested_end == end:
+                return result if isinstance(result, HistoryFailure) else [item.copy() for item in result]
+        return HistoryFailure.UNAVAILABLE
 
-    async def _load_history(self, instrument: Instrument) -> list[dict] | HistoryFailure:
+    async def _load_history(self, instrument: Instrument, now: datetime) -> list[dict] | HistoryFailure:
         previous = self._history_cache.get(instrument.id)
         try:
             async with asyncio.timeout(settings.market_data_request_timeout_seconds):
-                return await self._read_history(instrument)
+                return await self._read_history(instrument, now)
         except (TimeoutError, httpx.TimeoutException):
             # If publishing to Redis used the remaining budget, the provider
             # result is already usable. Never substitute an expired entry.
@@ -588,12 +609,15 @@ class KISMarket:
         finally:
             self._history_loads.pop(instrument.id, None)
 
-    async def _read_history(self, instrument: Instrument) -> list[dict] | HistoryFailure:
-        now = datetime.now(UTC)
-        shared = await traffic_store.get_json(f"market:history:{instrument.id}")
+    async def _read_history(self, instrument: Instrument, now: datetime) -> list[dict] | HistoryFailure:
+        end = _history_end(instrument, now)
+        cache_key = f"market:history:{instrument.id}"
+        if end is not None:
+            cache_key += f":{end:%Y%m%d}"
+        shared = await traffic_store.get_json(cache_key)
         if shared:
             try:
-                result = _history_rows(shared, now.date())
+                result = _history_rows(shared, end or now.date())
             except (ValueError, OverflowError):
                 # A damaged or old-format shared entry is a miss, never a chart.
                 logger.info("Invalid cached history for %s", instrument.id)
@@ -609,9 +633,7 @@ class KISMarket:
             token = await self._token()
             await self._rate_limit_rest(bulk=True)
             client = self._client()
-            if instrument.market == "KR":
-                # KIS rejects a range ending on a not-yet-completed trading day.
-                end = now.date() - timedelta(days=1)
+            if end is not None:
                 start = end - timedelta(days=150)
                 response = await client.get(
                     f"{self.rest_base}/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice",
@@ -643,11 +665,49 @@ class KISMarket:
         payload = response.json()
         if not isinstance(payload, dict) or payload.get("rt_cd") != "0":
             return HistoryFailure.BAD_RESPONSE
-        result = _history_rows(payload.get("output2"), now.date(), market=instrument.market)
+        result = _history_rows(payload.get("output2"), end or now.date(), market=instrument.market)
         if result:
             self._history_cache[instrument.id] = (now, result)
-            await traffic_store.set_json(f"market:history:{instrument.id}", result, 3600)
+            await traffic_store.set_json(cache_key, result, 3600)
         return result
+
+    async def dow_history(self) -> dict | None:
+        async with self._dow_lock:
+            now = datetime.now(UTC)
+            if self._dow_cache and (now - self._dow_cache[0]).total_seconds() < 300:
+                return self._dow_cache[1]
+            key = "market:index:dji"
+            shared = await traffic_store.get_json(key)
+            if shared and shared.get("name") == "다우존스":
+                self._dow_cache = (datetime.fromisoformat(shared["asOf"]), shared)
+                return shared
+            if not self.configured:
+                return None
+            try:
+                async with self._rest_slot():
+                    await self._rate_limit_rest()
+                    token = await self._token()
+                    response = await self._client().get(
+                        f"{self.rest_base}/uapi/overseas-price/v1/quotations/inquire-daily-chartprice",
+                        headers=self._headers(token, "FHKST03030100"),
+                        params={
+                            "FID_COND_MRKT_DIV_CODE": "N",
+                            "FID_INPUT_ISCD": ".DJI",
+                            "FID_INPUT_DATE_1": (now - timedelta(days=55)).strftime("%Y%m%d"),
+                            "FID_INPUT_DATE_2": now.strftime("%Y%m%d"),
+                            "FID_PERIOD_DIV_CODE": "D",
+                        },
+                    )
+                    response.raise_for_status()
+                    result = parse_dow_index(response.json(), now)
+                self._dow_cache = (now, result)
+                await traffic_store.set_json(key, result, 300)
+                return result
+            except Exception as exc:
+                logger.info("US daily index unavailable (%s)", type(exc).__name__)
+                if self._dow_cache and now - self._dow_cache[0] < timedelta(days=7):
+                    return {**self._dow_cache[1], "stale": True}
+                return None
 
     async def kospi_history(self) -> dict:
         now = datetime.now(UTC)
@@ -865,6 +925,11 @@ class KISMarket:
                         output.get("prdy_vrss"),
                         output.get("prdy_ctrt"),
                         "REST",
+                        sign=output.get("prdy_vrss_sign"),
+                        base=output.get("stck_sdpr"),
+                        day=output.get("stck_bsop_date"),
+                        clock=output.get("stck_cntg_hour"),
+                        session=output.get("hour_cls_code"),
                         volume=output.get("acml_vol"),
                         market_cap_eok=output.get("hts_avls"),
                     )
@@ -887,6 +952,11 @@ class KISMarket:
                         output.get("diff"),
                         output.get("rate"),
                         "REST",
+                        sign=output.get("sign"),
+                        base=output.get("base"),
+                        day=output.get("tymd") or output.get("xymd"),
+                        clock=output.get("xhms"),
+                        session=output.get("mtyp"),
                         volume=output.get("tvol"),
                     )
 
@@ -949,33 +1019,33 @@ class KISMarket:
         parts = raw.split("|", 3)
         if len(parts) != 4:
             return
-        tr_id, values = parts[1], parts[3].split("^")
-        if tr_id in {
-            DOMESTIC_STREAM_TR_ID,
-            "H0NXCNT0",
-            "H0STCNT0",
-        } and len(values) >= len(DOMESTIC_COLUMNS):
-            instrument = next(
-                (
-                    item
-                    for item in self._watched.values()
-                    if item.market == "KR" and item.symbol == values[0]
-                ),
-                None,
-            )
-            if instrument:
-                self._store(instrument, values[2], values[4], values[5], "WebSocket")
-        elif tr_id == "HDFSCNT0" and len(values) >= len(OVERSEAS_COLUMNS):
-            instrument = next(
-                (
-                    item
-                    for item in self._watched.values()
-                    if item.market == "US" and item.symbol == values[0]
-                ),
-                None,
-            )
-            if instrument:
-                self._store(instrument, values[10], values[12], values[13], "WebSocket")
+        tr_id = parts[1]
+        width = STREAM_RECORD_SIZE.get(tr_id)
+        # Only the subscribed consolidated feed can update a domestic order quote.
+        if not width or not re.fullmatch(r"[0-9]{1,4}", parts[2]):
+            return
+        count = int(parts[2])
+        fields = parts[3].split("^")
+        if len(fields) == count * width + 1 and not fields[-1]:
+            fields.pop()
+        if count == 0 or len(fields) != count * width:
+            return
+        for offset in range(0, len(fields), width):
+            values = fields[offset:offset + width]
+            instrument = next((i for i in self._watched.values() if i.ws_key == values[0]), None)
+            if not instrument:
+                continue
+            if tr_id == DOMESTIC_STREAM_TR_ID and instrument.market == "KR":
+                self._store(
+                    instrument, values[2], values[4], values[5], "WebSocket",
+                    sign=values[3], day=values[33], clock=values[1], session=values[43],
+                )
+            elif instrument.market == "US" and tr_id == "HDFSCNT0" and instrument.symbol == values[1]:
+                # RSYM includes the market. LAST follows LOW, not HIGH.
+                self._store(
+                    instrument, values[11], values[13], values[14], "WebSocket",
+                    sign=values[12], day=values[3] or values[4], clock=values[5], session=values[25],
+                )
 
     def _store(
         self,
@@ -985,21 +1055,33 @@ class KISMarket:
         percent_value: object,
         transport: str,
         *,
+        sign: object = None,
+        base: object = None,
+        day: object = None,
+        clock: object = None,
+        session: object = None,
         volume: object | None = None,
         market_cap_eok: object | None = None,
     ) -> None:
-        price = _number(price_value)
-        if price <= 0:
+        price = number(price_value, positive=True)
+        if price is None:
             return
         venue = "KRX+NXT 통합" if instrument.market == "KR" else "미국 현지시장"
         previous = self._quotes.get(instrument.id, {})
-        self._quotes[instrument.id] = {
+        basis = daily_basis(price, change_value, percent_value, sign, base)
+        row = {
             **instrument.public(),
+            **provider_clock(day, clock, session),
+            **basis,
             "price": float(price),
-            "change": float(_number(change_value)),
-            "changePercent": float(_number(percent_value)),
+            # Retain the legacy numeric fields and distinguish unavailable changes.
+            "change": basis["change"] or 0.0,
+            "changePercent": basis["changePercent"] or 0.0,
+            "changeAvailable": basis["change"] is not None,
+            "rateAvailable": basis["changePercent"] is not None,
             "marketState": "LIVE" if transport == "WebSocket" else "SNAPSHOT",
             "asOf": datetime.now(UTC).isoformat(),
+            "quoteCache": "DIRECT",
             "venue": venue,
             "source": f"KIS {venue} · {transport}",
             "volume": float(_number(volume)) if volume is not None else previous.get("volume"),
@@ -1009,6 +1091,8 @@ class KISMarket:
                 else previous.get("marketCapEok")
             ),
         }
+        if newer_quote(row, previous, direct=True):
+            self._quotes[instrument.id] = row
 
 
 kis_market = KISMarket()

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StockPilot · 두 가지 주문 동선</title>
+<style>
+:root{color-scheme:light dark;--bg:#f1f4f9;--surface:white;--ink:#182538;--sub:#53647b;--edge:#dde4f0;--blue:#254dcb;--hint:#e9efff;--rise:#ae2140}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.55 Pretendard,"Malgun Gothic",system-ui,sans-serif;word-break:keep-all;font-variant-numeric:tabular-nums}
+main{max-width:1240px;margin:auto;padding:22px 24px 72px}
+header,nav,.row,.switch,.price,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header strong{font:800 22px system-ui,sans-serif;letter-spacing:-.7px}
+header span,small,.muted,footer{color:var(--sub);font-size:14px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3vw,34px);letter-spacing:-.8px;margin:26px 0 5px}
+h2{font-size:21px}h3{font-size:17px;margin:12px 0 8px}
+a{color:var(--blue);padding:11px 13px;text-decoration:none;border-radius:9px;font-weight:700}
+a[aria-current]{background:var(--blue);color:white}a:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+nav{margin:22px 0}nav strong{font-size:15px}
+.sheet{display:grid;gap:18px;align-items:start;grid-template-columns:minmax(0,1fr) minmax(330px,36%)}
+article,.stack{min-width:0}.stack{display:grid;gap:18px}
+article{background:var(--surface);border:1px solid var(--edge);border-radius:18px;padding:22px}
+.row{min-height:52px;border-bottom:1px solid var(--edge);font-size:15px}.row:last-child{border:0}
+.row span{color:var(--sub)}.price{justify-content:start;align-items:baseline;margin:10px 0}
+.price b{font-size:32px;letter-spacing:-.7px}.price strong{color:var(--rise)}
+svg{display:block;width:100%;height:152px;margin:15px 0;color:var(--blue)}
+.hint,.action{background:var(--hint);padding:12px 16px;border-radius:10px;color:var(--blue);margin-top:15px;font-size:14px}
+.action{text-align:center;background:var(--blue);color:white;font-weight:700;font-size:16px}
+footer{padding-top:20px;line-height:1.7}
+body[data-mode=a] .sheet{max-width:760px;margin:auto;grid-template-columns:1fr}
+body[data-mode=a] .steps{display:block}.steps{display:none;font-size:14px;color:var(--sub);margin-bottom:12px}.steps b{color:var(--blue)}
+@media(max-width:720px){main{padding:14px 14px 40px}article{padding:16px;border-radius:14px}nav{margin:15px 0}.sheet,.stack{grid-template-columns:1fr;gap:12px}
+h1{margin-top:16px;font-size:23px}.price b{font-size:26px}svg{height:112px}header span,small{font-size:13px}body[data-mode=b] .sheet{display:flex;flex-direction:column}body[data-mode=b] .stack{display:contents}
+body[data-mode=b] article{width:100%}body[data-mode=b] .ticket{order:-1}body[data-mode=b] .hint{margin-top:8px}
+}
+@media(prefers-color-scheme:dark){:root{--bg:#0c121e;--surface:#161f2e;--ink:#f1f5fd;--sub:#b3c1d7;--edge:#304055;--blue:#9bb7ff;--hint:#263550;--rise:#ff92a3}.action,a[aria-current]{color:#0c162a}}
+</style>
+<main>
+<header><strong>StockPilot</strong><span>구조 시안 · 가상 종목과 예시 금액</span></header>
+<h1>비교한 종목을 2주 사려면 얼마가 들까?</h1>
+<p class="muted">두 시안 모두 시장에서 종목을 찾고 3개월 수익률을 비교한 직후입니다. 금액을 확인하고, 체결 후 남길 기록을 찾아보세요.</p>
+<nav aria-label="시안 선택"><div class="switch"><a href="?layout=a" id="a">A 순서대로</a><a href="?layout=b" id="b">B 나란히</a></div><strong>검색　›　비교　›　상세·주문　›　복기</strong></nav>
+<div class="sheet">
+<div class="stack">
+<article>
+<div class="steps">비교한 종목 › <b>1. 가격 근거 확인</b> › 2. 모의주문 › 3. 판단 기록</div>
+<div class="row"><h2>가상전자</h2><span>국내 · 원화</span></div>
+<div class="price"><b>50,000원</b><strong>+2.04%</strong><small>전일 기준 49,000원</small></div>
+<p class="muted">모의주문 참고가 · 통합 시세 기준</p>
+<svg viewBox="0 0 640 160" preserveAspectRatio="none" role="img" aria-label="예시 가격이 4만 원에서 5만 원으로 오른 흐름">
+<path d="M0 20H640M0 80H640M0 140H640" fill="none" stroke="var(--edge)"/>
+<path d="M0 140L36 131L70 133L96 111L126 115L167 91L186 100L224 107L251 85L284 86L313 80L337 59L366 74L387 63L418 65L449 40L472 60L501 62L534 46L557 51L591 32L612 34L640 20" stroke="currentColor" fill="none" stroke-width="3" vector-effect="non-scaling-stroke"/>
+</svg>
+<div class="row"><span>3개월 종가</span><b>40,000원 → 50,000원</b></div>
+<div class="row"><span>3개월 수익률</span><b>+25.00%</b></div>
+</article>
+<article><h2>비교한 두 종목</h2><div class="row"><span>가상전자</span><b>+25.00%</b></div><div class="row"><span>예시산업</span><b>+8.00%</b></div></article>
+</div>
+<div class="stack">
+<article class="ticket">
+<h2>가상전자 모의 매수</h2>
+<div class="row"><span>지정가</span><b>50,000원</b></div><div class="row"><span>수량</span><b>2주</b></div>
+<div class="row"><span>예상 주문금액</span><b>100,000원</b></div><div class="row"><span>모의 수수료 0.015%</span><b>15원</b></div>
+<div class="row"><span>예상 출금액</span><b>100,015원</b></div>
+<p class="hint">지정가 이하에서 체결을 시도합니다. 접수 후에도 미체결일 수 있어요.</p>
+<div class="action">모의 매수 확인 단계</div>
+</article>
+<article><h2>체결 후 확인할 내용</h2><h3>매매 기록</h3><p class="muted">체결가, 수량, 수수료와 실제 모의계좌 출금액을 맞춰봅니다.</p><h3>가상전자 판단 기록</h3><p class="muted">무엇을 확인하고 샀나요? 어떤 변화가 생기면 판단을 다시 검토할 건가요?</p></article>
+</div>
+</div>
+<footer>2026.12.27 · 두 안을 같은 과제로 대조하기 위한 정적 설계 자료입니다. 거래·저장 기능이 없습니다.</footer>
+</main>
+<script>
+const mode=new URLSearchParams(location.search).get("layout")==="a"?"a":"b";
+document.body.dataset.mode=mode;
+document.getElementById(mode).setAttribute("aria-current","page");
+</script></html>

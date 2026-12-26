@@ -111,6 +111,7 @@ export default function InvestorTools({
   onNotice,
   onAlertSummary,
   focusAlertsKey,
+  showNews = false,
 }: {
   selected: SelectedStock | null;
   authenticated: boolean;
@@ -121,13 +122,14 @@ export default function InvestorTools({
     pushConfigured: boolean;
   }) => void;
   focusAlertsKey: number;
+  showNews?: boolean;
 }) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [dashboardError, setDashboardError] = useState("");
   const [newsError, setNewsError] = useState("");
   const dashboardRead = useRef<AbortController | null>(null);
   const writeLock = useRef(false);
-  const [activeTab, setActiveTab] = useState<"WATCH" | "REPORT" | "MISSION" | "NEWS">("WATCH");
+  const [activeTab, setActiveTab] = useState<"WATCH" | "REPORT" | "MISSION" | "NEWS">(showNews ? "NEWS" : "WATCH");
   const [targetPrice, setTargetPrice] = useState("");
   const [direction, setDirection] = useState<"ABOVE" | "BELOW">("ABOVE");
   const [busy, setBusy] = useState(false);
@@ -271,17 +273,25 @@ export default function InvestorTools({
     };
   }, [authenticated, load, registerToken]);
 
+  const handledAlertFocus = useRef(0);
   useEffect(() => {
-    if (!focusAlertsKey) return;
+    if (!focusAlertsKey || handledAlertFocus.current === focusAlertsKey) return;
     const timer = window.setTimeout(() => {
-      setActiveTab("WATCH");
-      document
-        .getElementById("investor-tools")
-        ?.scrollIntoView({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth", block: "start" });
-      document.getElementById("price-alerts-title")?.focus?.();
+      if (activeTab !== "WATCH") {
+        setActiveTab("WATCH");
+        return;
+      }
+      // The dashboard is asynchronous. The title only exists after the read,
+      // and guests need to land on the sign-in explanation instead.
+      const target = document.getElementById("price-alerts-title") ??
+        document.getElementById("alert-login-title") ?? document.getElementById("tool-read-failure");
+      if (!target) return;
+      target.focus({preventScroll: true});
+      target.scrollIntoView({behavior: "instant", block: "start"});
+      handledAlertFocus.current = focusAlertsKey;
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [focusAlertsKey]);
+  }, [focusAlertsKey, activeTab, authenticated, data, dashboardError]);
 
   useEffect(() => { alertSelection.current = selected; }, [selected]);
   useEffect(() => {
@@ -527,12 +537,54 @@ export default function InvestorTools({
         </button>
       </div>
 
-      {dashboardError && <div className="tool-read-error" role="alert"><p>{dashboardError}</p>{data && <p>이전에 불러온 기록을 표시하고 있어요.</p>}<button type="button" disabled={busy} onClick={() => void load()}>다시 조회</button></div>}
-      {!authenticated || data?.authenticated===false ? (
+      {dashboardError && activeTab !== "NEWS" && <div className="tool-read-error" id="tool-read-failure" tabIndex={-1} role="alert"><p>{dashboardError}</p>{data && <p>이전에 불러온 기록을 표시하고 있어요.</p>}<button type="button" disabled={busy} onClick={() => void load()}>다시 조회</button></div>}
+      {activeTab === "NEWS" ? (
+        <div className="stock-news" id="news-panel">
+          <div className="stock-news-head">
+            <span><Newspaper size={16} /><b>{selected?.name || "선택 종목"} 뉴스</b></span>
+            <span className="news-refresh-status">
+              <small>
+                5분마다 자동 갱신
+                {newsUpdatedAt
+                  ? ` · ${new Intl.DateTimeFormat("ko-KR", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }).format(new Date(newsUpdatedAt))}`
+                  : ""}
+              </small>
+              <button
+                type="button"
+                aria-label="뉴스 지금 갱신"
+                onClick={() => setNewsRefreshKey((value) => value + 1)}
+                disabled={newsLoading || newsRefreshing}
+              >
+                <RefreshCw className={newsRefreshing ? "spin" : ""} size={13} />
+              </button>
+            </span>
+          </div>
+          {newsError && <p role="alert" className="tool-read-error">{newsError}{news.length ? " 이전 뉴스는 아래에 유지하고 있어요." : ""}</p>}
+          {newsLoading ? (
+            <div className="company-loading"><RefreshCw className="spin" size={16} /> 뉴스를 불러오고 있어요</div>
+          ) : news.length ? (
+            <div className="news-list">
+              {news.map((item) => (
+                <article key={item.id}>
+                  <span><b>{item.title}</b><small>{item.source || "KIS"} · {item.date || "최근"}</small></span>
+                  <Newspaper size={13} />
+                </article>
+              ))}
+            </div>
+          ) : !newsError ? (
+            <p className="tool-empty">현재 KIS에서 조회된 이 종목의 뉴스가 없어요.</p>
+          ) : null}
+          <p className="news-note">한국투자증권 KIS 제공 · 뉴스 제목은 정보 확인용이며 투자 권유가 아닙니다.</p>
+        </div>
+      ) : !authenticated || data?.authenticated===false ? (
         <div className="tools-login">
-          <span>🧭</span>
-          <div><b>로그인하면 나만의 투자 도구가 열려요</b><p>관심종목, 가격 알림, 리포트와 미션이 계정에 저장됩니다.</p></div>
-          <a href="/api/auth/google/login?return_to=%2F">Google로 시작하기</a>
+          <BellRing size={20} aria-hidden="true" />
+          <div><b id="alert-login-title" tabIndex={-1}>{activeTab === "WATCH" ? `${selected?.name || "종목"} 가격 알림` : "내 계정의 투자 도구"}</b>
+            <p>{activeTab === "WATCH" ? "목표 가격과 도달 기록을 계정에 저장하려면 로그인하세요. 종목 뉴스는 로그인 없이 볼 수 있어요." : "내 모의주문 기록으로 리포트와 미션을 계산하려면 로그인하세요."}</p></div>
+          <a href={`/api/auth/google/login?return_to=${encodeURIComponent(selected ? "/?" + new URLSearchParams({view:"detail", market:selected.market, exchange:selected.exchange, symbol:selected.symbol, panel:"alerts"}) : "/")}`}>Google로 시작하기</a>
         </div>
       ) : !data && !dashboardError ? (
         <div className="company-loading"><RefreshCw className="spin" size={18} /> 투자 도구를 준비하고 있어요</div>
@@ -664,47 +716,6 @@ export default function InvestorTools({
               </div>
             )) : <p className="tool-empty">{report.unavailablePositions ? "종목 정보를 확인할 수 없어 보유 평가액을 표시하지 못했어요." : "보유 종목이 생기면 투자 비중을 분석해 드려요."}</p>}
           </article>
-        </div>
-      ) : activeTab === "NEWS" ? (
-        <div className="stock-news">
-          <div className="stock-news-head">
-            <span><Newspaper size={16} /><b>{selected?.name || "선택 종목"} 뉴스</b></span>
-            <span className="news-refresh-status">
-              <small>
-                5분마다 자동 갱신
-                {newsUpdatedAt
-                  ? ` · ${new Intl.DateTimeFormat("ko-KR", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    }).format(new Date(newsUpdatedAt))}`
-                  : ""}
-              </small>
-              <button
-                type="button"
-                aria-label="뉴스 지금 갱신"
-                onClick={() => setNewsRefreshKey((value) => value + 1)}
-                disabled={newsLoading || newsRefreshing}
-              >
-                <RefreshCw className={newsRefreshing ? "spin" : ""} size={13} />
-              </button>
-            </span>
-          </div>
-          {newsError && <p role="alert" className="tool-read-error">{newsError}{news.length ? " 이전 뉴스는 아래에 유지하고 있어요." : ""}</p>}
-          {newsLoading ? (
-            <div className="company-loading"><RefreshCw className="spin" size={16} /> 뉴스를 불러오고 있어요</div>
-          ) : news.length ? (
-            <div className="news-list">
-              {news.map((item) => (
-                <article key={item.id}>
-                  <span><b>{item.title}</b><small>{item.source || "KIS"} · {item.date || "최근"}</small></span>
-                  <Newspaper size={13} />
-                </article>
-              ))}
-            </div>
-          ) : !newsError ? (
-            <p className="tool-empty">현재 KIS에서 조회된 이 종목의 뉴스가 없어요.</p>
-          ) : null}
-          <p className="news-note">한국투자증권 KIS 제공 · 뉴스 제목은 정보 확인용이며 투자 권유가 아닙니다.</p>
         </div>
       ) : (
         <div className="mission-grid">

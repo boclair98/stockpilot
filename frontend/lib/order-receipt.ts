@@ -5,8 +5,12 @@ export type OrderResultState = {
   message: string;
   id?: string;
   guidance?: string;
+  reviewURL?: string;
   staleQuote?: string;
-  fill?: { name: string; side: "BUY" | "SELL"; quantity: string; price: string; gross?: string | null; currency: OrderReceipt["currency"] };
+  fill?: {
+    name: string; side: "BUY" | "SELL"; quantity: string; price: string;
+    gross?: string | null; amounts?: OrderReceipt["executionAmounts"]; currency: OrderReceipt["currency"];
+  };
 };
 
 export function describeOrderReceipt(
@@ -22,7 +26,7 @@ export function describeOrderReceipt(
         const quantity = receipt.quantity.toLocaleString("ko-KR", {maximumFractionDigits:6}) + "주";
         const action = receipt.side === "BUY" ? "매수" : "매도";
         return { id, kind: "success", message: `${name} ${quantity} 모의 ${action} 체결 · 1주당 ${price}`,
-          fill:{name,side:receipt.side,quantity,price,gross:receipt.executionGross,currency:receipt.currency} };
+          fill:{name,side:receipt.side,quantity,price,gross:receipt.executionGross,amounts:receipt.executionAmounts,currency:receipt.currency} };
       }
       return { id, kind: "success", message: `${name} 모의주문이 ${price}에 체결됐어요.` };
     }

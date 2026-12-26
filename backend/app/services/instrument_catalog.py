@@ -7,6 +7,7 @@ import hashlib
 import heapq
 import logging
 import zipfile
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from io import BytesIO
@@ -132,6 +133,49 @@ TOP_INSTRUMENTS = (
 )
 
 
+# Keys identify a listing. A nickname never changes what a quote or order resolves to.
+SEARCH_ALIASES = {
+    "KR:KRX:005930": ("삼전", "삼성 전자", "samsung"),
+    "KR:KRX:000660": ("하이닉스", "에스케이하이닉스", "hynix"),
+    "KR:KRX:035420": ("네이버",),
+    "KR:KRX:373220": ("엘지에너지솔루션", "엘지엔솔", "lg엔솔"),
+    "KR:KRX:005380": ("현대자동차", "hyundai motor"),
+    "KR:KRX:105560": ("케이비금융",),
+    "KR:KRX:035720": ("kakao",),
+    "US:NAS:AAPL": ("애플",),
+    "US:NAS:NVDA": ("엔비디아", "엔비디야"),
+    "US:NAS:MSFT": ("마이크로소프트", "마소"),
+    "US:NAS:AMZN": ("아마존",),
+    "US:NAS:GOOGL": ("구글", "알파벳", "google"),
+    "US:NAS:GOOG": ("구글", "알파벳", "google"),
+    "US:NAS:META": ("메타", "페이스북", "facebook"),
+    "US:NAS:TSLA": ("테슬라",),
+    "US:NAS:AVGO": ("브로드컴",),
+    "US:NAS:NFLX": ("넷플릭스",),
+    "US:NAS:COST": ("코스트코",),
+}
+
+
+def _fold(value: str) -> str:
+    return "".join(value.casefold().split())
+
+
+def _match_key(item: Instrument, terms: tuple[str, ...], needle: str) -> tuple | None:
+    if needle == terms[0]:
+        score = 0
+    elif needle in terms:
+        score = 1
+    elif terms[0].startswith(needle):
+        score = 2
+    elif any(term.startswith(needle) for term in terms[1:]):
+        score = 3
+    elif any(needle in term for term in terms):
+        score = 4
+    else:
+        return None
+    return score, not item.is_top, len(item.symbol), item.name, item.id
+
+
 class InstrumentCatalog:
     def __init__(self) -> None:
         self._items: dict[str, Instrument] = {}
@@ -140,7 +184,7 @@ class InstrumentCatalog:
         # normalized composite index for exact lookups instead of scanning all
         # tens of thousands of KRX/NXT/US rows.
         self._by_key: dict[tuple[str, str, str], Instrument] = {}
-        self._search_rows: dict[str, tuple[Instrument, str, str, str]] = {}
+        self._search_rows: dict[str, tuple[str, ...]] = {}
         self._page_rows: dict[tuple[str, str], list[Instrument]] = {}
         self._loaded_exchanges: set[str] = set()
         self._loaded_at: dict[str, str] = {}
@@ -161,11 +205,14 @@ class InstrumentCatalog:
         self._by_key.setdefault(
             (item.symbol.upper(), item.market.upper(), item.exchange.upper()), item
         )
-        self._search_rows[item.id] = (
-            item,
-            item.symbol.casefold(),
-            item.name.casefold(),
-            item.english_name.casefold(),
+        fields = (
+            item.symbol,
+            item.name,
+            item.english_name,
+            *SEARCH_ALIASES.get(item.id, ()),
+        )
+        self._search_rows[item.id] = tuple(
+            dict.fromkeys(_fold(field) for field in fields if field)
         )
         self._page_rows.clear()
         self._directory_versions.clear()
@@ -327,29 +374,10 @@ class InstrumentCatalog:
             for item in rows:
                 digest.update(f"{item.id}\0{item.name}\0{item.english_name}\n".encode())
             self._directory_versions[key] = digest.hexdigest()[:24]
-        needle = query.strip().casefold()
+        needle = _fold(query)
         matches = rows
         if needle:
-            matches = [
-                item
-                for item in rows
-                if any(needle in value for value in self._search_rows[item.id][1:])
-            ]
-            # Exact ticker first, then name/ticker prefix. Stable identity tie-break.
-            matches.sort(
-                key=lambda item: (
-                    0
-                    if needle == item.symbol.casefold()
-                    else 1
-                    if item.symbol.casefold().startswith(needle)
-                    else 2
-                    if item.name.casefold().startswith(needle)
-                    or item.english_name.casefold().startswith(needle)
-                    else 3,
-                    item.symbol,
-                    item.exchange,
-                )
-            )
+            matches = [item for _, item in sorted(self._matches(rows, needle))]
         required = self._required_exchanges(market, exchange)
         complete = required.issubset(self._loaded_exchanges)
         return {
@@ -415,39 +443,47 @@ class InstrumentCatalog:
             "nextOffset": offset + limit if has_more else None,
         }
 
+    def _matches(
+        self, rows: Iterable[Instrument], needle: str
+    ) -> Iterator[tuple[tuple, Instrument]]:
+        for item in rows:
+            key = _match_key(item, self._search_rows[item.id], needle)
+            if key is not None:
+                yield key, item
+
     async def search(
         self, query: str, market: str = "ALL", limit: int = 20
     ) -> list[dict]:
+        return (await self.search_page(query, market, limit))["items"]
+
+    async def search_page(
+        self, query: str, market: str = "ALL", limit: int = 20
+    ) -> dict:
         await self.ensure_loaded()
-        needle = query.casefold().strip()
-        if not needle:
-            return []
-        matches: list[tuple[int, Instrument]] = []
-        for item, symbol, name, english in self._search_rows.values():
-            if market != "ALL" and item.market != market:
-                continue
-            if needle == symbol:
-                score = 0
-            elif symbol.startswith(needle):
-                score = 1
-            elif name.startswith(needle) or english.startswith(needle):
-                score = 2
-            elif needle in symbol or needle in name or needle in english:
-                score = 3
-            else:
-                continue
-            matches.append((score, item))
-        best_matches = heapq.nsmallest(
-            limit,
-            matches,
-            key=lambda row: (
-                row[0],
-                not row[1].is_top,
-                len(row[1].symbol),
-                row[1].name,
-            ),
+        needle = _fold(query)
+        markets = ("KR", "US") if market == "ALL" else (market,)
+        sources = set().union(
+            *(self._required_exchanges(scope, "ALL") for scope in markets)
         )
-        return [item.public() for _, item in best_matches]
+        groups = [self._listing_rows(scope, "ALL") for scope in markets]
+        total = 0
+
+        def matches() -> Iterator[tuple[tuple, Instrument]]:
+            nonlocal total
+            for rows in groups:
+                for pair in self._matches(rows, needle):
+                    total += 1
+                    yield pair
+
+        best_matches = heapq.nsmallest(limit, matches()) if needle else []
+        return {
+            "query": query,
+            "market": market,
+            "total": total,
+            "universeTotal": sum(map(len, groups)),
+            "items": [item.public() for _, item in best_matches],
+            "partial": not sources.issubset(self._loaded_exchanges),
+        }
 
     async def get(
         self, symbol: str, market: str | None = None, exchange: str | None = None
@@ -494,14 +530,14 @@ class InstrumentCatalog:
         History may contain delisted/unknown symbols, which remain searchable by
         code in the database. The application warms this catalog in the background.
         """
-        needle = query.casefold().strip()
+        needle = _fold(query)
         if not needle:
             return []
         keys = set()
-        for item, _, name, english in self._search_rows.values():
+        for item in self._items.values():
             if market and item.market != market:
                 continue
-            if needle in name or needle in english:
+            if any(needle in term for term in self._search_rows[item.id][1:]):
                 keys.add((item.exchange, item.symbol))
                 if item.market == "KR" and item.exchange == "KRX":
                     keys.add(("NXT", item.symbol))

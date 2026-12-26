@@ -1,4 +1,5 @@
 import { isInstrument } from "./instrument-identity";
+import { units } from "./order-history";
 
 export function isValidQuote(value: unknown): boolean {
   if (!isInstrument(value)) return false;
@@ -34,9 +35,12 @@ const receiptStatuses = ["FILLED", "OPEN", "TRIGGERED", "REJECTED", "CANCELLED",
 type ReceiptStatus = (typeof receiptStatuses)[number];
 export type OrderReceipt = {
   id: string;
+  symbol?: string;
+  exchange?: string;
   side?: "BUY" | "SELL";
   quantity?: number;
   executionGross?: string | null;
+  executionAmounts?: { gross: string; costs: string; net: string } | null;
   currency: "KRW" | "USD";
   detail?: string;
   riskCode?: string | null;
@@ -45,11 +49,27 @@ export type OrderReceipt = {
   | { status: Exclude<ReceiptStatus, "FILLED">; fillPrice: number | null }
 );
 
+function matchingExecutionAmounts(item: Record<string, unknown>) {
+  if (item.executionAmounts == null) return true;
+  const decimal = (value: unknown): value is string =>
+    typeof value === "string" && /^\d{1,32}(?:\.\d{1,10})?$/.test(value);
+  const amounts = item.executionAmounts as Record<string, unknown>;
+  if (item.status !== "FILLED" || (item.side !== "BUY" && item.side !== "SELL") ||
+      !decimal(item.executionGross) || !decimal(amounts.gross) || !decimal(amounts.costs) ||
+      !decimal(amounts.net)) return false;
+  const gross = units(amounts.gross);
+  const costs = units(amounts.costs);
+  return gross === units(item.executionGross) && gross > 0n &&
+    units(amounts.net) === (item.side === "BUY" ? gross + costs : gross - costs);
+}
+
 export function isOrderReceipt(value: unknown): value is OrderReceipt {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   const validPrice = typeof item.fillPrice === "number" && Number.isFinite(item.fillPrice) && item.fillPrice > 0;
   return typeof item.id === "string" && item.id.trim().length > 0
+    && (item.symbol === undefined || typeof item.symbol === "string")
+    && (item.exchange === undefined || typeof item.exchange === "string")
     && receiptStatuses.some(status => status === item.status)
     && (item.currency === "KRW" || item.currency === "USD")
     && (item.detail === undefined || typeof item.detail === "string")
@@ -58,5 +78,6 @@ export function isOrderReceipt(value: unknown): value is OrderReceipt {
     && (item.executionGross == null || typeof item.executionGross === "string" && /^\d{1,32}(?:\.\d{1,10})?$/.test(item.executionGross))
     && (item.quantity === undefined || typeof item.quantity === "number" && Number.isFinite(item.quantity)
       && (item.quantity > 0 || item.status === "REJECTED" && item.quantity === 0))
-    && (item.status === "FILLED" ? validPrice : item.fillPrice === null || validPrice);
+    && (item.status === "FILLED" ? validPrice : item.fillPrice === null || validPrice)
+    && matchingExecutionAmounts(item);
 }

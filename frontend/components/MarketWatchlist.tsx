@@ -1,11 +1,16 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
-import { ArrowUpRight, ChevronDown, RotateCw, SlidersHorizontal, Star } from "lucide-react";
+import { memo, useMemo, useState, useSyncExternalStore } from "react";
+import { ArrowUpRight, ChevronDown, Columns2, RotateCw, SlidersHorizontal, Star } from "lucide-react";
+import { MARKET_BROWSE_EVENT, readMarketBrowse, serverMarketBrowse, subscribeMarketBrowse } from "@/lib/market-browse";
+import { comparisonDays, comparisonHref, comparisonInstruments } from "@/lib/stock-comparison";
+import { toggleComparison } from "@/lib/ranking-comparison";
+import type { InstrumentIdentity } from "@/lib/instrument-identity";
 
 import StockRow from "./StockRow";
 import CompanyQuoteBoard from "./CompanyQuoteBoard";
-import type { BoardItem } from "@/lib/company-quotes";
+import type { BoardItem, BoardQuote } from "@/lib/company-quotes";
+import { quoteVenue } from "@/lib/quote-basis";
 
 export type WatchlistItem = BoardItem & { price?: number; changePercent?: number };
 
@@ -13,6 +18,7 @@ type Props = {
   items: WatchlistItem[];
   selectedId: string;
   onSelect: (item: WatchlistItem) => void;
+  onQuote?: (quote: BoardQuote) => void;
   onRemove: (item: WatchlistItem) => void;
   accountSaved?: boolean;
   loadState?: "loading" | "error" | "ready";
@@ -22,10 +28,36 @@ type Props = {
   dedicated?: boolean;
 };
 
-function MarketWatchlist({ items, selectedId, onSelect, onRemove, accountSaved, loadState = "ready", errorMessage, onRetry, retryDisabled, dedicated }: Props) {
+function MarketWatchlist({ items, selectedId, onSelect, onQuote, onRemove, accountSaved, loadState = "ready", errorMessage, onRetry, retryDisabled, dedicated }: Props) {
   const [market, setMarket] = useState("ALL");
   const [sort, setSort] = useState("saved");
   const [query, setQuery] = useState("");
+  const route = useSyncExternalStore(subscribeMarketBrowse, readMarketBrowse, serverMarketBrowse);
+  const params = new URLSearchParams(route.split("#")[0]);
+  const days = comparisonDays(params.get("days"));
+  const comparing = dedicated && params.has("items");
+  const comparison = comparing ? comparisonInstruments(params.get("items") || "").flatMap(entry => {
+    const saved = items.find(item => item.id === entry.id);
+    return saved ? [saved] : [];
+  }) : [];
+  const selectedIds = comparison.map(item => item.id).join(",");
+  const [notice, setNotice] = useState("");
+  function setSelection(next: InstrumentIdentity[] | null, message = "") {
+    const url = new URL(location.href);
+    if (next) url.searchParams.set("items", next.map(item => item.id).join(","));
+    else {
+      url.searchParams.delete("items");
+      url.searchParams.delete("days");
+    }
+    url.hash = "favorite-board-title";
+    history.replaceState(history.state, "", url);
+    window.dispatchEvent(new Event(MARKET_BROWSE_EVENT));
+    setNotice(message);
+  }
+  function toggleItem(item: InstrumentIdentity) {
+    const next = toggleComparison(comparison, item);
+    setSelection(next.items, next.message);
+  }
   const hasFilters = Boolean(query || market !== "ALL" || sort !== "saved");
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase().replace(/\s+/g, "");
@@ -61,6 +93,8 @@ function MarketWatchlist({ items, selectedId, onSelect, onRemove, accountSaved, 
         </div>
       ) : null}
       {items.length > 0 && <div className="watchlist-toolbar">
+        {dedicated && <button type="button" className="start-comparison" aria-pressed={!!comparing} disabled={loadState !== "ready"}
+          onClick={() => setSelection(comparing ? null : [])}><Columns2 size={16} aria-hidden="true" />{comparing ? "비교 종료" : "종목 비교"}</button>}
         <details className="watchlist-filter-disclosure">
           <summary><SlidersHorizontal size={16} aria-hidden="true" /> 검색·정렬{hasFilters ? <span className="watchlist-filter-active">적용 중</span> : null}<ChevronDown size={16} aria-hidden="true" /></summary>
           <div className="watchlist-fields">
@@ -74,10 +108,19 @@ function MarketWatchlist({ items, selectedId, onSelect, onRemove, accountSaved, 
         {hasFilters && <button type="button" onClick={()=>{setQuery("");setMarket("ALL");setSort("saved");}}>조건 초기화</button>}
         </div>
       </div>}
+      {comparing && items.length > 0 && <div className="watch-compare-choice">
+        <b>비교할 종목 {comparison.length}/3</b>
+        {comparison.map(item => <button key={item.id} type="button" onClick={() => toggleItem(item)} aria-label={`${item.name} 비교 선택 해제`}>{item.name} ×</button>)}
+        {comparison.length >= 2 ? <a href={comparisonHref(selectedIds, days) + "&from=watchlist"}>선택한 {comparison.length}개 비교 <ArrowUpRight size={16} aria-hidden="true" /></a>
+          : <span>목록에서 2~3개를 선택하세요.</span>}
+        <span role="status" className={notice.includes("최대") ? "watch-compare-full" : "sr-only"}>{notice}</span>
+      </div>}
       {items.length && dedicated ? (
         <CompanyQuoteBoard
           items={visible}
           watchSort={sort}
+          onQuote={onQuote}
+          watchComparison={comparing ? {comparison, toggleItem} : undefined}
           onOpen={onSelect}
           onSave={onRemove}
           savePending={retryDisabled || loadState !== "ready"}
@@ -88,7 +131,7 @@ function MarketWatchlist({ items, selectedId, onSelect, onRemove, accountSaved, 
           {visible.map((item) => (
             <StockRow
               key={item.id}
-              stock={item}
+              stock={item.snapshot ? { ...item, listingMarket: quoteVenue(item.snapshot) } : item}
               active={selectedId === item.id}
               saved
               onOpen={() => onSelect(item)}

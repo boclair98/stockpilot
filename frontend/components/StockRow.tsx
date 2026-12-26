@@ -2,13 +2,16 @@
 import { useId } from "react";
 import { Check, Plus, Star } from "lucide-react";
 import StockLogo from "./StockLogo";
+import { quoteTimestamp, quoteTrace, type QuoteBasis } from "@/lib/quote-basis";
 
 const stockPriceFormat = {
   KRW: new Intl.NumberFormat("ko-KR", { style: "currency", currency: "KRW", maximumFractionDigits: 0 }),
   USD: new Intl.NumberFormat("ko-KR", { style: "currency", currency: "USD", maximumFractionDigits: 2 }),
 };
 
-export type RowInstrument = {
+export type RowInstrument = QuoteBasis & {
+  asOf?: string;
+  market?: string;
   id: string;
   symbol: string;
   name: string;
@@ -52,6 +55,7 @@ export default function StockRow({
     Number.isFinite(stock.price) &&
     stock.price > 0;
   const change = stock.changePercent;
+  const trace = rank !== undefined && stock.asOf ? quoteTimestamp(stock.asOf) + " 조회 · " + quoteTrace(stock) : undefined;
   const rowValues = <>
     <span className="rank-identity">
       <b>{stock.name}</b>
@@ -59,7 +63,7 @@ export default function StockRow({
         <span className="rank-ticker" id={`${rowId}-ticker`}>{stock.symbol}<span className="rank-exchange"> · {stock.listingMarket || stock.exchange}</span></span>
       </small>
     </span>
-    <span className="rank-price" id={`${rowId}-price`}>
+    <span className="rank-price" id={`${rowId}-price`} title={trace}>
       <b>{known ? stockPriceFormat[stock.currency].format(stock.price!) : "—"}</b>
       <small className={typeof change === "number" && Number.isFinite(change) ? (change > 0 ? "up" : change < 0 ? "down" : "") : ""}>
         {typeof change === "number" && Number.isFinite(change)

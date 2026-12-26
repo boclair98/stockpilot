@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { ArrowUpDown, Check, Columns2, Plus, RefreshCw, Star } from "lucide-react";
 import { latestBoardQuote, QUOTE_BATCH, readCompanyQuotes, type BoardItem, type BoardQuote } from "@/lib/company-quotes";
+import { quoteTrace, quoteVenue } from "@/lib/quote-basis";
 import type { InstrumentIdentity } from "@/lib/instrument-identity";
 import { marketDistribution } from "@/lib/market-lens";
 import { rankingComparisonHref } from "@/lib/ranking-comparison";
@@ -14,6 +15,8 @@ type Props = {
   onSave: (item: InstrumentIdentity) => void;
   savePending?: boolean;
   watchSort?: string;
+  onQuote?: (quote: BoardQuote) => void;
+  watchComparison?: { comparison: InstrumentIdentity[]; toggleItem: (item: InstrumentIdentity) => void };
   brokers?: {
     market: "KR" | "US";
     savedIds: Set<string>;
@@ -31,7 +34,7 @@ const moment = new Intl.DateTimeFormat("ko-KR", {
 });
 const money = {
   KRW: new Intl.NumberFormat("ko-KR", { style: "currency", currency: "KRW" }),
-  USD: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 6 }),
+  USD: new Intl.NumberFormat("ko-KR", { style: "currency", currency: "USD", maximumFractionDigits: 6 }),
 };
 const sign = (n: number) => n > 0 ? "+" : "";
 
@@ -70,7 +73,7 @@ function useBoardReadings(items: BoardItem[], onQuote?: (quote: BoardQuote) => v
     const quote = latestBoardQuote(read?.quote, item.snapshot);
     const pending = !hidden && batch.some(entry => entry.id === item.id) && read?.round !== round;
     const old = quote && (read?.failed || quote.marketState === "CACHED" || /cache|백업/i.test(quote.source ?? "") || now - Date.parse(quote.asOf) >= 60_000);
-    return { item, quote, old, pending, failed: read?.failed, changePercent: read?.failed ? undefined : quote?.changePercent };
+    return { item, quote, old, pending, failed: read?.failed, changePercent: read?.failed || quote?.rateAvailable === false ? undefined : quote?.changePercent };
   });
   const unread = items.filter(item => readings[item.id]?.round !== round);
   const failed = items.filter(item => readings[item.id]?.failed);
@@ -81,8 +84,8 @@ function useBoardReadings(items: BoardItem[], onQuote?: (quote: BoardQuote) => v
   return { rows, busy: batch.length > 0, unread, failed, refresh, retry: () => setBatch(failed.slice(0, QUOTE_BATCH)) };
 }
 
-export default function CompanyQuoteBoard({ items, onOpen, onSave, savePending, brokers, watchSort }: Props) {
-  const { rows, busy, unread, failed, refresh, retry } = useBoardReadings(items, brokers?.onQuote);
+export default function CompanyQuoteBoard({ items, onOpen, onSave, savePending, brokers, watchSort, watchComparison, onQuote }: Props) {
+  const { rows, busy, unread, failed, refresh, retry } = useBoardReadings(items, brokers?.onQuote ?? onQuote);
   const [brokerSort, setBrokerSort] = useState("name");
   const sort = watchSort ?? brokerSort;
   const id = useId();
@@ -147,12 +150,13 @@ export default function CompanyQuoteBoard({ items, onOpen, onSave, savePending, 
         <button type="button" disabled={busy} onClick={retry}>실패 {Math.min(failed.length, QUOTE_BATCH)}개 재조회</button>
       </div> : null}
       <div className="board-heading" aria-hidden="true">
-        <span>종목</span><span>현재가</span><span>전일 대비</span><span>기록 시각 · 한국시간</span><span>관심</span>
+        <span>종목</span><span>현재가</span><span>전일 대비</span><span>조회 시각 · 한국시간</span><span>관심</span>
       </div>
       <ul className="company-rows" aria-busy={busy}>
         {rows.map(({ item, quote, old, pending, failed }, index) => {
           const saved = brokers?.savedIds.has(item.id) ?? true;
-          const compared = brokers?.comparison.some(entry => entry.id === item.id);
+          const selection = brokers?.comparing ? brokers : watchComparison;
+          const compared = selection?.comparison.some(entry => entry.id === item.id);
           const change = quote?.changePercent;
           const move = change ? change > 0 ? "board-up" : "board-down" : "";
           const price = money[item.currency];
@@ -161,13 +165,13 @@ export default function CompanyQuoteBoard({ items, onOpen, onSave, savePending, 
             <li key={item.id}>
               <button type="button" className="company-open" aria-label={`${item.name} 상세 보기`} aria-describedby={rowId} onClick={() => onOpen(item)}>
                 <StockLogo name={item.name} symbol={item.symbol} color="var(--ws-brand)" logoUrl={quote?.logoUrl ?? item.logoUrl} />
-                <span className="company-name"><b>{item.name}</b><small>{item.symbol} · {item.exchange}</small></span>
-                <span id={rowId} className="company-values">
+                <span className="company-name"><b>{item.name}</b><small>{item.symbol} · {quote && item.market === "KR" ? quoteVenue(quote) : item.exchange}</small></span>
+                <span id={rowId} className="company-values" title={quote && quoteTrace(quote)}>
                   <b>{quote ? price.format(quote.price) : "—"}</b>
                   <span className={`company-change ${move}`}>
                     {quote ? <>
-                      <span>{sign(quote.change)}{price.format(quote.change)}</span>
-                      <strong>{sign(quote.changePercent)}{quote.changePercent.toFixed(2)}%</strong>
+                      <span>{quote.changeAvailable === false ? "—" : sign(quote.change) + price.format(quote.change)}</span>
+                      <strong>{quote.rateAvailable === false ? "—" : sign(quote.changePercent) + quote.changePercent.toFixed(2) + "%"}</strong>
                     </> : failed ? "조회 실패" : pending ? "조회 중" : "미조회"}
                   </span>
                   <span className="company-time">
@@ -179,8 +183,8 @@ export default function CompanyQuoteBoard({ items, onOpen, onSave, savePending, 
                 aria-label={`${item.name} 관심종목 ${saved ? "제거" : "추가"}`} onClick={() => onSave(item)}>
                 <Star size={19} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
               </button>
-              {brokers?.comparing ? <button type="button" className="company-compare" aria-pressed={compared}
-                aria-label={`${item.name} 비교 ${compared ? "제외" : "추가"}`} onClick={() => brokers.toggleItem(item)}>
+              {selection ? <button type="button" className="company-compare" aria-pressed={compared}
+                aria-label={`${item.name} 비교 ${compared ? "제외" : "추가"}`} onClick={() => selection.toggleItem(item)}>
                 {compared ? <Check size={18} aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}비교
               </button> : null}
             </li>
@@ -189,7 +193,7 @@ export default function CompanyQuoteBoard({ items, onOpen, onSave, savePending, 
       </ul>
       <p className="board-note">
         {brokers ? "증권업을 하는 상장사 일부를 모았어요. " : null}
-        KIS · 한국시간 기준 · 이전 시세는 마지막으로 확인한 값이에요.
+        KIS · 한국시간 조회 기준. 모의주문은 국내 KRX·NXT 통합, 미국 현지 시세를 다시 확인해요.
       </p>
     </section>
   );

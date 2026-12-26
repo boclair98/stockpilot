@@ -56,7 +56,7 @@ export default function StockTrendPanel({ symbol, name, market, exchange, curren
     if (chart && rect.width) inspect(nearestChartPoint(chart.coords, (event.clientX - rect.left) / rect.width * chart.width));
   }
   return <section className="stock-trend-panel broker-chart" aria-labelledby={titleId}>
-    <div className="stock-trend-head"><div><h2 id={titleId}><BarChart3 size={17} aria-hidden="true"/>가격 흐름</h2><p>일별 시세 · {currency === "USD" ? "미국 달러" : "원화"}</p></div>
+    <div className="stock-trend-head"><div><h2 id={titleId}><BarChart3 size={17} aria-hidden="true"/>가격 흐름</h2><p>수정주가 · {currency === "USD" ? "미국 달러" : "원화"}</p></div>
       <div className="trend-periods" aria-label="차트 조회 기간">{PERIODS.map(period => <button key={period.days} type="button" className={days === period.days ? "active" : ""} aria-pressed={days === period.days} onClick={() => { setDays(period.days); setInspected(null); }}>{period.label}</button>)}</div>
     </div>
     {pending ? <div className="broker-chart-state" role="status"><RefreshCw size={19} aria-hidden="true"/><p>가격 흐름을 불러오고 있어요.</p></div> : state.error ? <div className="broker-chart-state" role="alert"><p>{state.error}</p><button type="button" onClick={retry}><RefreshCw size={16} aria-hidden="true"/>다시 조회</button></div> : !chart || !active ? <div className="broker-chart-state"><p>아직 표시할 일별 시세가 없어요.</p><button type="button" onClick={retry}>다시 조회</button></div> : <div className="stock-trend-body">
@@ -66,10 +66,14 @@ export default function StockTrendPanel({ symbol, name, market, exchange, curren
           <strong>{chartPrice(chart.range?.spread ?? null, currency)}</strong>
         </div>
         <div>
-          <span>첫날 종가 대비</span>
+          <span>기간 수익률</span>
           <strong data-sign={sign}>{chart.changePercent === null ? "—" : `${chart.changePercent > 0 ? "+" : ""}${chart.changePercent.toFixed(2)}%`}</strong>
         </div>
       </div>
+      <p className="chart-return-basis">
+        <span>첫날 {chartDate(chart.points[0].date)} 종가 <b>{chartPrice(chart.points[0].close, currency)}</b></span>
+        <span>마지막 {chartDate(chart.points.at(-1)!.date)} 종가 <b>{chartPrice(chart.points.at(-1)!.close, currency)}</b></span>
+      </p>
       <div className="broker-chart-canvas">
         <div className="chart-plot">
           <svg className="broker-chart-svg" viewBox={`0 0 ${chart.width} ${chart.height}`} preserveAspectRatio="none" role="img" aria-label={`${name} ${chart.mode === "candle" ? "일봉" : "종가 선"}과 거래량 그래프. ${chart.points[0].date}부터 ${chart.points.at(-1)!.date}까지.`} aria-describedby={helpId}
@@ -149,7 +153,7 @@ export default function StockTrendPanel({ symbol, name, market, exchange, curren
         <div><dt>거래량</dt><dd>{active.volume === null ? "자료 없음" : `${active.volume.toLocaleString("ko-KR")}주`}</dd></div>
       </dl></div>
       <label className="broker-chart-scrubber">날짜 살펴보기<input type="range" min={0} max={chart.points.length-1} value={activeIndex} aria-label="차트 날짜 선택" aria-valuetext={`${active.date}, 종가 ${chartPrice(active.close,currency)}, 거래량 ${active.volume === null ? "자료 없음" : active.volume.toLocaleString("ko-KR")+"주"}`} onChange={event => inspect(Number(event.target.value))}/></label>
-      <p id={helpId} className="broker-chart-note">그래프나 최고·최저 가격을 눌러 해당 날짜를 확인하세요. MA20은 종가 20일 평균이에요.</p>
+      <p id={helpId} className="broker-chart-note">날짜를 선택해도 기간 수익률은 첫날 종가부터 마지막 종가까지 계산해요. MA20은 종가 20일 평균이에요. 모의주문은 주문서에 표시한 시세를 다시 조회해요.</p>
       <details className="broker-chart-table"><summary>가격·거래량 표로 보기</summary><div role="region" aria-label="일별 가격과 거래량" tabIndex={0}><table><caption>{name} · {currency} · {chart.points.length}개 일별 기록</caption><thead><tr><th scope="col">거래일</th><th scope="col">시가</th><th scope="col">고가</th><th scope="col">저가</th><th scope="col">종가</th><th scope="col">거래량(주)</th></tr></thead><tbody>{chart.points.map(point => <tr key={point.date}><th scope="row"><time dateTime={point.date}>{point.date}</time></th><td>{chartPrice(point.open,currency)}</td><td>{chartPrice(point.high,currency)}</td><td>{chartPrice(point.low,currency)}</td><td>{chartPrice(point.close,currency)}</td><td>{point.volume === null ? "자료 없음" : point.volume.toLocaleString("ko-KR")}</td></tr>)}</tbody></table></div></details>
     </div>}
     {expandedFor === identityKey && history?.points.length ? <ChartExplorer key={identityKey} points={history.points} currency={currency} symbol={symbol} name={name} initialDays={days} onDismiss={() => setExpandedFor(null)}/> : null}

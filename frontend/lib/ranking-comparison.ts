@@ -1,6 +1,8 @@
 import { isInstrument, type InstrumentIdentity } from "./instrument-identity";
+import type { QuoteBasis } from "./quote-basis";
 
-export type RankedStock = InstrumentIdentity & {
+export type RankedStock = InstrumentIdentity & QuoteBasis & {
+  asOf?: string;
   englishName: string;
   price: number;
   changePercent: number | null;
@@ -59,6 +61,13 @@ export function normalizeRankingPage(value: unknown, market: "KR" | "US", offset
     seen.add(identity.id);
     items.push({
       ...identity,
+      asOf: typeof row.asOf === "string" && Number.isFinite(Date.parse(row.asOf)) ? row.asOf : undefined,
+      venue: market === "KR" ? "KRX" : "미국 현지시장",
+      quoteCache: "RANKING",
+      tradingDate: typeof row.tradingDate === "string" ? row.tradingDate : null,
+      sourceTime: typeof row.sourceTime === "string" ? row.sourceTime : null,
+      sessionCode: typeof row.sessionCode === "string" ? row.sessionCode : null,
+      previousBase: positive(row.previousBase),
       englishName: typeof row.englishName === "string" ? row.englishName : "",
       price: row.price as number,
       changePercent: typeof row.changePercent === "number" && Number.isFinite(row.changePercent) ? row.changePercent : null,
@@ -75,9 +84,9 @@ export function normalizeRankingPage(value: unknown, market: "KR" | "US", offset
 export function toggleComparison(current: InstrumentIdentity[], value: unknown): { items: InstrumentIdentity[]; message: string } {
   const item = comparisonIdentity(value);
   if (!item) return { items: current, message: "종목 정보를 확인하지 못했어요. 다시 조회해 주세요." };
-  if (current.some(entry => entry.id === item.id)) return { items: current.filter(entry => entry.id !== item.id), message: `${item.name}을 비교에서 제외했어요.` };
+  if (current.some(entry => entry.id === item.id)) return { items: current.filter(entry => entry.id !== item.id), message: `${item.name} 비교 선택을 해제했어요.` };
   if (current.length >= 3) return { items: current, message: "최대 3개까지 비교할 수 있어요. 선택한 종목을 먼저 제외해 주세요." };
-  return { items: [...current, item], message: `${item.name}을 비교에 추가했어요.` };
+  return { items: [...current, item], message: `${item.name} 비교 선택을 추가했어요.` };
 }
 
 export function rankingComparisonHref(items: InstrumentIdentity[]): string | null {

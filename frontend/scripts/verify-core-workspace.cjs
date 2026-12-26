@@ -25,19 +25,20 @@ function compile(text, imports, vars = {}) {
   }, exports);
   return exports;
 }
-function mobile(pathname = '/', hash = '') {
+function mobile(pathname = '/', hash = '', search = '') {
   let open = false;
   const followed = [];
   const {default: render} = compile(source('components/MobileServiceNav.tsx'), {
     react: {
       useState: () => [open, value => {open = typeof value === 'function' ? value(open) : value;}],
-      useCallback: fn => fn, useEffect() {}, useSyncExternalStore: () => hash,
+      useCallback: fn => fn, useEffect() {}, useSyncExternalStore: (_, read) => read(),
     },
     'next/link': {default: 'a'}, 'next/navigation': {usePathname: () => pathname},
     './WorkspaceControls': {default: 'WorkspaceControls'},
     '@/lib/dialog-focus': {useDialogFocus() {}}, 'lucide-react': icons,
     '@/lib/market-browse': {ALL_INSTRUMENTS_HREF: directory, followMarketBrowseLink: e => followed.push(e)},
-  });
+    '@/lib/stock-comparison': compile(source('lib/stock-comparison.ts'), {}, {URLSearchParams}),
+  }, {URLSearchParams,window:{location:{pathname,hash,search}}});
   return {render, followed};
 }
 const core = ['/#market-rankings', '/#favorite-board-title', '/#holdings', '/#decision-review'];
@@ -46,6 +47,12 @@ test('mobile keeps four primary destinations visible and the actual secondary sh
   const h = mobile('/', '#holdings');
   let tree = h.render();
   assert.deepEqual(links(tree).map(n => n.props.href), core);
+  const fromComparison = mobile('/compare', '#compare-chart-title', '?items=KR:KRX:005930,US:NAS:AAPL&days=60&note=private');
+  const watch = new URL(links(fromComparison.render())[1].props.href, 'https://fixture.test/');
+  assert.equal(watch.hash, '#favorite-board-title');
+  assert.equal(watch.searchParams.get('days'), '60');
+  assert.equal(watch.searchParams.get('items'), 'KR:KRX:005930,US:NAS:AAPL');
+  assert(!watch.searchParams.has('note'));
   assert.equal(links(mobile('/', '').render()).find(n => n.props['aria-current'] === 'page').props.href, core[0]);
   assert.equal(links(mobile('/compare', '').render())[0].props.href, core[0], 'Explicit market link takes priority over a saved watchlist home');
   assert.equal(links(tree).find(n => n.props['aria-current'] === 'page').props.href, '/#holdings');

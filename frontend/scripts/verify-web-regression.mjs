@@ -28,7 +28,7 @@ const routes = [
   "/support", "/terms", "/privacy", "/account-deletion",
   "/operations", "/operations/workers", "/operations/personal", "/offline.html", "/404.html",
 ];
-const viewports = [[360,800], [390,844], [768,1024], [829,713], [1440,900]];
+const viewports = [[320,740], [360,800], [390,844], [430,932], [768,1024], [829,713], [1024,768], [1366,768], [1440,900]];
 const coreViews = [
   ["detail", "/?view=detail&symbol=005930&market=KR&exchange=KRX", ".instrument-heading"],
   ["watch", "/#favorite-board-title", ".watchlist-tools"],
@@ -295,7 +295,10 @@ try {
   console.log(await guestStorage());
   console.log(await chartPreparation());
   const results = [];
-  for (const [width,height] of viewports) {
+  const requested = process.env.STOCKPILOT_WIDTHS?.split(",").map(Number);
+  const selected = requested ? viewports.filter(([width]) => requested.includes(width)) : viewports;
+  assert(selected.length && (!requested || selected.length === requested.length), "Unknown or duplicate viewport");
+  for (const [width,height] of selected) {
     for (const dark of [true, false]) {
       const result = await sweep(width,height,dark);
       results.push(result);

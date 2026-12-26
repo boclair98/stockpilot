@@ -3,9 +3,11 @@
 import asyncio
 from datetime import UTC, datetime
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+import sqlalchemy as sa
+from app.models import AuditEvent, Position
 from app.routes import trading
 
 ORDERS = "/api/trading/orders"
@@ -35,7 +37,7 @@ def market(monkeypatch):
     def set_price(price, *, race=False):
         barrier = asyncio.Barrier(2) if race else None
 
-        def quote(*args):
+        def quote(*args, **kwargs):
             return {
                 "price": price,
                 "marketState": "LIVE",
@@ -222,3 +224,103 @@ async def test_changed_web_session_cannot_submit_or_read_receipts(
     )
     assert journal.status_code == 412
     await read(client, ASSETS, stale, 409)
+
+
+async def test_price_and_lot_validation_never_mutate_history(client, accounts, market):
+    owner, _ = accounts
+    for stock, price, wrong_tick in [(KR, 100_000, "100000.1"), (US, 231.17, "231.171")]:
+        market(price)
+        order = {**stock, "side": "BUY", "quantity": 2, "orderType": "LIMIT", "limitPrice": price}
+        for invalid in [
+            {"limitPrice": 0}, {"limitPrice": -5, "quantity": 1.5}, {"limitPrice": -5},
+            {"limitPrice": wrong_tick}, {"quantity": 1.5}, {"quantity": 0},
+            {"quantity": 10_001}, {"orderType": "STOP", "triggerPrice": wrong_tick},
+            {"orderType": "STOP_LIMIT", "triggerPrice": wrong_tick},
+            {"orderType": "STOP_LIMIT", "triggerPrice": price, "limitPrice": wrong_tick},
+            {"orderType": "MARKET", "quantity": 1.5, "limitPrice": None},
+        ]:
+            response = await client.post(
+                ORDERS, headers={**owner, "Idempotency-Key": str(uuid4())}, json={**order, **invalid}
+            )
+            assert response.status_code == 422, (invalid, response.text)
+    assert (await read(client, f"{ORDERS}/history", owner))["items"] == []
+    portfolio = await read(client, "/api/trading/portfolio", owner)
+    assert portfolio["positions"] == []
+    assert portfolio["cash"] == {"KRW": 100_000_000, "USD": 100_000}
+    assert portfolio["orderFees"] == {"commissionRate": 0.015, "krSellTaxRate": 0.2}
+
+    filled = await submit(client, owner, str(uuid4()), US, "BUY", 231.17)
+    assert filled.status_code == 201
+    receipt = filled.json()
+    assert receipt["symbol"] == "AAPL"
+    assert Decimal(receipt["executionAmounts"]["costs"]) == Decimal("0.0694")
+    assert Decimal(receipt["executionAmounts"]["net"]) == Decimal("462.4094")
+    history = await read(client, f"{ORDERS}/history", owner)
+    assert history["items"][0]["executionAmounts"] == receipt["executionAmounts"]
+
+
+async def test_distinct_sell_keys_cancel_and_retry_change_wallet_once(client, accounts, market, _engine):
+    owner, _ = accounts
+    market(100_000)
+    buy = await submit(client, owner, str(uuid4()), KR, "BUY", 100_000)
+    assert buy.status_code == 201
+    pending_key = str(uuid4())
+    pending = await submit(client, owner, pending_key, KR, "SELL", 101_000)
+    assert pending.status_code == 201 and pending.json()["status"] == "OPEN"
+    order_id = pending.json()["id"]
+    blocked = await submit(client, owner, str(uuid4()), KR, "SELL", 100_000)
+    assert blocked.status_code == 409
+    cancellations = await asyncio.gather(*(
+        client.delete(f"{ORDERS}/{order_id}", headers=owner) for _ in range(2)
+    ))
+    assert sorted(r.status_code for r in cancellations) == [200, 409]
+    retry = await submit(client, owner, pending_key, KR, "SELL", 101_000)
+    assert retry.status_code == 200 and retry.json()["status"] == "CANCELED"
+    assert retry.json()["id"] == order_id
+    after_cancel = await read(client, "/api/trading/portfolio", owner)
+    assert after_cancel["cash"]["KRW"] == 99_799_970
+    assert after_cancel["positions"][0]["sellCapacity"]["availableQuantity"] == 2
+    async with _engine.connect() as connection:
+        count = await connection.scalar(sa.select(sa.func.count()).select_from(AuditEvent).where(
+            AuditEvent.entity_id == UUID(order_id), AuditEvent.event_type == "ORDER_CANCELED"
+        ))
+        assert count == 1
+
+    market(110_000, race=True)
+    sales = await asyncio.gather(*(
+        submit(client, owner, str(uuid4()), KR, "SELL", 110_000) for _ in range(2)
+    ))
+    assert sorted(r.status_code for r in sales) == [201, 409]
+    sale = next(r.json() for r in sales if r.status_code == 201)
+    assert Decimal(sale["executionAmounts"]["costs"]) == 473
+    assert Decimal(sale["executionAmounts"]["net"]) == 219_527
+    positions = await read(client, "/api/trading/portfolio", owner)
+    assert positions["cash"]["KRW"] == 100_019_497 and not positions["positions"]
+    history = await read(client, f"{ORDERS}/history", owner)
+    assert sorted(row["status"] for row in history["items"]) == ["CANCELED", "FILLED", "FILLED"]
+
+
+async def test_existing_fractional_balance_can_be_closed_but_not_increased(
+    client, accounts, market, _engine
+):
+    owner, _ = accounts
+    market(200)
+    async with _engine.begin() as connection:
+        await connection.execute(sa.insert(Position).values(
+            owner_id=UUID(owner[OWNER]), symbol="AAPL", exchange="NAS",
+            quantity=Decimal("1.125"), average_price=Decimal("190"),
+        ))
+
+    async def order(quantity, key):
+        return await client.post(
+            ORDERS, headers={**owner, "Idempotency-Key": key},
+            json={**US, "quantity": quantity, "side": "SELL", "orderType": "LIMIT", "limitPrice": 200},
+        )
+
+    assert (await order(0.125, str(uuid4()))).status_code == 422
+    key = str(uuid4())
+    original = await order(1.125, key)
+    assert original.status_code == 201 and original.json()["status"] == "FILLED"
+    replay = await order(1.125, key)
+    assert replay.status_code == 200 and replay.json()["id"] == original.json()["id"]
+    assert (await read(client, "/api/trading/portfolio", owner))["positions"] == []

@@ -232,7 +232,6 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
       <label className="directory-size"><ListFilter size={16} aria-hidden="true" /><span>표시</span><select aria-label="한 페이지 종목 수" value={criteria.limit} onChange={event => navigate({limit: Number(event.target.value), page: 1})}>{[20,50,100].map(limit => <option key={limit} value={limit}>{limit}개씩</option>)}</select></label>
     </div>
     <DirectoryPresets criteria={criteria} onApply={navigate}/>
-    {extraSettings ? <div className="directory-extra-settings">{extraSettings}</div> : null}
   </>;
   const partialNotice = page?.partial ? <p className="directory-partial-note"><strong>일부 자료 미수신</strong> <span>{missingExchanges.length > 0 ? `${missingExchanges.map(item => exchangeName(criteria.market, item.exchange)).join(", ")} 자료를 받지 못했어요.` : "선택한 범위의 자료를 모두 받지 못했어요."} 받은 종목만 표시해요.</span></p> : null;
   const resultSummary = <div className="directory-result-summary" role="status" aria-atomic="true" ref={statusRef} tabIndex={-1}>
@@ -273,7 +272,6 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
     </section></> : null}
     <section className="directory-workspace" aria-label="전체 종목 탐색">
       {renderSearchHeader ? renderSearchHeader(searchToolbar) : searchToolbar}
-      {!criteria.q && recentInstruments ? <div className="search-card directory-recents">{recentInstruments}</div> : null}
       {beforeResults}
       {embedded ? <div className="directory-result-tools" onKeyDown={event => {
         if (event.key !== "Escape" || !panel || event.defaultPrevented) return;
@@ -286,6 +284,7 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
           {resultSummary}
           {partialNotice}
           <div className="directory-result-actions">
+            {extraSettings}
             <button className="directory-control directory-refresh" type="button" aria-label="전체 종목 새로 조회" title="전체 종목 새로 조회" aria-disabled={loading || refreshing} onClick={() => { if (!loading && !refreshing) retry(); }}><RefreshCw size={17} aria-hidden="true" /></button>
             <button className="directory-control" type="button" ref={coverageTrigger} aria-expanded={panel === "coverage"} aria-controls={`${panelId}-coverage`} onClick={() => setPanel(panel === "coverage" ? null : "coverage")}>자료 범위<ChevronDown size={14} aria-hidden="true" /></button>
             <button className="directory-control" type="button" ref={settingsTrigger} aria-expanded={panel === "settings"} aria-controls={`${panelId}-settings`} onClick={() => setPanel(panel === "settings" ? null : "settings")}><ListFilter size={16} aria-hidden="true" />조건<ChevronDown size={14} aria-hidden="true" /></button>
@@ -296,6 +295,7 @@ export default function StockDirectory({ embedded = false, comparison = [], onCo
         </div>
         <div className="directory-settings directory-tool-panel" id={`${panelId}-settings`} hidden={panel !== "settings"}>
           {filters}
+          {!criteria.q && recentInstruments ? <div className="search-card directory-recents">{recentInstruments}</div> : null}
         </div>
       </div> : <>
         {filters}

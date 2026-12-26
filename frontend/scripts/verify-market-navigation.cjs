@@ -43,6 +43,10 @@ async function navigationTests() {
     useCallback: fn => fn, document: {getElementById: () => null},
     startDetailReads() {}, cancelDetailReads() {}, quoteAttempt: 0,
     selectedIdentity: {current: a.id}, selectionRequest: {current: 0}, searchRequest: {current: 0},
+    orderPriceEdited: {current: {limit:true, trigger:true}},
+    observedQuotes: {current: new Map()}, returnQuotePending:null, returnedToOrder:null,
+    setReturnQuotePending(next){ctx.returnQuotePending=typeof next==='function'?next(ctx.returnQuotePending):next;},
+    setReturnedToOrder(next){ctx.returnedToOrder=next;},
     selected: a.id, searchQuery: '', searchResults: [], searchMarket: 'ALL', composingSearch: {current: false}, searching: false, searchFailed: false,
     location: new URL('https://example.test/'),
     history: {pushState: (...args) => pushes.push(args)},
@@ -168,7 +172,7 @@ async function searchTests() {
     requestJson: (url, options) => { const pending = deferred(); reads.push({url, options, ...pending}); return pending.promise; },
     isInstrument: value => value && typeof value.id === 'string',
   });
-  for (const name of ['SearchResults','SearchFailed','Searching']) {
+  for (const name of ['SearchResults','SearchFailed','Searching','SearchCoverage']) {
     const state = name[0].toLowerCase() + name.slice(1);
     ctx[`set${name}`] = value => { ctx[state] = value; };
   }
@@ -191,6 +195,12 @@ async function searchTests() {
   reads[2].reject(new Error('timeout')); await third;
   assert.equal(ctx.searchFailed, true); assert.equal(ctx.searching, false);
   stopThird();
+  const stopFourth = run();const fourth = timers.shift()();
+  reads[3].resolve({partial:true,items:[],total:0});await fourth;
+  assert(ctx.searchFailed && ctx.searchCoverage.partial);stopFourth();
+  const stopFifth = run();const fifth = timers.shift()();
+  reads[4].resolve({partial:false,items:[a],total:80});await fifth;
+  assert(!ctx.searchFailed && ctx.searchCoverage.total===80 && !ctx.searchCoverage.partial);stopFifth();
 }
 
 function nodes(tree) {

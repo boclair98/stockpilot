@@ -25,6 +25,10 @@ def _order(currency="USD", **values):
     "kind,quantity,limit,trigger,currency",
     [
         ("MARKET", "0.0000004", None, None, "USD"),
+        ("MARKET", "0.000001", None, None, "USD"),
+        ("LIMIT", "1.5", "345.67", None, "USD"),
+        ("STOP", "1", None, "100.001", "USD"),
+        ("STOP_LIMIT", "1", "72000", "71500.5", "KRW"),
         ("LIMIT", "1", "100.009", None, "USD"),
         ("STOP_LIMIT", "1", "72000.9", "71500", "KRW"),
         ("STOP", "1", None, "1.00001", "USD"),
@@ -57,8 +61,8 @@ async def test_invalid_precision_stops_before_quotes_or_writes(
     session.execute.assert_awaited_once()  # replay lookup only
 
 
-@pytest.mark.parametrize("quantity", ["0.000001", "10000.0000000"])
-async def test_representable_quantities_still_reach_quote_lookup(monkeypatch, quantity):
+@pytest.mark.parametrize("quantity", ["1.000000", "10000.0000000"])
+async def test_whole_share_boundaries_reach_quote_lookup(monkeypatch, quantity):
     payload = _order(orderType="LIMIT", quantity=quantity, limitPrice="100.0100")
     instrument = SimpleNamespace(exchange="NAS", currency="USD")
     monkeypatch.setattr(

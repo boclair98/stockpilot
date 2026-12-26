@@ -19,17 +19,23 @@ const shortDate = (value: string) =>
   }).format(new Date(`${value}T00:00:00+09:00`));
 
 export default function MarketIndexChart({
+  market = "KR",
   initialData = null,
   getLatestSnapshot,
   onSnapshot,
   compactOnMobile = false,
 }: {
+  market?: "KR" | "US";
   initialData?: IndexData | null;
   getLatestSnapshot?: () => IndexData | null;
   onSnapshot?: (snapshot: IndexData) => void;
   compactOnMobile?: boolean;
 }) {
-  const [data, setData] = useState<IndexData | null>(() => indexSnapshot(initialData));
+  const us = market === "US";
+  const name = us ? "다우존스" : "KOSPI";
+  const region = us ? "미국" : "국내";
+  const cacheKey = us ? "stockpilot_dji_snapshot" : "stockpilot_kospi_snapshot";
+  const [data, setData] = useState<IndexData | null>(() => indexSnapshot(initialData, name));
   const [loading, setLoading] = useState(!initialData);
   const [refreshing, setRefreshing] = useState(false);
   const [inspectedDate, setInspectedDate] = useState<string | null>(null);
@@ -40,14 +46,14 @@ export default function MarketIndexChart({
     let active = true;
     let controller: AbortController | null = null;
     let hydrateTimer: number | null = null;
-    const bootstrap = indexSnapshot(initialData);
+    const bootstrap = indexSnapshot(initialData, name);
     // The responsive workspace can move this chart between view branches.
     // Keep a newer successful fetch when it remounts in the same workspace.
     const retained = getLatestSnapshot?.();
     const initial = retained?.points.length && (
       !bootstrap?.points.length || Date.parse(retained.asOf) >= Date.parse(bootstrap.asOf)
     ) ? retained : bootstrap;
-    const saveSnapshot = (next: IndexData) => { try { localStorage.setItem("stockpilot_kospi_snapshot",JSON.stringify(next)); } catch { /* Restricted storage does not stop market data. */ } };
+    const saveSnapshot = (next: IndexData) => { try { localStorage.setItem(cacheKey,JSON.stringify(next)); } catch { /* Restricted storage does not stop market data. */ } };
     if (initial?.points.length) {
       saveSnapshot(initial);
       hydrateTimer = window.setTimeout(() => {
@@ -59,15 +65,15 @@ export default function MarketIndexChart({
     } else {
       try {
         const cached = indexSnapshot(JSON.parse(
-          localStorage.getItem("stockpilot_kospi_snapshot") || "null",
-        ));
-        if (cached?.points?.length) {
+          localStorage.getItem(cacheKey) || "null",
+        ), name);
+        if (cached?.points?.length && Date.now() - Date.parse(cached.asOf) < 7 * 86400_000) {
           hydrateTimer = window.setTimeout(() => {
             if (active) setData({ ...cached, stale: true });
           }, 0);
         }
       } catch {
-        try { localStorage.removeItem("stockpilot_kospi_snapshot"); } catch { /* Storage may be unavailable. */ }
+        try { localStorage.removeItem(cacheKey); } catch { /* Storage may be unavailable. */ }
       }
     }
 
@@ -79,12 +85,13 @@ export default function MarketIndexChart({
       else setRefreshing(true);
       setError("");
       try {
-        const payload = await requestJson<unknown>("/api/trading/kospi", {
+        const payload = await requestJson<unknown>(us ? "/api/trading/dow" : "/api/trading/kospi", {
           cache: "default",
           signal: current.signal,
         });
-        const next = parseIndexData(payload);
+        const next = parseIndexData(payload, name);
         if (active && !current.signal.aborted) {
+          if (hydrateTimer !== null) window.clearTimeout(hydrateTimer);
           setData(next);
           if (next.points?.length) {
             onSnapshot?.(next);
@@ -108,13 +115,16 @@ export default function MarketIndexChart({
 
     if (!initial?.points.length || attempt > 0) void load(!initial);
     const interval = window.setInterval(() => void load(false), 300_000);
+    const retryOnline = () => void load(false);
+    window.addEventListener("online", retryOnline);
     return () => {
       active = false;
       controller?.abort();
       if (hydrateTimer !== null) window.clearTimeout(hydrateTimer);
       window.clearInterval(interval);
+      window.removeEventListener("online", retryOnline);
     };
-  }, [initialData, getLatestSnapshot, onSnapshot, attempt]);
+  }, [initialData, getLatestSnapshot, onSnapshot, attempt, name, cacheKey, us]);
 
   const chart = useMemo(() => {
     const points = data?.points || [];
@@ -160,14 +170,14 @@ export default function MarketIndexChart({
     : null;
 
   return (
-    <section className="market-index-card" aria-label="국내 주가지수 KOSPI">
+    <section className="market-index-card" aria-label={`${region} 주가지수 ${name}`}>
       <div className="market-index-copy">
         <span className="index-kicker">
-          <Activity size={14} /> 국내 대표 지수
+          <Activity size={14} /> {region} 대표 지수
         </span>
         <div className="index-title">
           <div>
-            <h2 id="kospi-title">{data?.name || "KOSPI"}</h2>
+            <h2 id={us ? "dow-title" : "kospi-title"}>{name}</h2>
             <strong>{data?.value ? number.format(data.value) : "—"}</strong>
           </div>
           {data?.value ? (
@@ -177,9 +187,9 @@ export default function MarketIndexChart({
             </span>
           ) : null}
         </div>
-        <p>최근 30거래일 일별 종가</p>
+        <p>{points.length ? `${points.at(-1)?.date}까지 · ${points.length}거래일` : `${region} 일별 지수`}</p>
         <small title={data?.source || "KIS Open API"}>
-          5분마다 갱신
+          5분마다 조회
           {updated && data ? <> · <time dateTime={data.asOf}>{updated}</time></> : null}
           {data?.stale || error ? " · 이전 자료" : ""}
         </small>
@@ -187,9 +197,9 @@ export default function MarketIndexChart({
 
       {compactOnMobile ? <div className="market-index-handset">
         <div className="index-handset-meta">
-          <span className="index-handset-name">{data?.name || "KOSPI"} <span>국내 지수</span></span>
+          <span className="index-handset-name">{name} <span>{region} 지수</span></span>
           <span className="index-handset-time">
-            {data && updated ? <><time dateTime={data.asOf}>{updated}</time> 기준{data.stale || error ? " · 이전 자료" : ""}</> : loading ? "지수 조회 중" : "지수 확인 필요"}
+            {data && updated ? <><time dateTime={data.asOf}>{updated}</time> 조회{data.stale || error ? " · 이전 자료" : ""}</> : loading ? "지수 조회 중" : "지수 조회 실패"}
           </span>
         </div>
         <div className="index-handset-quote">
@@ -200,7 +210,7 @@ export default function MarketIndexChart({
       <div className="market-index-visual">
         {loading && !data ? (
           <div className="index-state">
-            <RefreshCw className="spin" size={17} /> KOSPI 지수를 불러오고
+            <RefreshCw className="spin" size={17} /> {name} 지수를 불러오고
             있어요
           </div>
         ) : chart && data?.points.length ? (
@@ -210,7 +220,7 @@ export default function MarketIndexChart({
               viewBox={`0 0 ${chart.width} ${chart.height}`}
               preserveAspectRatio="none"
               role="img"
-              aria-label={`최근 30거래일 ${data.name} 지수 그래프`}
+              aria-label={`최근 ${points.length}거래일 ${data.name} 지수 그래프`}
             >
               <defs>
                 <linearGradient id="kospi-area" x1="0" y1="0" x2="0" y2="1">
@@ -241,7 +251,7 @@ export default function MarketIndexChart({
               {marker && <path className="index-marker" d={`M${marker.x} ${marker.y}h0`} />}
             </svg>
             {compactOnMobile && points.length > 1 && selected ? (
-              <input type="range" className="index-scrubber" aria-label="KOSPI 거래일별 종가"
+              <input type="range" className="index-scrubber" aria-label={`${name} 거래일별 종가`}
                 min={0} max={points.length - 1} value={cursor < 0 ? points.length - 1 : cursor}
                 aria-valuetext={`${selected.date} 종가 ${number.format(selected.close)}`}
                 onChange={event => setInspectedDate(points[event.currentTarget.valueAsNumber].date)}
@@ -271,14 +281,14 @@ export default function MarketIndexChart({
           </>
         ) : (
           <div className="index-state">
-            장 운영 시간 또는 KIS 연결 상태를 확인하고 있어요.
+            {error ? "지수를 조회하지 못했어요. 새로고침으로 다시 시도하세요." : "표시할 지수 내역이 없어요."}
           </div>
         )}
         {refreshing || loading && data ? (
           <RefreshCw className="index-refresh spin" size={14} />
         ) : null}
       </div>
-      <button type="button" className="index-refresh-button" aria-label="KOSPI 지수 다시 조회" disabled={loading || refreshing} onClick={() => setAttempt(value => value + 1)}><RefreshCw size={14} className={refreshing ? "spin" : ""} aria-hidden="true"/></button>
+      <button type="button" className="index-refresh-button" aria-label={`${name} 지수 다시 조회`} disabled={loading || refreshing} onClick={() => setAttempt(value => value + 1)}><RefreshCw size={14} className={refreshing ? "spin" : ""} aria-hidden="true"/></button>
       {error ? <p className="index-read-error" role="status">{data ? "최근 자료를 확인하지 못했어요. 이전 자료를 표시해요." : error}<button type="button" onClick={() => setAttempt(value => value + 1)}>다시 조회</button></p> : null}
     </section>
   );

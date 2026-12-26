@@ -128,7 +128,7 @@ async function verify(width, theme, flow = false) {
     await button(p.locator(".ranked-market-switch"), "미국").click();
     await idle();
     const robinhood = button(board, "로빈후드 상세 보기");
-    assert.equal(await robinhood.locator(".company-change span").innerText(), "-$2.00");
+    assert.equal(await robinhood.locator(".company-change span").innerText(), "-US$2.00");
     assert.equal(await robinhood.locator(".company-change strong").innerText(), "-2.00%");
     await button(board, "찰스 슈왑 비교 추가").click();
     const href = await p.locator(".ranking-comparison-action a").getAttribute("href");

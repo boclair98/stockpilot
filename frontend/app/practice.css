@@ -34,10 +34,8 @@
 .ohlc b { color: #4e5968; font-size: 9px; }
 .next-day { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 12px; border: 0; border-radius: 12px; background: #191f28; color: #fff; font-size: 10px; font-weight: 850; cursor: pointer; }
 .next-day:disabled { background: #d6dbe0; }
-.replay-result { padding: 17px; border-radius: 16px; background: linear-gradient(145deg, #202a36, #151b23); color: #fff; }
-.replay-result small { color: #aab4c0; font-size: 8px; }
-.replay-result strong { display: block; margin: 7px 0; font-size: 29px; }
-.replay-result > span { color: #aab4c0; font-size: 9px; }
+.practice-app .replay-result { padding: 14px; border-radius: 12px; background: var(--ws-soft); color: var(--ws-ink); }
+.practice-app .replay-result strong { display: block; margin: 4px 0; font-size: 1.75rem; }
 .replay-balance { display: grid; gap: 1px; margin: 12px 0; border-radius: 13px; background: #f0f2f4; overflow: hidden; }
 .replay-balance > span { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: #fafbfc; }
 .replay-balance small { color: #8a949f; font-size: 8px; }
@@ -48,14 +46,10 @@
 .replay-actions button { min-height: 42px; border: 0; border-radius: 11px; color: #fff; font-size: 10px; font-weight: 850; cursor: pointer; }
 .replay-actions button:first-child { background: #f04452; }
 .replay-actions button:last-child { background: #3182f6; }
-.replay-notice { margin: 8px 0 0; padding: 8px; border-radius: 9px; background: #eef6ff; color: #3172c8; font-size: 8px; text-align: center; }
+.practice-app .replay-notice { margin: 12px 0 0; padding: 12px; border-radius: 10px; background: var(--ws-tint); color: var(--ws-ink); font-size: .9375rem; font-weight: 650; line-height: 1.55; }
 .reset-replay { width: 100%; display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 8px; padding: 8px; border: 0; background: transparent; color: #89939e; font-size: 8px; cursor: pointer; }
-.replay-trades { display: grid; gap: 5px; margin-top: 8px; padding-top: 12px; border-top: 1px solid #edf0f2; }
-.replay-trades > b { margin-bottom: 3px; font-size: 9px; }
-.replay-trades > span { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 8px; background: #f8fafb; font-size: 8px; }
-.replay-trades em { color: #3182f6; font-style: normal; font-weight: 850; }
-.replay-trades small { color: #7b8692; }
-.replay-trades p { margin: 7px 0; color: #98a1ab; font-size: 8px; }
+.replay-trades { display: grid; gap: 8px; margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--ws-line); }
+.replay-trades p { margin: 0; color: var(--ws-muted); font-size: .875rem; }
 .practice-footer { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 35px 18px 0; padding-top: 20px; border-top: 1px solid #e3e7ea; color: #8a949f; font-size: 9px; }
 @media (max-width: 780px) { .practice-grid { grid-template-columns: 1fr; } .practice-hero > svg { display: none; } }
 @media (max-width: 520px) { .practice-topbar { height: 62px; padding: 0 12px; } .practice-topbar nav a svg { display: none; } .practice-hero { min-height: auto; margin: 5px 10px 12px; padding: 30px 24px; border-radius: 22px; } .practice-hero h1 { font-size: 30px; } .practice-presets { grid-template-columns: 1fr 1fr; margin: 0 10px 12px; } .practice-grid, .practice-loading { margin-right: 10px; margin-left: 10px; } .replay-market, .replay-account { padding: 15px; } .replay-chart { height: 220px; } .ohlc { grid-template-columns: 1fr 1fr; } }

@@ -36,6 +36,7 @@ from app.core.order_integrity import normalize_idempotency_key, request_fingerpr
 from app.core.practice import optional_practice_identity, require_practice_identity
 from app.core.traffic import traffic_store
 from app.models import Position, ProtectionPlan, TradeOrder, TradingAccount
+from app.routes.order_history import execution_amounts
 from app.routes.order_history import router as order_history_router
 from app.services.audit import record_audit
 from app.services.execution_quality import fill_tick, simulated_fill
@@ -120,6 +121,14 @@ async def _renew_websocket_slot(scope: str, token: str) -> None:
             scope, token, settings.websocket_lease_seconds
         ):
             return
+
+
+def order_fees() -> dict[str, float]:
+    """Percentage points for both the rules page and the current ticket."""
+    return {
+        "commissionRate": float(settings.simulation_fee_rate * 100),
+        "krSellTaxRate": float(settings.simulation_kr_sell_tax_rate * 100),
+    }
 
 
 def simulation_charges(
@@ -513,17 +522,34 @@ def _check_storage_precision(quantity: Decimal, *prices: Decimal | None) -> None
             raise HTTPException(422, "가격은 정수 14자리, 소수점 이하 4자리까지 입력하세요.")
 
 
+def _check_price_tick(currency: str, label: str, price: Decimal | None) -> None:
+    if price is not None and price != price.quantize(fill_tick(currency)):
+        unit = "1원" if currency == "KRW" else "0.01달러"
+        particle = "는" if label == "지정가" else "은"
+        raise HTTPException(422, f"{label}{particle} {unit} 단위로 입력하세요.")
+
+
+def _check_order_lot(quantity: Decimal, available: Decimal | None = None) -> None:
+    # An older position or a stock split can leave a fractional balance.
+    # Only closing the entire unreserved amount may use that fraction.
+    if quantity != quantity.to_integral_value() and quantity != available:
+        raise HTTPException(422, "수량은 1주 단위로 입력하세요. 소수 보유분은 매도 가능 수량 전부를 입력하세요.")
+
+
 def order_receipt(
     row: TradeOrder, currency: str, *, replayed: bool = False
 ) -> dict:
     receipt = {
         "id": str(row.id),
+        "symbol": row.symbol,
+        "exchange": row.exchange,
         "status": row.status,
         "side": row.side,
         "quantity": float(row.quantity),
         "executionGross": format(row.fill_price * row.quantity, "f")
         if row.status == "FILLED" and row.fill_price is not None
         else None,
+        "executionAmounts": execution_amounts(row),
         "fillPrice": float(row.fill_price) if row.fill_price else None,
         "currency": currency,
         "replayed": replayed,
@@ -550,7 +576,9 @@ def order_receipt(
 
 @router.get("/quotes")
 async def quotes(response: Response) -> list[dict]:
-    response.headers["Cache-Control"] = "public, max-age=1, s-maxage=2, stale-while-revalidate=30"
+    # Public quote reads and paper orders share the same bounded service cache.
+    # A second stale-while-revalidate layer can revive a superseded quote.
+    response.headers["Cache-Control"] = "no-store"
     return await kis_market.shared_snapshot(top_only=True)
 
 
@@ -614,9 +642,8 @@ async def search(
     market: str = Query(default="ALL", pattern="^(ALL|KR|US)$"),
     limit: int = Query(default=20, ge=1, le=30),
 ) -> dict:
-    response.headers["Cache-Control"] = "public, max-age=60, s-maxage=300, stale-while-revalidate=3600"
-    items = await instrument_catalog.search(q, market, limit)
-    return {"query": q, "total": len(items), "items": items}
+    response.headers["Cache-Control"] = "no-store"
+    return await instrument_catalog.search_page(q, market, limit)
 
 
 @router.get("/quote")
@@ -626,10 +653,14 @@ async def quote(
     market: str = Query(pattern="^(KR|US)$"),
     exchange: str = Query(min_length=3, max_length=8),
 ) -> dict:
-    response.headers["Cache-Control"] = "public, max-age=1, s-maxage=2, stale-while-revalidate=30"
+    # The order endpoint shares fetch_quote's cache. An HTTP cache would
+    # extend its lifetime for detail and comparison reads only.
+    response.headers["Cache-Control"] = "no-store"
     instrument = await instrument_catalog.get(symbol, market, exchange)
     if not instrument:
-        raise HTTPException(404, "종목을 찾을 수 없습니다.")
+        raise HTTPException(
+            404, "종목을 찾을 수 없습니다.", headers={"Cache-Control": "no-store"},
+        )
     current = await kis_market.fetch_quote(instrument)
     if not current:
         raise HTTPException(
@@ -673,8 +704,7 @@ async def simulation_rules(response: Response) -> dict:
         "isSimulation": settings.trading_mode.upper() == "SIMULATION",
         "initialCash": {"KRW": 100_000_000, "USD": 100_000},
         "fees": {
-            "commissionRate": float(settings.simulation_fee_rate * 100),
-            "krSellTaxRate": float(settings.simulation_kr_sell_tax_rate * 100),
+            **order_fees(),
             "slippage": "실제 호가 스프레드·수량·시장별 변동성을 반영한 결정적 시뮬레이션",
         },
         "orderTypes": [
@@ -799,6 +829,15 @@ async def kospi(response: Response) -> dict:
     return await kis_market.kospi_history()
 
 
+@router.get("/dow")
+async def dow(response: Response) -> dict:
+    result = await kis_market.dow_history()
+    if not result:
+        raise HTTPException(503, "다우 지수 조회가 지연되고 있어요.", headers={"Cache-Control": "no-store"})
+    response.headers["Cache-Control"] = "public, max-age=60, s-maxage=120"
+    return result
+
+
 @router.get("/portfolio")
 async def portfolio(
     request: Request,
@@ -812,6 +851,7 @@ async def portfolio(
         return {
             "authenticated": False,
             "cash": {"KRW": 100_000_000, "USD": 100_000},
+            "orderFees": order_fees(),
             "positions": [],
             "orders": [],
             "protections": [],
@@ -927,6 +967,7 @@ async def portfolio(
         **({"webOwner": str(owner)} if not request.headers.get("x-stockpilot-practice") else {}),
         "authenticated": True,
         "cash": {"KRW": float(wallet.cash_krw), "USD": float(wallet.cash)},
+        "orderFees": order_fees(),
         "positions": position_rows,
         "positionCoverageComplete": position_coverage_complete,
         "estimatedPositions": estimated_positions,
@@ -1078,11 +1119,10 @@ async def order(
         return replay
     # Replays of orders accepted before the precision checks keep their receipt.
     _check_storage_precision(payload.quantity, payload.limitPrice, payload.triggerPrice)
-    if order_type in {"LIMIT", "STOP_LIMIT"} and payload.limitPrice is not None:
-        tick = fill_tick(instrument.currency)
-        if payload.limitPrice != payload.limitPrice.quantize(tick):
-            unit = "1원" if instrument.currency == "KRW" else "0.01달러"
-            raise HTTPException(422, f"지정가는 {unit} 단위로 입력하세요.")
+    if side == "BUY":
+        _check_order_lot(payload.quantity)
+    _check_price_tick(instrument.currency, "지정가", payload.limitPrice)
+    _check_price_tick(instrument.currency, "감시 가격", payload.triggerPrice)
     quote = await kis_market.fetch_quote(instrument)
     if not quote:
         raise HTTPException(503, "KIS 시세를 아직 수신하지 못했습니다.")
@@ -1093,6 +1133,7 @@ async def order(
         if (replay := await replay_response()) is not None:
             return replay
         held, reserved = await sell_capacity(session, owner, symbol, instrument.exchange)
+        _check_order_lot(payload.quantity, _available_sell_quantity(held, reserved))
         _, error = sell_quantity_error(held, reserved, payload.quantity)
         if error:
             raise HTTPException(409, error)
@@ -1236,6 +1277,9 @@ async def create_protection(
     )
     if not instrument:
         raise HTTPException(404, "종목을 찾을 수 없습니다.")
+    _check_order_lot(payload.quantity)
+    _check_price_tick(instrument.currency, "익절 가격", payload.takeProfitPrice)
+    _check_price_tick(instrument.currency, "손절 가격", payload.stopLossPrice)
     if payload.takeProfitPrice <= payload.stopLossPrice:
         raise HTTPException(422, "익절 가격은 손절 가격보다 높아야 합니다.")
     quote = await kis_market.fetch_quote(instrument)

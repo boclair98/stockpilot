@@ -5,7 +5,7 @@ import binascii
 import hashlib
 import json
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -91,6 +91,27 @@ def _day_boundary(value: str | None, *, next_day: bool = False):
         ) from exc
 
 
+def execution_amounts(row: TradeOrder) -> dict | None:
+    """Match NUMERIC scales on the first response and every later read."""
+    if row.status != "FILLED" or row.fill_price is None or row.side not in ("BUY", "SELL"):
+        return None
+    if row.fee is None or row.tax is None:
+        return None
+    # The immediate response precedes a database reload. Match the per-column
+    # rounding of the history row without rounding the underlying wallet twice.
+    scale = Decimal("0.0001")
+    gross = Decimal(row.fill_price) * Decimal(row.quantity)
+    costs = Decimal(row.fee).quantize(scale, ROUND_HALF_UP) + Decimal(row.tax).quantize(scale, ROUND_HALF_UP)
+    return {
+        "gross": format(gross, ".10f"),
+        "costs": format(costs, "f"),
+        "net": format(gross + costs if row.side == "BUY" else gross - costs, ".10f"),
+        "realized": format(Decimal(row.realized_pnl).quantize(scale, ROUND_HALF_UP), "f")
+        if row.side == "SELL" and row.realized_pnl is not None
+        else None,
+    }
+
+
 def _row(row: TradeOrder) -> dict:
     market = (
         "KR"
@@ -105,19 +126,7 @@ def _row(row: TradeOrder) -> dict:
         item = instrument_catalog.get_cached(row.symbol, "KR", "KRX")
     filled = row.status == "FILLED" and row.fill_price is not None
     gross = Decimal(row.fill_price) * Decimal(row.quantity) if filled else None
-    amounts = None
-    if gross is not None and currency and row.side in ("BUY", "SELL"):
-        # Decimal strings keep sub-cent costs and fractional quantities intact
-        # across pages. This is a trade breakdown, not a cash ledger entry.
-        costs = row.fee + row.tax
-        amounts = {
-            "gross": format(gross, "f"),
-            "costs": format(costs, "f"),
-            "net": format(gross + costs if row.side == "BUY" else gross - costs, "f"),
-            "realized": format(row.realized_pnl, "f")
-            if row.side == "SELL" and row.realized_pnl is not None
-            else None,
-        }
+    amounts = execution_amounts(row) if currency else None
     return {
         "id": str(row.id),
         "symbol": row.symbol,

@@ -46,7 +46,7 @@ function subscribe(callback: () => void) {
     window.removeEventListener("stockpilot:display", callback);
   };
 }
-function useDisplay() {
+export function useDisplay() {
   const snapshot = useSyncExternalStore(subscribe, read, () => defaultSnapshot);
   const { dark, largeText, compact, privateMode } = parse(snapshot);
   useEffect(() => {

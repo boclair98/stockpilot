@@ -68,7 +68,7 @@ test('timed-out read is never replayed and existing price alert draft is retaine
 test('guest dashboard after session expiry hides private rows and mutation actions',async t=>{
   const h=await ready(t,dashboard([alert(1)]));h.click('알림 목록 다시 조회');await h.flush();
   h.respond(1,dashboard([],{authenticated:false}));await h.flush();
-  assert(h.text().includes('로그인하면 나만의 투자 도구'));assert.equal(h.nodes().filter(node=>node.type==='article').length,0);
+  assert(h.text().includes('목표 가격과 도달 기록을 계정에 저장하려면 로그인'));assert.equal(h.nodes().filter(node=>node.type==='article').length,0);
   assert(!h.button('도달한 알림 모두 읽음'));
 });
 

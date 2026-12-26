@@ -59,6 +59,15 @@ function NotebookEditor({
   const [error, setError] = useState("");
   const editRevision = useRef(0);
   const saveLock = useRef(false);
+  useEffect(() => {
+    if (typeof location === "undefined" || location.hash !== "#instrument-review") return;
+    const frame = requestAnimationFrame(() => {
+      const title = document.getElementById("decision-title");
+      title?.focus({preventScroll: true});
+      title?.scrollIntoView({behavior: "instant", block: "start"});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -109,11 +118,12 @@ function NotebookEditor({
         setError("이 브라우저에 저장된 메모가 없어요.");
         return;
       }
+      if (displayed && displayed !== local && !window.confirm("현재 편집 중인 내용을 이 브라우저의 메모로 바꿀까요? 계정 기록은 저장을 눌러야 바뀌어요.")) return;
       editRevision.current++;
       setDraft(local.slice(0, 1200));
       setDirty(true);
       setSaved(false);
-      setSaveNotice("");
+      setSaveNotice("이 브라우저의 메모를 불러왔어요. 내용을 확인하고 기록 저장을 누르면 계정에 반영돼요.");
       setError("");
     } catch {
       setError("브라우저 기록을 읽지 못했어요.");
@@ -122,7 +132,7 @@ function NotebookEditor({
   return (
     <section className="decision-notebook" aria-labelledby="decision-title">
       <header>
-        <h2 id="decision-title"><BookOpen size={18} aria-hidden="true" /> 나의 판단 기록</h2>
+        <h2 id="decision-title" tabIndex={-1}><BookOpen size={18} aria-hidden="true" /> 나의 판단 기록</h2>
         <small>
           {cloud.authenticated === true
             ? "내 계정에 저장"
@@ -184,7 +194,9 @@ function NotebookEditor({
           이 브라우저의 메모 가져오기
         </button>
       ) : null}
-      <p className="comparison-basis">불러온 최근 전체 주문 최대 30건 중 이 종목의 최대 20건을 표시해요. <a href="#decision-review">전체 투자 기록 확인</a></p>
+      <p className="comparison-basis">{cloud.authenticated === false
+        ? "로그인해도 메모가 자동으로 옮겨지지 않아요. 같은 브라우저에서 이 종목의 메모를 가져온 뒤 저장하세요."
+        : "최근 모의주문 30건 중 이 종목의 주문을 최대 20건까지 표시해요."} <a href="#decision-review">전체 투자 기록 확인</a></p>
       <ol className="decision-events">
         {events.length ? (
           events.slice(0, 20).map((o) => (
@@ -200,10 +212,10 @@ function NotebookEditor({
                   {labels[o.status] || o.status}
                 </small>
               </div>
-              <strong>
+              <strong className="private-value">
                 {o.fillPrice === null
                   ? "미체결"
-                  : o.fillPrice.toLocaleString("ko-KR")}
+                  : o.fillPrice.toLocaleString("ko-KR", {style: "currency", currency: ["KRX", "NXT"].includes(o.exchange) ? "KRW" : "USD"})}
               </strong>
             </li>
           ))

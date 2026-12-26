@@ -30,7 +30,7 @@ function harness(file, initialProps = {}, failCanvas = false) {
     requestAnimationFrame:fn=>{const id=++timer;timers.set(id,{fn,ms:16});return id;},cancelAnimationFrame:id=>timers.delete(id),
     setTimeout(fn,ms){const id=++timer;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),
     localStorage:{getItem(){throw Error("blocked storage");},setItem(){throw Error("blocked storage");},removeItem(){throw Error("blocked storage");}},
-    window:{matchMedia:()=>({addEventListener(){},removeEventListener(){}}),setTimeout:fn=>{const id=++timer;timers.set(id,{fn,ms:0});return id;},clearTimeout:id=>timers.delete(id),setInterval:()=>999,clearInterval(){}},
+    window:{addEventListener(){},removeEventListener(){},matchMedia:()=>({addEventListener(){},removeEventListener(){}}),setTimeout:fn=>{const id=++timer;timers.set(id,{fn,ms:0});return id;},clearTimeout:id=>timers.delete(id),setInterval:()=>999,clearInterval(){}},
     document:{activeElement:previousFocus,body:{style:{overflow:"auto"}},documentElement:{}},
     ResizeObserver:class {observe(){observations.resize++;}disconnect(){observations.disconnected++;}},MutationObserver:class{observe(){observations.theme++;}disconnect(){observations.disconnected++;}},
     getComputedStyle:()=>({getPropertyValue:key=>({"--ws-up":"#cf3553","--ws-down":"#2763ce","--ws-brand":"#4053c4","--ws-line":"#e4e7ef","--ws-muted":"#58667a"})[key]||""}),

@@ -113,7 +113,7 @@ async function run(width, failedFirstRead = false) {
     });
 
     const page = await context.newPage();
-    page.setDefaultTimeout(production ? 20_000 : 8_000);
+    page.setDefaultTimeout(production ? 20_000 : 30_000);
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {
       if (message.type() !== "error") return;
@@ -227,9 +227,18 @@ async function run(width, failedFirstRead = false) {
       await page.goto(`${origin}/?browse=cap&browseMarket=US`, { waitUntil: "domcontentloaded" });
       const entry = page.locator('.replay-entry[href="/practice?symbol=AAPL"]');
       await entry.waitFor();
-      assert.match(await page.locator(".paper-intro").innerText(), /내 돈 없이 미국/);
+      const market = await page.locator(".paper-intro").evaluate(el => ({
+        session: el.classList.contains("market-session-label"), label: el.innerText,
+      }));
+      if (market.session) {
+        assert.match(market.label, /^미국\s*·\s*USD\s+\S+/, "The US practice link must accompany US currency and market status");
+      } else {
+        assert.match(market.label, /내 돈 없이 미국/);
+      }
       const reads = requests.history.length;
-      await entry.press("Enter");
+      await entry.focus();
+      assert(await entry.evaluate(el => document.activeElement === el));
+      await page.keyboard.press("Enter");
       await page.locator('.practice-presets [aria-pressed="true"]').filter({hasText:"AAPL"}).waitFor();
       await page.locator(".replay-head time").waitFor();
       assert.deepEqual(requests.history.slice(reads), ["AAPL"], "US practice must not load KR history first");

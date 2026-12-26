@@ -82,7 +82,8 @@ test("whole-universe tab stays in the market, avoids ranking reads and restores 
 test("catalog comparison selection persists across countries and ranking tabs without extra quotes",async t=>{
  const h=harness();t.after(h.unmount);h.render();await h.flush();h.respond(0,page([kr()]));await h.flush();
  h.click("전체 종목");await h.flush();let catalog=h.nodes().find(n=>n.type==="catalog");assert.equal(catalog.props.onCompare,undefined);
- assert.equal(text(catalog.props.extraSettings), "목록에서 비교 종목 고르기");
+ assert.equal(text(catalog.props.extraSettings), "종목 비교");
+ assert.equal(catalog.props.extraSettings.props["aria-label"], "목록에서 비교 종목 고르기");
  catalog.props.extraSettings.props.onClick();await h.flush();catalog=h.nodes().find(n=>n.type==="catalog");catalog.props.onCompare(kr());await h.flush();
  h.click("미국");await h.flush();catalog=h.nodes().find(n=>n.type==="catalog");assert.equal(catalog.props.comparison.length,1);catalog.props.onCompare(us());await h.flush();
  assert(h.nodes().some(n=>n.type==="a"&&n.props.href?.includes("items=KR%3AKRX%3A005930%2CUS%3ANAS%3AAAPL")));assert.equal(h.requests.length,1);

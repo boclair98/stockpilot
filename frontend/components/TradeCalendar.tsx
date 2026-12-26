@@ -64,7 +64,7 @@ export default function TradeCalendar({ authenticated, onSelectDate, context, on
   if (!authenticated) return <section className="trade-calendar" aria-label="매매 캘린더"><div className="trade-calendar-body trade-calendar-state"><h3>나의 매매를 달력으로 확인해요</h3><p>로그인하면 날짜별 체결과 실현손익을 확인할 수 있어요.</p><a href="/api/auth/google/login?return_to=%2F%3Fview%3Drecords%23decision-review">로그인하고 확인하기</a></div></section>;
   return <section className="trade-calendar" aria-label="매매 캘린더">
     <header className="trade-calendar-toggle">
-      <span><CalendarDays size={21} aria-hidden="true"/><b>매매 캘린더</b><small>날짜별 체결과 실현손익</small></span>
+      <span><CalendarDays size={21} aria-hidden="true"/><b>매매 캘린더</b><small>한국시간 체결일 기준 · 원화와 달러 별도</small></span>
     </header>
     <div className="trade-calendar-body">
       <div className="trade-calendar-controls">

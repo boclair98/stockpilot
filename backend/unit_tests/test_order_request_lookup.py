@@ -17,7 +17,8 @@ async def test_lookup_is_scoped_read_only_and_not_cached():
     key = str(uuid4())
     row = SimpleNamespace(
         id=uuid4(), status="FILLED", side="SELL", quantity=Decimal("1.000005"),
-        exchange="NAS", fill_price=Decimal("123.45"), risk_code=None,
+        symbol="AAPL", exchange="NAS", fill_price=Decimal("123.45"), risk_code=None,
+        fee=Decimal("0.0185"), tax=Decimal("0"), realized_pnl=None,
         reference_price=None, spread_bps=None, slippage_bps=None,
         participation_rate=None, reject_reason=None,
     )
@@ -48,6 +49,7 @@ async def test_lookup_is_scoped_read_only_and_not_cached():
         assert response.json()["side"] == "SELL"
         assert response.json()["quantity"] == 1.000005
         assert Decimal(response.json()["executionGross"]) == Decimal("123.45061725")
+        assert Decimal(response.json()["executionAmounts"]["net"]) == Decimal("123.43211725")
         assert response.json()["currency"] == "USD"
         assert response.json()["replayed"] is True
         app.dependency_overrides[require_practice_identity] = other_override

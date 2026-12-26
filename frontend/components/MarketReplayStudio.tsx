@@ -1,404 +1,276 @@
 "use client";
 
+import { Check, ChevronDown, Copy, RefreshCw, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useDisplay } from "@/components/WorkspaceControls";
+import { requestJson } from "@/lib/reliable-request";
+import { chartPrice, parseStockHistory, type ChartIdentity, type StockHistory } from "@/lib/stock-chart";
 import {
-  CalendarClock,
-  ChevronDown,
-  CircleHelp,
-  Copy,
-  LockKeyhole,
-  Play,
-  RefreshCw,
-  RotateCcw,
-  Sparkles,
-  Target,
-  TrendingUp,
-  Trophy,
-} from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+  compareStrategies, HORIZON, LOOKBACK, rateTone, replayBudget, signedPercent, STRATEGIES,
+  type Currency, type StrategyKey,
+} from "@/lib/replay-calculations";
 
-type Currency = "KRW" | "USD";
-type Market = "KR" | "US";
-type HistoryPoint = {
-  date: string;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-};
-type StrategyKey = "LUMP_SUM" | "SPLIT" | "WAIT";
-type StrategyResult = {
-  key: StrategyKey;
-  label: string;
-  description: string;
-  finalValue: number;
-  returnRate: number;
-  maxDrawdown: number;
-  bestDay: number;
-  worstDay: number;
-  entries: number;
-  path: number[];
-  entryIndices: number[];
-};
+type Props = ChartIdentity & { name: string };
+type Challenge = { index: number; round: number; choice: StrategyKey | null; revealed: boolean };
 
-const HORIZON = 10;
-const MIN_LOOKBACK = 5;
-const STRATEGIES: Array<{
-  key: StrategyKey;
-  label: string;
-  description: string;
-  detail: string;
-}> = [
-  {
-    key: "LUMP_SUM",
-    label: "한 번에 매수",
-    description: "체크포인트의 종가에 전액 진입",
-    detail: "결정 속도는 빠르지만 시작 시점의 영향이 커요",
-  },
-  {
-    key: "SPLIT",
-    label: "3회 분할",
-    description: "체크포인트·3일 후·6일 후에 나누어 진입",
-    detail: "진입 시점을 나누어 경로의 흔들림을 확인해요",
-  },
-  {
-    key: "WAIT",
-    label: "현금 대기",
-    description: "10거래일 동안 가상자금을 그대로 보관",
-    detail: "수익 대신 기회비용과 마음의 여유를 비교해요",
-  },
-];
-
-const money = (value: number, currency: Currency) =>
-  new Intl.NumberFormat("ko-KR", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: currency === "KRW" ? 0 : 2,
-  }).format(value);
-
-function compactDate(value: string) {
-  const normalized =
-    value.length === 8
-      ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`
-      : value;
-  const date = new Date(`${normalized}T00:00:00+09:00`);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("ko-KR", {
-    month: "short",
-    day: "numeric",
-  }).format(date);
+function Rate({ value }: { value: number }) {
+  return <b data-tone={rateTone(value)}>{signedPercent(value)}</b>;
 }
 
-function signedPercent(value: number) {
-  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
-}
-
-function maxDrawdown(path: number[]) {
-  let peak = path[0] || 0;
-  let drawdown = 0;
-  for (const value of path) {
-    peak = Math.max(peak, value);
-    if (peak > 0) drawdown = Math.min(drawdown, ((value - peak) / peak) * 100);
-  }
-  return drawdown;
-}
-
-function simulate(
-  key: StrategyKey,
-  points: HistoryPoint[],
-  budget: number,
-): StrategyResult {
-  const prices = points.map((point) => point.close);
-  const initial = prices[0] || 0;
-  const entryIndices =
-    key === "LUMP_SUM" ? [0] : key === "SPLIT" ? [0, 3, 6] : [];
-  const tranche = budget / 3;
-  const path = prices.map((price, day) => {
-    if (key === "WAIT") return budget;
-    if (key === "LUMP_SUM") return budget * (price / initial);
-    return entryIndices.reduce((value, entryIndex) => {
-      if (day < entryIndex) return value + tranche;
-      return value + tranche * (price / (prices[entryIndex] || price));
-    }, 0);
-  });
-  const dailyReturns = prices.slice(1).map((price, index) => {
-    const previous = prices[index] || price;
-    return previous ? ((price - previous) / previous) * 100 : 0;
-  });
-  const definition = STRATEGIES.find((item) => item.key === key) ?? STRATEGIES[0];
-  return {
-    key,
-    label: definition.label,
-    description: definition.description,
-    finalValue: path.at(-1) || budget,
-    returnRate: budget ? (((path.at(-1) || budget) / budget) - 1) * 100 : 0,
-    maxDrawdown: maxDrawdown(path),
-    bestDay: dailyReturns.length ? Math.max(...dailyReturns) : 0,
-    worstDay: dailyReturns.length ? Math.min(...dailyReturns) : 0,
-    entries: entryIndices.length,
-    path,
-    entryIndices,
-  };
-}
-
-function MiniPath({
-  values,
-  positive,
-}: {
-  values: number[];
-  positive: boolean;
-}) {
-  const points = useMemo(() => {
-    if (values.length < 2) return "0,30 100,30";
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const spread = max - min || 1;
-    return values
-      .map((value, index) => {
-        const x = (index / (values.length - 1)) * 100;
-        const y = 38 - ((value - min) / spread) * 30;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(" ");
-  }, [values]);
+function MiniPath({ values }: { values: number[] }) {
+  const min = Math.min(...values);
+  const spread = Math.max(...values) - min;
+  const points = values.map((value, index) => {
+    const x = index / (values.length - 1) * 100;
+    const y = spread ? 37 - (value - min) / spread * 32 : 21;
+    return `${x.toFixed(2)},${y.toFixed(2)}`;
+  }).join(" ");
   return (
     <svg className="replay-mini-path" viewBox="0 0 100 42" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={points} className={positive ? "positive" : "negative"} />
+      <polyline points={points} />
     </svg>
   );
 }
 
-export default function MarketReplayStudio({
-  symbol,
-  name,
-  market,
-  exchange,
-  currency,
-}: {
-  symbol: string;
-  name: string;
-  market: Market;
-  exchange: string;
-  currency: Currency;
+function amount(value: number, currency: Currency) {
+  return new Intl.NumberFormat("ko-KR", {
+    currency, style: "currency", maximumFractionDigits: currency === "KRW" ? 0 : 2,
+  }).format(value);
+}
+
+type Outcome = ReturnType<typeof compareStrategies>;
+function Result({ name, dates, outcome, choice, currency, budget, privateMode }: {
+  name: string; dates: string[]; outcome: Outcome; choice: StrategyKey;
+  currency: Currency; budget: number; privateMode: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const [history, setHistory] = useState<HistoryPoint[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [checkpointIndex, setCheckpointIndex] = useState(0);
-  const [strategy, setStrategy] = useState<StrategyKey | null>(null);
-  const [revealed, setRevealed] = useState(false);
-  const [budget, setBudget] = useState(currency === "KRW" ? "1000000" : "1000");
-  const [challenge, setChallenge] = useState(1);
-  const [shareMessage, setShareMessage] = useState("");
-
+  const { stock, results, tied } = outcome;
+  const selected = results.find(result => result.key === choice)!;
+  const [message, setMessage] = useState("");
+  const money = (value: number) => privateMode ? "가림" : amount(value, currency);
+  const period = dates[0] + " → " + dates[HORIZON];
+  const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    const resetTimer = window.setTimeout(() => {
-      setBudget(currency === "KRW" ? "1000000" : "1000");
-      setHistory([]);
-      setStrategy(null);
-      setRevealed(false);
-      setShareMessage("");
-    }, 0);
-    return () => window.clearTimeout(resetTimer);
-  }, [currency, exchange, market, symbol]);
-
-  useEffect(() => {
-    if (!expanded) return;
-    const controller = new AbortController();
-    const load = async () => {
-      setLoading(true);
-      setFailed(false);
-      try {
-        const params = new URLSearchParams({ symbol, market, exchange });
-        const response = await fetch(`/api/features/history?${params}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error("history unavailable");
-        const body = await response.json();
-        if (controller.signal.aborted) return;
-        const items = Array.isArray(body.items) ? body.items : [];
-        setHistory(items);
-        const max = items.length - HORIZON - 1;
-        if (max >= MIN_LOOKBACK) {
-          setCheckpointIndex(Math.min(Math.max(MIN_LOOKBACK, Math.floor(items.length * 0.42)), max));
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setHistory([]);
-          setFailed(true);
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    };
-    void load();
-    return () => controller.abort();
-  }, [expanded, exchange, market, symbol]);
-
-  const maxCheckpoint = history.length - HORIZON - 1;
-  const ready = history.length >= HORIZON + MIN_LOOKBACK + 1 && maxCheckpoint >= MIN_LOOKBACK;
-  const checkpoint = ready ? history[checkpointIndex] : null;
-  const replayPoints = useMemo(
-    () => (ready ? history.slice(checkpointIndex, checkpointIndex + HORIZON + 1) : []),
-    [checkpointIndex, history, ready],
-  );
-  const budgetValue = Number(budget);
-  const validBudget = Number.isFinite(budgetValue) && budgetValue > 0;
-  const results = useMemo(() => {
-    if (!ready || !validBudget) return [];
-    return STRATEGIES.map((item) => simulate(item.key, replayPoints, budgetValue));
-  }, [budgetValue, ready, replayPoints, validBudget]);
-  const selectedResult = results.find((item) => item.key === strategy) ?? null;
-  const bestResult = results.reduce<StrategyResult | null>(
-    (best, item) => (!best || item.returnRate > best.returnRate ? item : best),
-    null,
-  );
-  const worstResult = results.reduce<StrategyResult | null>(
-    (worst, item) => (!worst || item.returnRate < worst.returnRate ? item : worst),
-    null,
-  );
-  const resultSpread = bestResult && worstResult
-    ? bestResult.returnRate - worstResult.returnRate
-    : 0;
-  const score = selectedResult && bestResult && worstResult
-    ? resultSpread > 0
-      ? Math.round(50 + ((selectedResult.returnRate - worstResult.returnRate) / resultSpread) * 50)
-      : 50
-    : 0;
-
-  function chooseStrategy(key: StrategyKey) {
-    setStrategy(key);
-    setRevealed(false);
-    setShareMessage("");
-  }
-
-  function reveal() {
-    if (!strategy || !validBudget) return;
-    setRevealed(true);
-  }
-
-  function nextChallenge() {
-    if (!ready) return;
-    const min = MIN_LOOKBACK;
-    const span = Math.max(1, maxCheckpoint - min + 1);
-    let next = min + Math.floor(Math.random() * span);
-    if (span > 1 && next === checkpointIndex) next = min + ((next - min + 1) % span);
-    setCheckpointIndex(next);
-    setStrategy(null);
-    setRevealed(false);
-    setShareMessage("");
-    setChallenge((value) => value + 1);
-  }
+    title.current?.focus({ preventScroll: true });
+    title.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, []);
 
   async function shareResult() {
-    if (!selectedResult || !checkpoint) return;
-    const text = `${name} 시장 타임머신 ${compactDate(checkpoint.date)} 도전\n${selectedResult.label}: ${signedPercent(selectedResult.returnRate)} · 최대낙폭 ${selectedResult.maxDrawdown.toFixed(2)}%\nStockPilot에서 과거 시세로 투자 결정을 연습해 보세요.`;
+    // No location, account values or entered budget in the payload.
+    const text = `${name} 시장 타임머신 · ${period}\n${selected.label} 수익률 ${signedPercent(selected.returnRate)} · 최대낙폭 ${signedPercent(selected.maxDrawdown)}\nStockPilot 과거 10거래일 연습 결과`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: "StockPilot 시장 타임머신", text, url: location.href });
+        await navigator.share({ title: "StockPilot 시장 타임머신", text });
       } else {
         await navigator.clipboard.writeText(text);
-        setShareMessage("결과를 클립보드에 복사했어요.");
+        setMessage("자금과 평가액을 뺀 결과를 복사했어요.");
       }
-    } catch {
-      setShareMessage("공유를 취소했어요.");
+    } catch (error) {
+      setMessage(error instanceof Error && error.name === "AbortError"
+        ? "공유를 취소했어요." : "결과를 공유하지 못했어요. 브라우저 권한을 확인해 주세요.");
     }
   }
 
   return (
-    <section className={`replay-studio${expanded ? " is-open" : ""}`} aria-labelledby="replay-studio-title">
-      <button
-        type="button"
-        className="replay-studio-head"
-        onClick={() => setExpanded((value) => !value)}
-        aria-expanded={expanded}
-      >
-        <span className="replay-studio-icon"><RotateCcw size={19} /></span>
-        <span className="replay-studio-copy">
-          <small>HISTORICAL DECISION LAB</small>
-          <b id="replay-studio-title">시장 타임머신</b>
-          <em>과거의 한 순간으로 돌아가 내 투자 결정을 시험해 보세요</em>
-        </span>
-        <span className="replay-new"><Sparkles size={12} /> NEW</span>
-        <ChevronDown className={expanded ? "replay-chevron open" : "replay-chevron"} size={18} />
-      </button>
-
-      {expanded && (
-        <div className="replay-studio-body">
-          {loading ? (
-            <div className="replay-state"><RefreshCw className="spin" size={17} /> {name}의 과거 시세를 준비하고 있어요</div>
-          ) : failed || !ready ? (
-            <div className="replay-state">
-              <CircleHelp size={18} />
-              <span>이 종목은 아직 충분한 일별 시세가 없어 타임머신을 열 수 없어요.<small>KIS 일봉 데이터가 쌓이면 자동으로 다시 사용할 수 있어요.</small></span>
-            </div>
-          ) : (
-            <>
-              <div className="replay-meta">
-                <span><CalendarClock size={14} /> 도전 #{challenge} · {name} · 최근 {history.length}거래일</span>
-                <span className="replay-source">KIS 일별 종가 기반</span>
-              </div>
-
-              <div className="replay-checkpoint">
-                <div className="replay-checkpoint-copy">
-                  <span className="replay-kicker"><LockKeyhole size={13} /> 미래 데이터 잠금</span>
-                  <b>{compactDate(checkpoint?.date || "")}의 장 마감</b>
-                  <strong>{money(checkpoint?.close || 0, currency)}</strong>
-                  <p>이 날 이후 10거래일의 결과를 보지 않고, 어떤 행동을 할지 먼저 선택해 보세요.</p>
-                </div>
-                <div className="replay-context-chart">
-                  <MiniPath values={history.slice(Math.max(0, checkpointIndex - 5), checkpointIndex + 1).map((item) => item.close)} positive={(checkpoint?.close || 0) >= (history[Math.max(0, checkpointIndex - 5)]?.close || checkpoint?.close || 0)} />
-                  <span>직전 5거래일 흐름</span>
-                </div>
-              </div>
-
-              <div className="replay-controls">
-                <label className="replay-budget">
-                  <span>연습 가상자금</span>
-                  <div><b>{currency === "KRW" ? "₩" : "$"}</b><input type="number" min="1" step={currency === "KRW" ? "1000" : "1"} value={budget} onChange={(event) => setBudget(event.target.value)} /></div>
-                </label>
-                <div className="replay-horizon"><span>검증 구간</span><b>10거래일</b><small>{compactDate(replayPoints[0]?.date || "")} → {compactDate(replayPoints.at(-1)?.date || "")}</small></div>
-              </div>
-
-              <div className="replay-strategy-grid" aria-label="투자 행동 선택">
-                {STRATEGIES.map((item) => (
-                  <button type="button" key={item.key} className={strategy === item.key ? "selected" : ""} onClick={() => chooseStrategy(item.key)} aria-pressed={strategy === item.key}>
-                    <span className="replay-strategy-mark">{item.key === "LUMP_SUM" ? <Target size={17} /> : item.key === "SPLIT" ? <TrendingUp size={17} /> : <LockKeyhole size={17} />}</span>
-                    <b>{item.label}</b>
-                    <small>{item.description}</small>
-                    <em>{item.detail}</em>
-                  </button>
-                ))}
-              </div>
-
-              <div className="replay-actions">
-                <button type="button" className="replay-primary" disabled={!strategy || !validBudget} onClick={reveal}><Play size={15} /> 선택 확정하고 결과 보기</button>
-                <button type="button" className="replay-secondary" onClick={nextChallenge}><RefreshCw size={14} /> 다른 시점</button>
-              </div>
-
-              {revealed && selectedResult && (
-                <div className="replay-result" aria-live="polite">
-                  <div className="replay-result-head">
-                    <div><span><Trophy size={15} /> 결과 공개</span><b>{selectedResult.label}</b><small>실제 과거 가격 경로로 계산한 가상 결과</small></div>
-                    <div className={`replay-result-rate ${selectedResult.returnRate >= 0 ? "positive" : "negative"}`}><strong>{signedPercent(selectedResult.returnRate)}</strong><small>{money(selectedResult.finalValue, currency)}</small></div>
-                  </div>
-                  <div className="replay-result-path"><MiniPath values={selectedResult.path} positive={selectedResult.returnRate >= 0} /><div><span>{compactDate(replayPoints[0]?.date || "")}</span><span>{compactDate(replayPoints.at(-1)?.date || "")}</span></div></div>
-                  <div className="replay-score-row">
-                    <div className="replay-score"><span>학습 점수</span><strong>{score}<small>/100</small></strong><p>수익률 하나만 평가하지 않고, 다른 선택지와의 차이를 함께 보여줘요.</p></div>
-                    <div className="replay-result-metrics"><span><small>최대낙폭</small><b>{selectedResult.maxDrawdown.toFixed(2)}%</b></span><span><small>최고 하루</small><b className="positive">+{selectedResult.bestDay.toFixed(2)}%</b></span><span><small>최저 하루</small><b className="negative">{selectedResult.worstDay.toFixed(2)}%</b></span></div>
-                  </div>
-                  <div className="replay-comparison"><div className="replay-comparison-head"><span>같은 구간 다른 선택지</span><small>실제 과거 결과 비교</small></div>{results.map((item) => <div className={item.key === selectedResult.key ? "active" : ""} key={item.key}><span><b>{item.label}</b>{item.key === bestResult?.key && <em>가장 높음</em>}</span><strong className={item.returnRate >= 0 ? "positive" : "negative"}>{signedPercent(item.returnRate)}</strong><small>{money(item.finalValue, currency)}</small></div>)}</div>
-                  <div className="replay-result-foot"><span><CircleHelp size={13} /> 과거 결과는 미래 수익을 예측하지 않아요. 이 기능은 타이밍과 리스크를 체험하기 위한 학습 도구입니다.</span><button type="button" onClick={() => void shareResult()}><Copy size={13} /> 결과 공유</button></div>
-                  {shareMessage && <p className="replay-share-message">{shareMessage}</p>}
-                </div>
-              )}
-            </>
-          )}
+    <section className="replay-result" aria-labelledby="strategy-title">
+      <div className="replay-result-head">
+        <div>
+          <h3 id="strategy-title" ref={title} tabIndex={-1}>결과 공개 · {selected.label}</h3>
+          <p><time dateTime={dates[0]}>{dates[0]}</time> → <time dateTime={dates[HORIZON]}>{dates[HORIZON]}</time> · {HORIZON}거래일</p>
         </div>
-      )}
+        <div className="replay-result-rate">
+          전략 수익률 <Rate value={selected.returnRate} />
+          <p>{privateMode ? "금액 가리기 사용 중" : `시작 ${money(budget)} → 평가액 ${money(selected.finalValue)}`}</p>
+        </div>
+      </div>
+
+      <div className="replay-result-path">
+        <span>내 전략의 일별 평가액</span>
+        <MiniPath values={selected.path} />
+        <div><time dateTime={dates[0]}>{dates[0]}</time><time dateTime={dates[HORIZON]}>{dates[HORIZON]}</time></div>
+      </div>
+      <dl className="replay-result-metrics">
+        <div><dt>최대낙폭</dt><dd><Rate value={selected.maxDrawdown} /></dd></div>
+        <div><dt>최고 하루</dt><dd><Rate value={selected.bestDay} /></dd></div>
+        <div><dt>최저 하루</dt><dd><Rate value={selected.worstDay} /></dd></div>
+      </dl>
+      <p>{choice === "WAIT" && "현금은 이자 없이 그대로 유지돼요. "}최대낙폭은 이전 최고 평가액에서 가장 많이 하락한 비율이에요. 하루 등락은 전날 평가액을 기준으로 해요.</p>
+      <p className="replay-stock-move">{name} 종가 등락률 <Rate value={stock.returnRate} /> · 같은 기간의 종목 수익률이에요.</p>
+
+      <details className="replay-ledger">
+        <summary>일별 종가와 전략 평가액 표 보기</summary>
+        <div role="region" aria-label="일별 종가와 전략 평가액" tabIndex={0}>
+          <table>
+            <thead><tr><th scope="col">거래일</th><th scope="col">종목 종가</th><th scope="col">전략 평가액</th><th scope="col">전략 하루 등락률</th></tr></thead>
+            <tbody>{dates.map((date, day) => (
+              <tr key={date}>
+                <th scope="row">{date}{(selected.entries as readonly number[]).includes(day) && <span>매수</span>}</th>
+                <td>{chartPrice(stock.path[day], currency)}</td><td>{money(selected.path[day])}</td>
+                <td>{day === 0 ? "—" : <Rate value={selected.daily[day - 1]} />}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        <p>하루 등락률은 반올림 전 평가액으로 계산해요. 전략 수익률은 시작 자금 대비 마지막 평가액의 변화예요.</p>
+      </details>
+
+      <h4>같은 10거래일의 전략별 결과</h4>
+      <div className="replay-comparison">
+        {results.map(item => (
+          <div key={item.key} data-chosen={item.key === choice}>
+            <span>{item.label}{item.key === choice && <small>내 선택</small>}{item.best && <small>최고 수익률</small>}</span>
+            <Rate value={item.returnRate} /><span>{money(item.finalValue)}</span>
+          </div>
+        ))}
+      </div>
+      <div className="replay-score">
+        <b>상대 점수 {selected.score}점 / 100점</b>
+        <p>{tied
+          ? "세 전략의 수익률이 같아 모두 50점이에요."
+          : "이번 구간의 최저 수익률은 50점, 최고는 100점이에요. 그 사이 수익률은 차이에 비례해 점수를 매겨요."}</p>
+        <details>
+          <summary>계산 기준 보기</summary>
+          <p>50 + 50 × (내 수익률 − 최저 수익률) ÷ (최고 수익률 − 최저 수익률). 표시 전 수익률로 계산해 정수로 반올림해요. 모두 같으면 50점이에요.</p>
+          <p>이 점수는 세 전략의 수익률만 비교해요. 투자 실력이나 미래 성과를 뜻하지 않아요.</p>
+        </details>
+      </div>
+      <button type="button" className="replay-share" onClick={shareResult}><Copy size={16} aria-hidden="true" /> 금액 없이 결과 공유</button>
+      {message && <p role="status">{message}</p>}
     </section>
   );
+}
+
+function ReplaySession({ symbol, name, market, exchange, currency }: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const [history, setHistory] = useState<StockHistory | null>(null);
+  const [error, setError] = useState("");
+  const [challenge, setChallenge] = useState<Challenge>({ index: 0, round: 1, choice: null, revealed: false });
+  const [budget, setBudget] = useState(currency === "KRW" ? "1000000" : "1000");
+  const { privateMode, save } = useDisplay();
+  const checkpointTitle = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!expanded || history || error) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ symbol, market, exchange });
+    void requestJson<unknown>(`/api/features/history?${params}`, { cache: "no-store", signal: controller.signal })
+      .then(body => {
+        if (controller.signal.aborted) return;
+        const data = parseStockHistory(body, { symbol, market, exchange, currency });
+        const max = data.points.length - HORIZON - 1;
+        const index = Math.min(Math.max(LOOKBACK, Math.floor(data.points.length * 0.42)), max);
+        setHistory(data);
+        setChallenge({ index, round: 1, choice: null, revealed: false });
+      })
+      .catch(reason => {
+        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "과거 종가를 불러오지 못했어요.");
+      });
+    return () => controller.abort();
+  }, [expanded, history, error, currency, exchange, market, symbol]);
+
+  const { index, round, choice, revealed } = challenge;
+  const points = history?.points ?? [];
+  const maxIndex = points.length - HORIZON - 1;
+  const checkpoint = index >= LOOKBACK && index <= maxIndex ? points[index] : null;
+  const budgetValue = replayBudget(budget, currency);
+  const windowPoints = points.slice(index, index + HORIZON + 1);
+  let outcome: Outcome | null = null;
+  if (checkpoint && revealed && choice && budgetValue !== null) {
+    try {
+      outcome = compareStrategies(windowPoints.map(item => item.close), budgetValue);
+    } catch {
+      // A malformed extreme series must not turn into an invented flat return.
+      outcome = null;
+    }
+  }
+
+  function nextChallenge() {
+    const span = maxIndex - LOOKBACK + 1;
+    const next = span === 1 ? index : LOOKBACK + (index - LOOKBACK + 1 + Math.floor(Math.random() * (span - 1))) % span;
+    setChallenge({ index: next, round: round + 1, choice: null, revealed: false });
+    requestAnimationFrame(() => {
+      checkpointTitle.current?.focus({ preventScroll: true });
+      checkpointTitle.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+  }
+
+  return (
+    <section className="replay-studio" aria-labelledby="replay-studio-title">
+      <button type="button" className="replay-studio-head" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+        <RotateCcw size={20} aria-hidden="true" />
+        <span><b id="replay-studio-title">시장 타임머신</b><small>과거 10거래일의 세 가지 전략 비교</small></span>
+        <ChevronDown size={20} aria-hidden="true" />
+      </button>
+
+      {expanded && <div className="replay-studio-body">
+        {error ? (
+          <div className="replay-state">
+            <p role="alert">{error}</p><button type="button" onClick={() => setError("")}>다시 불러오기</button>
+          </div>
+        ) : !history ? (
+          <p role="status">{name}의 과거 시세를 불러오고 있어요.</p>
+        ) : !checkpoint ? (
+          <div className="replay-state">
+            <p role="status">종가 자료가 {points.length}일분이에요. 비교하려면 최소 {LOOKBACK + HORIZON + 1}거래일이 필요해요.</p>
+            <button type="button" onClick={() => setHistory(null)}>다시 불러오기</button>
+          </div>
+        ) : (
+          <>
+            <div className="replay-meta">
+              <b>도전 {round} · {name}</b><span>{history.source && history.source + " · "}{exchange} 일별 종가</span>
+            </div>
+            {revealed ? (
+              outcome && choice && budgetValue !== null
+                ? <Result outcome={outcome} name={name} choice={choice} currency={currency} budget={budgetValue} privateMode={privateMode} dates={windowPoints.map(point => point.date)} />
+                : <p role="alert">평가액을 계산할 수 없어요. 시작 자금과 시세를 다시 확인해 주세요.</p>
+            ) : (
+              <>
+                <div className="replay-checkpoint">
+                  <div>
+                    <h3 ref={checkpointTitle} tabIndex={-1}>{checkpoint.date} 종가</h3>
+                    <b>{chartPrice(checkpoint.close, currency)}</b>
+                    <p>이날부터 어떻게 투자할지 고르세요. 이후 10거래일의 결과는 선택을 확정하면 열려요.</p>
+                  </div>
+                  <div>
+                    <MiniPath values={points.slice(index - LOOKBACK, index + 1).map(item => item.close)} />
+                    <p>5거래일 전부터 시작일까지</p>
+                  </div>
+                </div>
+                <div className="replay-budget">
+                  {privateMode
+                    ? <><span>시작 자금 가림</span><button type="button" onClick={() => save({ privateMode: false })}>금액 가리기 해제</button></>
+                    : <label>비교할 시작 자금 ({currency === "KRW" ? "원" : "달러"})
+                      <input type="number" inputMode={currency === "KRW" ? "numeric" : "decimal"}
+                        value={budget} min={currency === "KRW" ? "1" : "0.01"} step={currency === "KRW" ? "1" : "0.01"}
+                        onChange={event => setBudget(event.target.value)}
+                        aria-invalid={budgetValue === null} aria-describedby={budgetValue === null ? "replay-budget-error" : undefined} />
+                    </label>}
+                  {budgetValue === null && <p id="replay-budget-error" role="alert">0보다 큰 금액을 {currency === "KRW" ? "1원" : "0.01달러"} 단위로 입력해 주세요.</p>}
+                </div>
+                <div className="replay-strategy-grid" role="group" aria-label="비교 전략 선택">
+                  {STRATEGIES.map(item => (
+                    <button key={item.key} type="button" aria-pressed={choice === item.key} onClick={() => setChallenge({ ...challenge, choice: item.key })}>
+                      <b>{item.label}{choice === item.key && <Check size={16} aria-hidden="true" />}</b>
+                      <small>{item.description}</small>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <div className="replay-study-actions">
+              {!revealed && <button type="button" className="replay-primary" disabled={!choice || budgetValue === null}
+                onClick={() => setChallenge({ ...challenge, revealed: true })}>선택 확정하고 결과 보기</button>}
+              <button type="button" onClick={nextChallenge}><RefreshCw size={16} aria-hidden="true" />{maxIndex === LOOKBACK ? "같은 시점 다시 연습" : "다른 시점"}</button>
+            </div>
+            <p>소수 단위까지 매수한다고 가정해요. 수수료·세금·이자는 제외해요. 다른 시점을 고르면 시작 자금만 유지돼요. 이 탭을 떠나면 결과는 저장되지 않아요.</p>
+            <a className="replay-practice-link" href={["005930", "000660", "AAPL", "TSLA"].includes(symbol) ? `/practice?symbol=${symbol}` : "/practice"}>하루씩 매매하며 비용까지 연습하기 →</a>
+          </>
+        )}
+      </div>}
+    </section>
+  );
+}
+
+export default function MarketReplayStudio(props: Props) {
+  return <ReplaySession key={`${props.market}:${props.exchange}:${props.symbol}:${props.currency}`} {...props} />;
 }
 

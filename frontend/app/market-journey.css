@@ -1,0 +1,93 @@
+.learning-storage { margin: 12px auto; width: min(100% - 32px, 1120px); font-size: 0.875rem; line-height: 1.6; word-break: keep-all; }
+.return-calculator .calculator-result b { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.comparison-import summary { padding-block: 12px; cursor: pointer; font-weight: 650; }
+.comparison-import p { margin-block: 0 12px; line-height: 1.55; }
+.comparison-import button { display: block; padding: 10px; min-height: 44px; margin-block: 4px; border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 8px; text-align: left; }
+/* Keep the actions next to the rank basis even when the filter panel is closed. */
+.stitch-workspace.product-edition.view-market .broker-rankings .ranked-list-tools,
+.stitch-workspace.product-edition.view-market .broker-rankings .ranked-list-tools:has(.ranking-pulse):not(:has(.ranked-settings[open])) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.ranked-list-tools .ranked-basis { margin-inline-end: auto; }
+.ranked-list-tools .ranked-settings[open] { flex: 1 0 100%; min-width: 0; }
+.stitch-workspace.view-market .broker-rankings .ranked-list-tools:has(.ranked-settings[open]) > .ranked-basis {
+  margin-inline-end: auto;
+}
+.ranked-list-tools:has(.ranked-settings[open]) > .start-comparison { margin-inline-end: 5.25rem; }
+.stitch-workspace .start-comparison, .stitch-workspace .watch-compare-choice :is(a, button) {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding-inline: 12px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--sp-radius-control, 10px);
+  background: var(--ws-surface);
+  font-size: .875rem;
+  font-weight: 650;
+  color: var(--ws-brand);
+  cursor: pointer;
+  word-break: keep-all;
+}
+.stitch-workspace .start-comparison:is(:hover,[aria-pressed=true]),
+.stitch-workspace .watch-compare-choice button:hover { background: var(--ws-tint); border-color: currentColor; }
+.stitch-workspace .watch-compare-choice a { background: var(--ws-brand); color: var(--ws-surface); }
+.stitch-workspace :is(.start-comparison, .watch-compare-choice :is(a,button), #search-results button):focus-visible {
+  outline: 2px solid var(--ws-brand); outline-offset: -2px;
+}
+.stitch-workspace.view-watch .watchlist-board .watchlist-toolbar {
+  display: flex;
+  gap: 6px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.watchlist-toolbar .watchlist-filter-disclosure[open] { flex: 1 0 100%; min-width: 0; }
+.watch-compare-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-block: 12px;
+  font-size: .875rem;
+  color: var(--ws-text);
+  font-variant-numeric: tabular-nums;
+}
+.watch-compare-choice .watch-compare-full { flex-basis: 100%; }
+.view-watch .personal-inline-actions small { flex: 1 0 100%; font-size: .8125rem; line-height: 1.5; color: var(--ws-muted); }
+.view-watch .watch-compare-choice a { text-decoration: none; }
+.stitch-workspace .investor-tools .tool-empty { font-size: .875rem; color: var(--ws-muted); line-height: 1.55; }
+.stitch-workspace .investor-tools .tool-card-title button:disabled { color: var(--ws-muted); background: var(--ws-soft); opacity: 1; }
+.stitch-workspace .investor-tools .tool-card-title button { min-height: 44px; font-size: .8125rem; }
+.stitch-workspace .tool-tabs button { scroll-margin-top: 7rem; }
+@media (max-width: 1023px) {
+  .stitch-workspace.product-edition.view-market .market-focus-layout:has(.is-directory) .market-discovery-stage { order: -1; }
+}
+@media (max-width: 366px) {
+  .stitch-workspace.view-market .ranked-list-tools .pulse-toggle { order: 2; flex: 1 0 100%; grid-template-columns: auto auto 14px; column-gap: 12px; }
+  .stitch-workspace.view-market .ranked-list-tools .pulse-toggle .lens-pulse-bar { grid-column: 1 / 3; }
+  .stitch-workspace.view-market .ranked-list-tools .pulse-toggle > svg { grid-area: 1 / 3 / 3 / 4; }
+}
+.stitch-workspace.view-market .market-directory .directory-result-actions { flex-wrap: wrap; }
+.stitch-workspace .starting-funds { color: var(--ws-muted); font-size: .875rem; line-height: 1.6; margin: 10px 0 0; }
+.stitch-workspace .starting-funds b { color: var(--ws-text); font-variant-numeric: tabular-nums; }
+.stitch-workspace.view-market .workspace-intro .market-session-label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: .8125rem; }
+.stitch-workspace.view-market .market-session-label strong { font-weight: 650; color: var(--ws-text); }
+.stitch-workspace :is(#price-alerts-title, #alert-login-title, #tool-read-failure, #investor-tools, #decision-title, #news-panel, #filings-panel, #favorite-board-title) {
+  scroll-margin-top: calc(8rem + env(safe-area-inset-top));
+  scroll-margin-bottom: calc(6rem + env(safe-area-inset-bottom));
+}
+.stitch-workspace #search-results button { scroll-margin-block: 6px; }
+.stitch-workspace .tools-login p { line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+@media(max-width: 767px) {
+  .stitch-workspace.product-edition.view-market .broker-rankings .ranked-list-tools:has(.ranking-pulse):not(:has(.ranked-settings[open])) { column-gap: 4px; }
+  .stitch-workspace .start-comparison { padding-inline: 7px; font-size: .8125rem; }
+  .stitch-workspace.view-market .workspace-intro .market-session-label { font-size: .75rem; gap: 4px; }
+  .ranked-list-tools .ranked-settings:not([open]) { margin-inline-start: 0; }
+  .ranked-list-tools .start-comparison svg, .directory-result-actions .start-comparison svg { display: none; }
+  .stitch-workspace .watch-compare-choice { padding-inline: 12px; }
+}

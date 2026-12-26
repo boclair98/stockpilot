@@ -134,6 +134,7 @@ export default function StockLearningCenter() {
   const content = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState<SavedProgress>(emptyProgress);
   const [loaded, setLoaded] = useState(false);
+  const [storageIssue, setStorageIssue] = useState("");
   const [selectedLesson, setSelectedLesson] = useState<LearningLesson | null>(null);
   const [levelFilter, setLevelFilter] = useState("전체");
   const [glossaryQuery, setGlossaryQuery] = useState("");
@@ -154,19 +155,24 @@ export default function StockLearningCenter() {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved) as Partial<SavedProgress>;
+          const knownLessons = new Set<string>(lessons.map(lesson => lesson.id));
+          function lessonIds(value: unknown) {
+            if (!Array.isArray(value) || value.some(id => typeof id !== "string" || !knownLessons.has(id))) {
+              throw new Error("Unknown lesson record");
+            }
+            return [...new Set<string>(value)];
+          }
+          if (!Array.isArray(parsed.checklist) || parsed.checklist.length !== learningChecklist.length ||
+              parsed.checklist.some(value => typeof value !== "boolean")) throw new Error("Invalid checklist");
           setProgress({
-            completed: Array.isArray(parsed.completed) ? parsed.completed : [],
-            favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
-            checklist:
-              Array.isArray(parsed.checklist) && parsed.checklist.length === learningChecklist.length
-                ? parsed.checklist
-                : learningChecklist.map(() => false),
+            completed: lessonIds(parsed.completed),
+            favorites: lessonIds(parsed.favorites),
+            checklist: parsed.checklist,
           });
         }
-      } catch {
-        // 학습은 저장소 접근이 제한된 환경에서도 계속 이용할 수 있어요.
-      } finally {
         setLoaded(true);
+      } catch {
+        setStorageIssue("기존 학습 기록을 읽지 못해 저장을 멈췄어요. 브라우저 저장 설정을 확인하고 새로고침하세요.");
       }
     });
     return () => cancelAnimationFrame(frame);
@@ -174,11 +180,15 @@ export default function StockLearningCenter() {
 
   useEffect(() => {
     if (!loaded) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-    } catch {
-      // 저장 실패는 학습 기능 자체를 막지 않아요.
-    }
+    const persist = () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+        setStorageIssue("");
+      } catch {
+        setStorageIssue("변경 내용을 저장하지 못했어요. 브라우저 저장 공간을 확보한 뒤 다시 시도하세요.");
+      }
+    };
+    persist();
   }, [loaded, progress]);
 
   useEffect(() => {
@@ -257,12 +267,13 @@ export default function StockLearningCenter() {
   }, [glossaryCategory, glossaryQuery]);
 
   const calculator = useMemo(() => {
-    const quantity = Math.max(0, Number(shares) || 0);
-    const buy = Math.max(0, Number(buyPrice) || 0);
-    const sell = Math.max(0, Number(sellPrice) || 0);
+    const inputs = [shares, buyPrice, sellPrice];
+    if (!inputs.every(raw => /^\d+$/.test(raw) && Number(raw) > 0 && Number.isSafeInteger(Number(raw)))) return null;
+    const [quantity, buy, sell] = inputs.map(Number);
     const principal = quantity * buy;
+    if (!Number.isSafeInteger(principal) || !Number.isSafeInteger(quantity * sell)) return null;
     const result = quantity * (sell - buy);
-    const rate = principal > 0 ? (result / principal) * 100 : 0;
+    const rate = (result / principal) * 100;
     return { principal, result, rate };
   }, [buyPrice, sellPrice, shares]);
 
@@ -330,6 +341,9 @@ export default function StockLearningCenter() {
         </div>
       </section>
 
+      <p className="learning-storage" role={storageIssue ? "alert" : undefined}>
+        {storageIssue || "완료한 코스와 즐겨찾기, 체크리스트는 이 브라우저에만 저장돼요. 코스당 20점에 이번 퀴즈 정답당 10점을 더해요. 퀴즈 점수는 새로고침하면 초기화돼요."}
+      </p>
       {quotes.length > 0 && (
         <div className="learn-live-ribbon" aria-label="학습 시세">
           <span className="ribbon-live">학습 시세</span>
@@ -477,11 +491,16 @@ export default function StockLearningCenter() {
               <article className="return-calculator">
                 <div className="tool-title"><span><Calculator size={20} /></span><div><h3>수익·손실 계산기</h3><p>가격과 수량이 결과에 어떻게 연결되는지 확인해요.</p></div></div>
                 <div className="calculator-inputs">
-                  <label>수량<input type="number" min="0" value={shares} onChange={(event) => setShares(event.target.value)} /><small>주</small></label>
-                  <label>매수가<input type="number" min="0" value={buyPrice} onChange={(event) => setBuyPrice(event.target.value)} /><small>원</small></label>
-                  <label>예상 매도가<input type="number" min="0" value={sellPrice} onChange={(event) => setSellPrice(event.target.value)} /><small>원</small></label>
+                  <label>수량<input type="number" required min="1" step="1" value={shares} onChange={(event) => setShares(event.target.value)} /><small>주</small></label>
+                  <label>매수가<input type="number" required min="1" step="1" value={buyPrice} onChange={(event) => setBuyPrice(event.target.value)} /><small>원</small></label>
+                  <label>예상 매도가<input type="number" required min="1" step="1" value={sellPrice} onChange={(event) => setSellPrice(event.target.value)} /><small>원</small></label>
                 </div>
-                <div className="calculator-result"><span><small>투입 금액</small><b>{calculator.principal.toLocaleString("ko-KR")}원</b></span><span><small>단순 손익</small><b className={calculator.result >= 0 ? "up" : "down"}>{calculator.result >= 0 ? "+" : ""}{calculator.result.toLocaleString("ko-KR")}원</b></span><span><small>수익률</small><b className={calculator.rate >= 0 ? "up" : "down"}>{calculator.rate >= 0 ? "+" : ""}{calculator.rate.toFixed(2)}%</b></span></div>
+                {calculator ? <div className="calculator-result" aria-live="polite">
+                  <span><small>투입 금액</small><b>{calculator.principal.toLocaleString("ko-KR")}원</b></span>
+                  <span><small>단순 손익</small><b className={calculator.result > 0 ? "up" : calculator.result < 0 ? "down" : ""}>{calculator.result > 0 ? "+" : ""}{calculator.result.toLocaleString("ko-KR")}원</b></span>
+                  <span><small>수익률</small><b className={calculator.rate > 0 ? "up" : calculator.rate < 0 ? "down" : ""}>{calculator.rate > 0 ? "+" : ""}{calculator.rate.toFixed(2)}%</b></span>
+                </div> : <p role="alert">수량과 가격은 1 이상 정수로 입력하세요. 금액이 너무 크면 계산할 수 없어요.</p>}
+                <small className="tool-caution">단순 손익 = (매도가 − 매수가) × 수량 · 수익률 = 단순 손익 ÷ 투입 금액 × 100</small>
                 <small className="tool-caution"><ShieldAlert size={13} /> 실제 결과에는 수수료·세금·환율·슬리피지가 반영될 수 있어요.</small>
               </article>
               <article className="buy-checklist">

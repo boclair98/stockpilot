@@ -48,8 +48,8 @@ assert.equal(formatShares(1234.123456), '1,234.123456주');
 
 const insights = load('lib/portfolio-insights.ts');
 const identity = load('lib/instrument-identity.ts');
-const validation = load('lib/trading-validation.ts', { './instrument-identity': identity });
 const orderHistory = load('lib/order-history.ts');
+const validation = load('lib/trading-validation.ts', { './instrument-identity': identity, './order-history': orderHistory });
 const { default: HoldingsPanel } = load('components/HoldingsPanel.tsx', {
   '@/lib/portfolio-insights': insights,
   '@/lib/order-history': orderHistory,

@@ -21,6 +21,7 @@ function harness(file, initialProps = {}, named = "default") {
   let cursor = 0, effects = [], dirty = false, tree, props = initialProps, timerId = 0, user = null;
   const react = {
     memo: component => component,
+    useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot(); },
     useId() { const i = cursor++; if (!slots[i]) slots[i] = { value: `isolated-id-${i}` }; return slots[i].value; },
     useState(initial) { const i = cursor++; if (!slots[i]) slots[i] = { value: typeof initial === "function" ? initial() : initial }; return [slots[i].value, value => { const next = typeof value === "function" ? value(slots[i].value) : value; if (!Object.is(next, slots[i].value)) { slots[i].value = next; dirty = true; } }]; },
     useRef(initial) { const i = cursor++; if (!slots[i]) slots[i] = { current: initial }; return slots[i]; },
@@ -38,8 +39,8 @@ function harness(file, initialProps = {}, named = "default") {
   const context = vm.createContext({ ...clock, AbortController, URL, URLSearchParams, Intl, queueMicrotask,
     requestAnimationFrame: fn => clock.setTimeout(fn, 16), cancelAnimationFrame: id => clock.clearTimeout(id),
     localStorage: { getItem() { throw new Error("storage blocked"); } },
-    location: { href: "https://example.test/", assign() {} },
-    document: { hidden: false, addEventListener() {}, removeEventListener() {}, getElementById: () => ({ scrollIntoView() {} }) },
+    location: { href: "https://example.test/", pathname: "/", search: "", hash: "", assign() {} },
+    document: { documentElement: { dataset: {} }, hidden: false, addEventListener() {}, removeEventListener() {}, getElementById: () => ({ focus() {}, scrollIntoView() {} }) },
     window: { ...clock, scrollTo: value => scrolls.push(value), confirm: () => false, addEventListener() {}, removeEventListener() {} },
     fetch(url, init = {}) { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); requests.push({ url, init, resolve, reject }); init.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }); return promise; },
   });
@@ -369,7 +370,8 @@ test("comparison date controls track the actual chart selection and reset when i
   const picker = () => h.nodes().find(node => node.type === "select");
   assert.equal(picker().props.value, "2026-01-05"); assert.equal(h.button("다음 공통 거래일").props.disabled, true);
   h.click("이전 공통 거래일"); await h.flush(); assert.equal(picker().props.value, "2026-01-02");
-  assert.equal(h.button("이전 공통 거래일").props.disabled, true); assert(h.text().includes("+0.00%"));
+  assert.equal(h.button("이전 공통 거래일").props.disabled, true);
+  assert(h.text().includes("0.00%") && !h.text().includes("+0.00%"), "flat returns are neutral");
   const earlyX = h.nodes().find(node => node.type === "line" && node.props.className === "comparison-cursor").props.x1;
   picker().props.onChange({ target: { value: "2026-01-05" } }); await h.flush();
   assert(h.nodes().find(node => node.type === "line" && node.props.className === "comparison-cursor").props.x1 > earlyX);

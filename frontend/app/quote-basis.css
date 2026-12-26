@@ -1,0 +1,47 @@
+.consumer-app .ranked-browser .ranking-origin,
+.consumer-app .instrument-meta .quote-provenance {
+  display: block;
+  min-width: 0;
+  font-size: .8125rem;
+  line-height: 1.55;
+  color: var(--ws-muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.consumer-app .ranked-browser .ranking-origin { padding-inline: 16px; border-top: 1px solid var(--ws-line); }
+.consumer-app .instrument-meta .quote-provenance { flex: 0 1 auto; }
+.consumer-app .instrument-meta .quote-provenance[open] { flex-basis: 100%; }
+.consumer-app :is(.ranking-origin,.quote-provenance) summary {
+  width: fit-content;
+  min-height: 44px;
+  padding-block: 11px;
+  color: var(--ws-brand);
+  font-weight: 600;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.consumer-app :is(.ranking-origin,.quote-provenance) summary:focus-visible {
+  outline: 2px solid var(--ws-brand);
+  outline-offset: 2px;
+}
+.consumer-app :is(.ranking-origin,.quote-provenance) p { margin: 0 0 10px; font-size: inherit; line-height: inherit; }
+.consumer-app .ticket-quote-time { flex-wrap: wrap; gap: 2px 8px; }
+.consumer-app .broker-chart .chart-return-basis {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0 0 12px;
+  color: var(--ws-muted);
+  font-size: .8125rem;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.chart-return-basis b { color: var(--ws-ink); font-weight: 600; }
+.consumer-app .company-board .company-name small { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .consumer-app .ranked-browser .ranking-origin { padding-inline: 12px; }
+}

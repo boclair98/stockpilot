@@ -4,9 +4,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { InstrumentIdentity } from "@/lib/instrument-identity";
 import { comparisonInspection, inspectionMoney, type InspectableComparison } from "@/lib/comparison-inspection";
+import { comparisonPercent as signed } from "@/lib/stock-comparison";
 
 const COLORS = ["#687cf5", "#19a584", "#c88737"];
-const signed = (value: number) => `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 
 export default function ComparisonInspector({ comparison, items }: {
   comparison: InspectableComparison;
@@ -43,6 +43,7 @@ export default function ComparisonInspector({ comparison, items }: {
   };
 
   return <div className="comparison-inspector">
+    <h3>선택일 수익률</h3>
     <div className="comparison-legend">{items.map((item, index) => <span key={item.id}>
       <i style={{ background: COLORS[index] }} aria-hidden="true" />{index + 1}. {item.name}
     </span>)}</div>
@@ -74,11 +75,28 @@ export default function ComparisonInspector({ comparison, items }: {
       <span>{inspection.index + 1} / {comparison.dates.length}일</span>
     </div>
     <p className="comparison-inspection-summary" aria-live="polite" aria-atomic="true">
-      <time dateTime={inspection.date}>{inspection.date}</time> 종가 · <time dateTime={comparison.dates[0]}>{comparison.dates[0]}</time> 대비 가격 변화
+      첫날 <time dateTime={comparison.dates[0]}>{comparison.dates[0]}</time> 종가부터 선택일 <time dateTime={inspection.date}>{inspection.date}</time> 종가까지
     </p>
     <dl className="comparison-observations">{inspection.rows.map((row, index) => <div key={row.instrument.id}>
       <dt><span aria-hidden="true" className="comparison-series-number">{index + 1}</span><span>{row.instrument.name}<small>{row.instrument.symbol} · {row.instrument.currency}</small></span></dt>
-      <dd><strong>{inspectionMoney(row.close, row.instrument.currency)}</strong><span className={row.change > 0 ? "up" : row.change < 0 ? "down" : ""}>{signed(row.change)}</span></dd>
+      <dd>
+        <small>첫날 {inspectionMoney(comparison.series[index].points[0].close, row.instrument.currency)}</small>
+        <strong>선택일 {inspectionMoney(row.close, row.instrument.currency)}</strong>
+        <span className={row.change > 0 ? "up" : row.change < 0 ? "down" : ""}>{signed(row.change)}</span>
+      </dd>
     </div>)}</dl>
+    <details className="comparison-explain">
+      <summary>날짜별 종가 표 보기</summary>
+      <div className="comparison-history" role="region" aria-label="공통 거래일별 종가" tabIndex={0}>
+        <table>
+          <caption>공통 거래일별 종가 · 통화별 표시</caption>
+          <thead><tr><th scope="col">거래일</th>{items.map(item => <th key={item.id} scope="col">{item.name}</th>)}</tr></thead>
+          <tbody>{comparison.dates.map((date, i) => <tr key={date} aria-current={date === inspection.date ? "date" : undefined}>
+            <th scope="row"><button type="button" aria-pressed={date === inspection.date} onClick={() => choose(date)}>{date}</button></th>
+            {items.map((item, j) => <td key={item.id}>{inspectionMoney(comparison.series[j].points[i].close, item.currency)}</td>)}
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </details>
   </div>;
 }

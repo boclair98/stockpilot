@@ -50,12 +50,13 @@ export default function FilingReader({ market, filings }: Props) {
       const meta = identify(row, market);
       const date = filingDate(row.date);
       const href = sourceHref(row, market);
+      const title = market === "US" ? row.title.replace(/^(.+?)\s+·\s+\1$/i, "$1") : row.title;
       return <li key={row.receiptNo}>
         <span className="filing-reader__date"><span className="filing-reader__date-label">제출일 </span>{date ? <time dateTime={date}>{date.replaceAll("-", ".")}</time> : "날짜 미확인"}</span>
-        <div className="filing-reader__copy"><strong>{row.title}</strong>
+        <div className="filing-reader__copy"><strong>{title}</strong>
           <div className="filing-reader__meta">{meta.amendment && <span className="filing-reader__amend">정정</span>}{meta.caption && <span>{meta.caption}</span>}{market === "KR" && row.submitter && <span>제출인 {row.submitter}</span>}</div>
         </div>
-        {href ? <a href={href} target="_blank" rel="noopener noreferrer" aria-label={row.title + " · " + source + " 원문 새 창에서 열기"}>{source} 원문 <ArrowUpRight size={15} aria-hidden="true" /></a> : <span className="filing-reader__unknown">원문 주소 미확인</span>}
+        {href ? <a href={href} target="_blank" rel="noopener noreferrer" aria-label={title + " · " + source + " 원문 새 창에서 열기"}>{source} 원문 <ArrowUpRight size={15} aria-hidden="true" /></a> : <span className="filing-reader__unknown">원문 주소 미확인</span>}
       </li>;
     })}</ul> : <div className="filing-reader__empty">
       <strong>{onlyAmended ? "불러온 문서 중 정정 공시가 없어요" : "이번 조회에서 확인된 공시가 없어요"}</strong>

@@ -13,20 +13,34 @@ export function validQuoteTime(value: unknown, latest: number): value is string 
     && Number.isFinite(parsed) && parsed <= latest;
 }
 
+type QuoteTime = {
+  asOf: string;
+  marketState?: string;
+  tradingDate?: string | null;
+  sourceTime?: string | null;
+  venue?: string;
+};
+
+/** The time a server received a delayed trade is not necessarily its trade time. */
+export function staleQuoteRead(previous: QuoteTime, next: QuoteTime): boolean {
+  if (next.marketState === "CACHED" && previous.marketState !== "CACHED") return true;
+  if (previous.marketState === "CACHED" && next.marketState !== "CACHED") return false;
+  const nextTime = Date.parse(next.asOf);
+  if (!Number.isFinite(nextTime) || nextTime < Date.parse(previous.asOf)) return true;
+  return Boolean(previous.venue && previous.venue === next.venue &&
+    next.tradingDate && previous.tradingDate && (next.tradingDate < previous.tradingDate ||
+      (next.tradingDate === previous.tradingDate && next.sourceTime && previous.sourceTime && next.sourceTime < previous.sourceTime)));
+}
+
 /** Merge validated quote reads by full identity. Bootstrap/cache is not a
  * complete-market snapshot and must never erase a detail-only instrument. */
-export function mergeQuoteSnapshots<T extends {id: string; asOf: string; marketState?: string}>(current: T[], incoming: T[]): T[] {
+export function mergeQuoteSnapshots<T extends QuoteTime & {id: string}>(current: T[], incoming: T[]): T[] {
   if (!incoming.length) return current;
   const rows = new Map(current.map(item => [item.id, item]));
   for (const item of incoming) {
     const previous = rows.get(item.id);
     if (!previous) { rows.set(item.id, item); continue; }
-    const nextTime = Date.parse(item.asOf), previousTime = Date.parse(previous.asOf);
-    // A delayed optional local cache cannot replace a live read, even with
-    // a later timestamp from an incorrectly set device clock.
-    if (item.marketState === "CACHED" && previous.marketState !== "CACHED") continue;
-    if (previous.marketState === "CACHED" && item.marketState !== "CACHED") { rows.set(item.id, item); continue; }
-    if (!Number.isFinite(nextTime) || nextTime < previousTime) continue;
+    if (staleQuoteRead(previous, item)) continue;
     // Repeated socket frames are common. Same timestamp alone is insufficient:
     // the provider may correct a price or a market state within that timestamp.
     if (item.asOf === previous.asOf) {

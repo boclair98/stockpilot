@@ -528,12 +528,18 @@ async def history(
             detail="일별 시세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
             headers={"Cache-Control": "no-store", "Retry-After": "5"},
         )
-    # Daily candles are intentionally cached for one hour by the market
-    # service. Match that policy at the CDN boundary for high fan-out pages.
-    response.headers["Cache-Control"] = (
-        "public, max-age=300, s-maxage=3600, stale-while-revalidate=3600"
-        if items else "no-store"
-    )
+    # A domestic range advances at Seoul midnight, even when an edge cache
+    # received the previous response only seconds earlier.
+    if not items:
+        cache = "no-store"
+    elif instrument.market == "KR":
+        now = datetime.now(SEOUL)
+        midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        ttl = min(3600, int((midnight - now).total_seconds()))
+        cache = f"public, max-age={min(300, ttl)}, s-maxage={ttl}, must-revalidate" if ttl else "no-store"
+    else:
+        cache = "public, max-age=300, s-maxage=3600, stale-while-revalidate=3600"
+    response.headers["Cache-Control"] = cache
     return {
         "symbol": instrument.symbol,
         "name": instrument.name,

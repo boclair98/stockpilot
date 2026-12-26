@@ -599,7 +599,7 @@ export default function GrowthHub() {
         ) : !data.authenticated ? (
           <div className="journal-login">
             <BookOpenCheck size={25} />
-            <span><b>거래 이유를 남기면 실력으로 쌓입니다</b><small>투자일지는 리그와 다른 사용자에게 공개되지 않습니다.</small></span>
+              <span><b>로그인하면 거래 이유와 결과를 함께 기록해요</b><small>계정에 저장하는 비공개 일지예요. 종목별 판단 메모는 각 종목의 판단 기록에서 확인하세요.</small></span>
             <a href={signInHref("/growth")}><LogIn size={14} /> 로그인</a>
           </div>
         ) : (

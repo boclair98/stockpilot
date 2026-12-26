@@ -38,7 +38,7 @@ function harness(url = initial, options = {}) {
   };
   const cloud={authenticated:false,owner:options.cloud?.authenticated===true?'owner-a':null,items:[],busy:false,error:'',refresh(){},...options.cloud,async save(key,data){cloudWrites.push({key,data});return options.save?options.save(key,data):true;}};
   const context=vm.createContext({URL,URLSearchParams,Intl,AbortController,Error,location,history,
-    window:{addEventListener(name,fn){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn);},removeEventListener(name,fn){listeners.get(name)?.delete(fn);}},
+    window:{confirm:options.confirm||(()=>true),addEventListener(name,fn){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn);},removeEventListener(name,fn){listeners.get(name)?.delete(fn);}},
     localStorage:{getItem:key=>store.get(key)||null,setItem(key,value){writes.push({key,value});store.set(key,value);}},
     navigator:{clipboard:{writeText(value){copied.push(value);return options.clipboard?options.clipboard(value):Promise.resolve();}}},
     setTimeout(fn,delay){const id=++timerId;timers.set(id,{fn,at:now+delay});return id;},clearTimeout(id){timers.delete(id);},
@@ -71,7 +71,7 @@ function harness(url = initial, options = {}) {
     account(next){Object.assign(cloud,next);render();},
     openSaved(){const area=all().find(node=>node.props?.className==='comparison-saved');const node=nodes(area).find(node=>node.type==='button');assert(node);node.props.onClick();},
     reply(index,value,status=200){assert(requests[index],`Missing read ${index}`);requests[index].resolve({ok:status>=200&&status<300,status,json:async()=>value});},
-    batch(start=0,price=120){requests.slice(start).forEach((request,index)=>{const params=new URL(request.url,'https://fixture.test').searchParams;const item=[kr,us,other].find(value=>value.symbol===params.get('symbol'));assert(item);this.reply(start+index,request.url.includes('/history?')?closes:{...item,price,changePercent:1.5,asOf:'2026-10-06T00:00:00Z'});});},
+    batch(start=0,price=120){requests.slice(start).forEach((request,index)=>{const params=new URL(request.url,'https://fixture.test').searchParams;const item=[kr,us,other].find(value=>value.symbol===params.get('symbol'));assert(item);this.reply(start+index,request.url.includes('/history?')?{...item,...closes}:{...item,price,changePercent:1.5,asOf:'2026-10-06T00:00:00Z'});});},
     back(){assert(historyIndex>0);assign(stack[--historyIndex]);emit('popstate');},
     pop(href){assign(href);emit('popstate');},
     tick(ms){const end=now+ms;for(;;){const next=[...timers].filter(([,timer])=>timer.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;now=next[1].at;timers.delete(next[0]);next[1].fn();}now=end;},
@@ -79,6 +79,63 @@ function harness(url = initial, options = {}) {
     timers:()=>timers.size,
   };
 }
+
+test('three instruments and period survive watchlist handoff without nested hashes or private data',async t=>{
+  const selected = ids + ',' + other.id;
+  const h = harness('/compare?' + new URLSearchParams({items:selected,days:'60',from:'watchlist',note:'private'}) + '#compare-chart-title#favorite-board-title');
+  t.after(h.unmount);
+  h.render(); await h.flush(); h.batch(); await h.flush();
+  assert.equal(h.location.hash, '#compare-chart-title');
+  assert(!h.location.search.includes('private'));
+  const watch = () => new URL(h.all().find(n=>n.props?.['aria-label']==='관심종목으로 돌아가기').props.href,h.location.origin);
+  assert.equal(watch().hash,'#favorite-board-title');
+  assert.equal(watch().searchParams.get('items'),selected);
+  assert.equal(watch().searchParams.get('days'),'60');
+  h.click('1주'); await h.flush(); assert.equal(watch().searchParams.get('days'),'5');
+  h.back(); await h.flush(); assert.equal(watch().searchParams.get('days'),'60');
+  assert.equal(h.requests.length,6);
+  h.click('종목 링크 복사'); await h.flush();
+  assert.deepEqual([...new URL(h.copied[0]).searchParams.keys()].sort(),['days','items']);
+});
+
+test('daily reference uses supplied base or signed amount and never guesses from a rate', t=>{
+  const h=harness(); t.after(h.unmount);
+  const {previousQuoteBase,quoteTrace,quoteVenue}=h.load('lib/quote-basis.ts');
+  const record={price:75,change:25,changePercent:-25,market:'US',venue:'미국 현지시장'};
+  assert.equal(previousQuoteBase(record),100);
+  assert.equal(previousQuoteBase({...record,previousBase:101}),101);
+  assert.equal(previousQuoteBase({...record,change:undefined}),null);
+  assert.equal(previousQuoteBase({...record,changeAvailable:false}),null);
+  assert.equal(quoteVenue(record),'미국 현지시장');
+  assert.equal(quoteVenue({market:'KR'}),'거래소 미확인');
+  assert.match(quoteTrace({...record,marketState:'CACHED',quoteCache:'DIRECT'}),/기기 저장본.*거래일 미제공.*원천 시각 미제공.*장 구분 미제공/);
+  const {compareHistories,comparisonPercent}=h.load('lib/stock-comparison.ts');
+  const result=compareHistories([closes.items,closes.items],5);
+  assert.equal(comparisonPercent(result.series[0].returnRate),'-10.00%');
+  assert.equal(comparisonPercent(result.series[0].points[1].change),'+10.00%');
+  assert.equal(comparisonPercent(result.series[0].points[0].change),'0.00%');
+});
+
+test('stale local cache and out-of-order provider trades cannot displace the latest same-venue quote',t=>{
+  const h=harness(); t.after(h.unmount);
+  const {mergeQuoteSnapshots}=h.load('lib/quote-snapshots.ts');
+  const current={id:kr.id,asOf:'2026-10-06T00:01:00Z',venue:'KRX+NXT 통합',price:12400,tradingDate:'2026-10-06',sourceTime:'09:01:00'};
+  const later={...current,asOf:'2026-10-06T00:02:00Z',price:12800};
+  for(const stale of [{marketState:'CACHED'},{sourceTime:'09:00:00'},{tradingDate:'2026-10-05'}])
+    assert.equal(mergeQuoteSnapshots([current],[{...later,...stale}])[0],current);
+  assert.equal(mergeQuoteSnapshots([current],[later])[0],later);
+});
+
+test('a different instrument history cannot be used as a period denominator',async t=>{
+  const h=harness();t.after(h.unmount);h.render();await h.flush();
+  h.reply(0,{...kr,price:120});h.reply(1,{...kr,...closes});
+  h.reply(2,{...us,price:80});h.reply(3,{...other,...closes});
+  await h.flush();
+  assert(!h.all().some(node=>node.type==='inspector'));
+  assert(h.text().includes('이 종목의 종가 자료를 확인하지 못했어요.'));
+  h.click(us.name+' 자료 다시 조회');await h.flush();h.batch(4);await h.flush();
+  assert(h.all().some(node=>node.type==='inspector'));
+});
 
 test('all failed shared reads preserve IDs, unknown prices and per-instrument retry without duplicate bootstrap reads',async t=>{
   const h=harness();t.after(h.unmount);h.render();await h.flush();assert.equal(h.requests.length,4);
@@ -207,6 +264,24 @@ test('a save response after comparison unmount cannot create a completion notice
   let complete;const h=harness(initial,{cloud:{authenticated:true,owner:'owner-a'},save:()=>new Promise(resolve=>{complete=resolve;})});
   h.render();await h.flush();h.batch();await h.flush();h.note('private');await h.flush();h.click('비교 저장');await h.flush();
   h.unmount();complete(true);await h.flush();assert(!h.text().includes('저장했어요.'));
+});
+
+test('device imports stay local until explicit save, protect the existing cloud note and block malformed device records',async t=>{
+  const existing={...record(60),note:'이미 저장해 둔 내용'};
+  let approved=false;
+  const h=harness(initial,{saved:[record(5)],cloud:{authenticated:true,items:[{data:existing,deleted:false}]},confirm:()=>approved});
+  t.after(h.unmount);h.render();await h.flush();h.batch();await h.flush();
+  assert.equal(h.draft().value,'');
+  const incoming=h.all().find(node=>node.type==='button'&&JSON.stringify(node.props.children).includes('1주')&&JSON.stringify(node.props.children).includes('열기'));
+  assert(incoming);incoming.props.onClick();await h.flush();
+  assert.equal(h.draft().value,'비공개 메모');
+  assert.equal(h.cloudWrites.length,0);
+  h.click('비교 저장');await h.flush();assert.equal(h.cloudWrites.length,0);
+  approved=true;h.click('비교 저장');await h.flush();assert.equal(h.cloudWrites.length,1);
+  assert.equal(h.cloudWrites[0].data.days,5);assert.equal(h.writes.length,0);
+  const blocked=harness(initial,{saved:[{invalid:true}]});
+  t.after(blocked.unmount);blocked.render();await blocked.flush();blocked.batch();await blocked.flush();
+  assert.equal(blocked.button('비교 저장').props.disabled,true);assert.equal(blocked.writes.length,0);
 });
 
 test('saved comparison normalization is backward-compatible and rejects invalid periods or identities',()=>{

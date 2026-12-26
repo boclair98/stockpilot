@@ -187,14 +187,14 @@ export default function LeagueBoard() {
           <PilotArt scene="league" />
           <p>모의투자</p>
           <h1>수익률 리그</h1>
-          <p>보유 종목은 공개하지 않고 모의계좌 수익률만 비교해요.</p>
+          <p>오픈 리그는 내 모의계좌 수익률로 순위를 매겨요. 친구 챌린지는 별도 자금을 써요.</p>
         </div>
       </section>
 
       <section className="league-stats" aria-label="리그 현황">
         <div><Users size={20} /><span><small>참여자</small><b>{data?.participantCount ?? "—"}명</b></span></div>
         <div><Target size={20} /><span><small>진행 방식</small><b>오픈 리그</b></span></div>
-        <div><ShieldCheck size={20} /><span><small>공개 범위</small><b>수익률만</b></span></div>
+          <div><ShieldCheck size={20} /><span><small>공개 범위</small><b>닉네임·순위·수익률</b></span></div>
       </section>
 
       <section className="league-grid">
@@ -301,7 +301,7 @@ export default function LeagueBoard() {
           </section>
 
           <section className="privacy-card">
-            <div><LockKeyhole size={20} /><span><b>투자 정보는 완전히 비공개</b><small>다른 사람은 아래 정보만 볼 수 있어요.</small></span></div>
+            <div><LockKeyhole size={20} /><span><b>참여하면 공개되는 정보</b><small>개인정보가 들어가지 않은 닉네임을 사용하세요.</small></span></div>
             <ul>
               <li><span /> 닉네임</li>
               <li><span /> 현재 순위</li>

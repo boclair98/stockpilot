@@ -5,27 +5,16 @@ from __future__ import annotations
 import asyncio
 import re
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from app.core.traffic import traffic_store
 from app.services.instrument_catalog import instrument_catalog
 from app.services.kis_market import kis_market
+from app.services.quote_basis import daily_basis, number, provider_clock
 
 TTL = 120
 MAX_PROVIDER_PAGES = 3
 MAX_ROWS = 600
-
-
-def number(value: object, *, positive: bool = False) -> Decimal | None:
-    try:
-        n = Decimal(str(value).replace(",", ""))
-        return (
-            n
-            if n.is_finite() and abs(n) < Decimal("1e30") and (not positive or n > 0)
-            else None
-        )
-    except (InvalidOperation, TypeError, ValueError):
-        return None
 
 
 def request_spec(
@@ -98,9 +87,13 @@ def normalize_row(raw: dict, market: str, exchange: str, as_of: str) -> dict | N
         or raw.get("ename")
         or symbol
     ).strip()[:120]
-    rate = number(raw.get("prdy_ctrt" if market == "KR" else "rate"))
-    if market == "US" and rate is not None and str(raw.get("sign")) in {"4", "5"}:
-        rate = -abs(rate)
+    domestic = market == "KR"
+    basis = daily_basis(
+        price, raw.get("prdy_vrss" if domestic else "diff"),
+        raw.get("prdy_ctrt" if domestic else "rate"),
+        raw.get("prdy_vrss_sign" if domestic else "sign"),
+        raw.get("stck_sdpr" if domestic else "base"),
+    )
     volume = number(raw.get("acml_vol" if market == "KR" else "tvol"))
     shares = number(raw.get("lstn_stcn" if market == "KR" else "shar"), positive=True)
     cap = None
@@ -123,7 +116,14 @@ def normalize_row(raw: dict, market: str, exchange: str, as_of: str) -> dict | N
         "currency": "KRW" if market == "KR" else "USD",
         "exchange": "KRX" if market == "KR" else exchange,
         "price": float(price),
-        "changePercent": float(rate) if rate is not None else None,
+        **basis,
+        **provider_clock(
+            raw.get("stck_bsop_date" if domestic else "xymd"),
+            raw.get("stck_cntg_hour" if domestic else "xhms"),
+            raw.get("hour_cls_code" if domestic else "mtyp"),
+        ),
+        "venue": "KRX" if domestic else "미국 현지시장",
+        "quoteCache": "RANKING",
         "volume": float(volume) if volume is not None and volume >= 0 else None,
         "marketCapEok": float(cap / Decimal(100_000_000))
         if cap is not None and market == "KR"
@@ -190,6 +190,7 @@ async def provider_exchange(market: str, metric: str, exchange: str) -> dict:
                 or data.get("rt_cd") != "0"
             ):
                 raise ValueError("Market ranking provider unavailable")
+            page_received = datetime.now(UTC).isoformat()
             raw_rows = data.get("output" if market == "KR" else "output2")
             if not isinstance(raw_rows, list):
                 raise ValueError("Invalid ranking response")
@@ -204,7 +205,7 @@ async def provider_exchange(market: str, metric: str, exchange: str) -> dict:
             for raw in raw_rows:
                 if not isinstance(raw, dict):
                     continue
-                row = normalize_row(raw, market, exchange, as_of)
+                row = normalize_row(raw, market, exchange, page_received)
                 if row and row["symbol"] not in seen:
                     seen.add(row["symbol"])
                     rows.append(row)

@@ -1,5 +1,6 @@
 import type { InstrumentIdentity } from "./instrument-identity";
-import { validQuoteTime } from "./quote-snapshots";
+import type { QuoteBasis } from "./quote-basis";
+import { staleQuoteRead, validQuoteTime } from "./quote-snapshots";
 import { comparisonIdentity } from "./ranking-comparison";
 import { requestJson } from "./reliable-request";
 import { isValidQuote } from "./trading-validation";
@@ -8,7 +9,7 @@ export type BoardItem = InstrumentIdentity & {
   logoUrl?: string | null;
   snapshot?: BoardQuote;
 };
-export type BoardQuote = InstrumentIdentity & {
+export type BoardQuote = InstrumentIdentity & QuoteBasis & {
   logoUrl?: string | null;
   price: number;
   change: number;
@@ -58,14 +59,16 @@ export function boardQuote(value: unknown, requested: InstrumentIdentity, now = 
     logoUrl: typeof row.logoUrl === "string" ? row.logoUrl : null,
     marketState: typeof row.marketState === "string" ? row.marketState : undefined,
     source: typeof row.source === "string" ? row.source : undefined,
+    venue: row.venue, tradingDate: row.tradingDate, sourceTime: row.sourceTime,
+    sessionCode: row.sessionCode, quoteCache: row.quoteCache,
+    previousBase: row.previousBase, baseSource: row.baseSource,
+    changeAvailable: row.changeAvailable, rateAvailable: row.rateAvailable,
   };
 }
 
 export function latestBoardQuote(current?: BoardQuote, incoming?: BoardQuote) {
   if (!current || !incoming) return incoming ?? current;
-  if (current.marketState === "CACHED" && incoming.marketState !== "CACHED") return incoming;
-  if (incoming.marketState === "CACHED" && current.marketState !== "CACHED") return current;
-  return Date.parse(incoming.asOf) > Date.parse(current.asOf) ? incoming : current;
+  return staleQuoteRead(current, incoming) || incoming.asOf === current.asOf ? current : incoming;
 }
 
 export const QUOTE_BATCH = 5;
