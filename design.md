@@ -2,6 +2,8 @@
 
 ## 2026-12-30 · 불러온 순위에서 믿고 비교할 종목 찾기
 
+**운영 재확인**  첫 배포에서 시장의 ‘조건’을 펼치면 360·390px에서 검색창의 안내 문구가 중간에 끊겼다. 전체 시장 검색과 구별할 수 있게 ‘목록 검색’으로 줄이고 입력칸을 좁히는 작은 화면 예외를 없앤다. 접근성 이름 ‘불러온 종목에서 찾기’와 필터 범위는 유지한다. 내려받은 글꼴로 안내 문구의 폭과 실제 입력 가능 폭을 비교하고, 검색·초기화와 키보드 초점 복귀를 다시 점검한다.
+
 **직접 확인과 선택**  공개 [StockPilot](https://stockpilot.coders.kr/) 시장과 삼성전자 상세를 320·390·1440px에서 살폈다. [토스증권](https://www.tossinvest.com/) 1440px의 순위·가격 열, 내 관심 영역과 간결한 탭을 참고한다. 일부는 로딩 중이었고 390px은 PC 안내만 보였다. 운영 화면 선택표 13번 [TradingView 대형주](https://www.tradingview.com/markets/stocks-korea/market-movers-large-cap/) 390·1440px의 선택된 필터와 단위 표기를 비교했다. 과거 비채택된 홍보 홈이나 좁은 폭에서 오른쪽으로 밀리는 가격 열은 제외했다.
 
 [Oh My Design 토스증권](https://oh-my-design.kr/ko/design-systems/toss-securities)과 검증 기록, [VoltAgent](https://github.com/VoltAgent/awesome-design-md)의 [Coinbase](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md) 자산 행, [한글 조판](https://github.com/dohyeon-kr/codex-skills/blob/main/skills/korean-typography/SKILL.md)과 [CJK](https://github.com/heydamir/unslop/blob/main/skills/unslop/references/cjk.md), 웹 인터페이스 및 접근성 체크리스트를 대조했다. 한글은 어절 단위로 끊고 짧은 보조 문구는 기본 자간을 유지한다. 기존 Toss Product Sans → Pretendard, 숫자 고정 폭, 표면·본문·포커스·등락 토큰을 유지한다. 제목과 상태는 4~8px, 버튼과 항목 사이는 8~12px을 기준으로 삼고 모바일 조작 높이는 44px 이상을 확보한다. 타사 전용 폰트와 좁은 조작 영역은 도입하지 않는다.

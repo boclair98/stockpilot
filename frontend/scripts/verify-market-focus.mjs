@@ -267,6 +267,25 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
       });
       assert(visibleRows >= 6, `390px: only ${visibleRows} ranked rows initially visible`);
     }
+    if (viewport.width <= 390) {
+      const trigger = rankings.locator(".ranked-settings > summary");
+      await trigger.press("Enter");
+      const input = rankings.getByLabel("불러온 종목에서 찾기");
+      await input.waitFor();
+      const fits = await input.evaluate(async field => {
+        await document.fonts.ready;
+        const style = getComputedStyle(field, "::placeholder");
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        ctx.letterSpacing = style.letterSpacing === "normal" ? "0px" : style.letterSpacing;
+        const box = getComputedStyle(field);
+        const available = field.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight);
+        return field.placeholder.length > 0 && ctx.measureText(field.placeholder).width <= available;
+      });
+      assert(fits, "The entire list search hint must be legible next to the filter buttons");
+      await shot(page, `${label}-filter-hint`);
+      await trigger.press("Enter");
+    }
     if (viewport.width === 1440) {
       await overview.locator(".balance-detail > span").first().waitFor();
       await assertBalanceLabels(overview);

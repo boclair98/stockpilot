@@ -78,7 +78,7 @@ export default function MarketLens({ items, value, currency, matched, error, onC
       <div className="lens-pulse-counts"><span className="up">상승 <b>{distribution.up}</b></span><span>보합 <b>{distribution.flat}</b></span><span className="down">하락 <b>{distribution.down}</b></span>{distribution.unknown ? <span>미확인 <b>{distribution.unknown}</b></span> : null}</div>
     </div>
     <div className="market-lens-toolbar">
-      <label className="lens-query"><Search size={17} aria-hidden="true"/><input aria-label="불러온 종목에서 찾기" placeholder="이 목록에서 종목 찾기" maxLength={100} value={value.query} onChange={event => update({ query: event.target.value })}/></label>
+      <label className="lens-query"><Search size={17} aria-hidden="true"/><input aria-label="불러온 종목에서 찾기" placeholder="목록 검색" maxLength={100} value={value.query} onChange={event => update({ query: event.target.value })}/></label>
       <button type="button" className="lens-saved" aria-pressed={value.savedOnly} onClick={() => update({ savedOnly: !value.savedOnly })}><Star size={16} aria-hidden="true" fill={value.savedOnly ? "currentColor" : "none"}/>관심만</button>
       <details className="lens-price-filter"><summary><SlidersHorizontal size={16} aria-hidden="true"/>가격 조건{value.minPrice || value.maxPrice ? <i aria-label="가격 조건 적용 중"/> : null}</summary><div>
         <label>최저 가격 <small>{currency === "KRW" ? "원" : "달러"}</small><input aria-label="목록 최저 가격" inputMode={currency === "KRW" ? "numeric" : "decimal"} maxLength={16} value={value.minPrice} placeholder="제한 없음" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} onChange={event => update({ minPrice: event.target.value.trim() })}/></label>

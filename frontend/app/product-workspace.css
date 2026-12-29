@@ -408,7 +408,6 @@ button,select,input,textarea { font:inherit; }
   .product-edition.view-market .workspace-summary .card-title small { font-size:12px; }
   .lens-saved { padding-inline:8px; }
   .lens-price-filter summary { padding-inline:8px; }
-  .lens-query { flex-basis:100px; }
   .explorer-toolbar button { padding-inline:8px; }
 }
 @media(hover:hover) {
