@@ -72,6 +72,23 @@ function isCurrent(pathname: string, href: string) {
   return pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
 }
 
+// Long labels can occupy two lines. Keep the order action above the actual
+// tab bar, including its safe area, even after a text-size change.
+function trackTabBar(node: HTMLElement | null) {
+  if (!node || typeof ResizeObserver === "undefined") return;
+  const root = document.documentElement.style;
+  const observer = new ResizeObserver(() => {
+    const height = node.getBoundingClientRect().height;
+    if (height) root.setProperty("--tab-bar-height", `${Math.ceil(height)}px`);
+    else root.removeProperty("--tab-bar-height");
+  });
+  observer.observe(node, { box: "border-box" });
+  return () => {
+    observer.disconnect();
+    root.removeProperty("--tab-bar-height");
+  };
+}
+
 export default function MobileServiceNav() {
   const pathname = usePathname();
   const hash = useSyncExternalStore(subscribeHash, readHash, () => "");
@@ -173,7 +190,7 @@ export default function MobileServiceNav() {
         </div>
       )}
 
-      <nav className="mobile-service-nav investor-mobile-nav" aria-label="모바일 주요 메뉴">
+      <nav ref={trackTabBar} className="mobile-service-nav investor-mobile-nav" aria-label="모바일 주요 메뉴">
         {primaryItems.map(({ href, label, icon: Icon }) => {
           const active = href === "/#market-rankings"
             ? pathname === "/" && (!hash || ["#market-rankings", "#search-card", "#kr-top", "#us-top"].includes(hash))

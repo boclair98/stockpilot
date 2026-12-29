@@ -131,7 +131,7 @@ http.createServer(async(req,res) => {
       const items = url.searchParams.get('kind') === 'FAVORITE'
         ? [quotes[0], quotes[2]].map(quote => ({key:quote.id,data:quote,version:1,deleted:false,updatedAt:'2026-10-22T01:00:00Z'}))
         : [];
-      return res.writeHead(200, headers).end(JSON.stringify({owner:'local-verification',items}));
+      return res.writeHead(200, headers).end(JSON.stringify({owner:'00000000-0000-0000-0000-000000000123',items}));
     }
     // Local-only account series. A simulated failure must leave holdings usable.
     if(upgradeFixture && p==='/api/growth/asset-history') {

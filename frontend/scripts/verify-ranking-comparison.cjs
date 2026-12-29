@@ -128,6 +128,36 @@ test("ranking read validation preserves unknown metrics, valid zeros and cursor 
   assert.equal(lib.normalizeRankingPage(page([kr(), kr()]), "KR", 0).items.length, 1);
 });
 
+test("dropped rows leave rank gaps and a partial notice after a clean next page", async t => {
+  const h = harness(); t.after(h.unmount); h.render(); await h.flush();
+  const ranks = () => h.nodes().filter(node => node.props.className === "rank-number").map(node => node.props.children);
+  h.respond(0, page([kr(), null, kr("000660", "SK하이닉스"), kr()], { hasMore: true, nextOffset: 4 }));
+  await h.flush();
+  assert.deepEqual(ranks(), [1, 3]);
+  h.click("20개 더 보기"); await h.flush();
+  assert.equal(new URL(h.requests[1].url, "https://example.test").searchParams.get("offset"), "4");
+  h.respond(1, page([{ ...kr("035420", "NAVER"), changePercent: -1 }], { offset: 4 }));
+  await h.flush();
+  assert.deepEqual(ranks(), [1, 3, 5]);
+  assert.match(h.text(), /일부 자료 미확인/);
+  assert.match(h.text(), /원래 순위를 표시/);
+  h.click("하락"); await h.flush();
+  assert.deepEqual(ranks(), [5]);
+});
+
+test("ranking timestamps need a real calendar date and zone, with optional row times", t => {
+  const h = harness(); t.after(h.unmount);
+  const { normalizeRankingPage } = h.load("lib/ranking-comparison.ts");
+  const asOf = "2024-02-29T15:12:00.123456+09:00";
+  for (const invalid of ["2026-02-30T14:30:00Z", "2026-12-20T14:30:00", "2026-02-20T24:00:00Z"]) {
+    assert.throws(() => normalizeRankingPage(page([kr()], { asOf: invalid }), "KR", 0));
+    const data = normalizeRankingPage(page([{ ...kr(), asOf: invalid }, { ...kr("000660"), asOf }], { asOf }), "KR", 0);
+    assert.equal(data.items[0].asOf, undefined);
+    assert.equal(data.items[1].asOf, asOf);
+    assert.equal(data.asOf, asOf);
+  }
+});
+
 test("ranking market cap keeps whole-eok precision and the existing USD notation", async t => {
   const h = harness(); t.after(h.unmount);
   const { formatKoreanMarketCap } = h.load("lib/ranking-comparison.ts");
@@ -248,6 +278,10 @@ test("actual list lens filters loaded rows, keeps server rank, and resets price 
   field("불러온 종목에서 찾기").props.onChange({target:{value:"하이닉스"}});await h.flush();assert(h.findButton("SK하이닉스 상세 보기"));assert(!h.findButton("삼성전자 상세 보기"));
   assert.equal(h.nodes().find(node=>node.props?.className==="rank-number").props.children,2);
   field("목록 최저 가격").props.onChange({target:{value:"200000"}});await h.flush();assert(h.text().includes("현재 목록에서 찾지 못했어요"));assert(h.findButton("20개 더 보기"));
+  assert.match(h.text(), /“하이닉스” · 200,000원 이상/);
+  field("목록 최고 가격").props.onChange({target:{value:"30000"}});await h.flush();
+  assert.match(h.text(), /최고 가격을 최저 가격 이상/);
+  assert.equal(h.nodes().filter(node=>node.type==="button"&&node.props.children?.includes("조건 초기화")).length,1);
   h.click("조건 초기화");await h.flush();assert(h.findButton("삼성전자 상세 보기"));h.click("하락");await h.flush();assert(h.findButton("SK하이닉스 상세 보기"));assert(!h.findButton("삼성전자 상세 보기"));
   h.click("미국");await h.flush();h.respond(1,page([us()]));await h.flush();assert(h.findButton("애플 상세 보기"));assert.equal(field("목록 최저 가격").props.value,"");assert.equal(field("불러온 종목에서 찾기").props.value,"");
 });

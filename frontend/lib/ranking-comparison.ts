@@ -1,7 +1,9 @@
 import { isInstrument, type InstrumentIdentity } from "./instrument-identity";
 import type { QuoteBasis } from "./quote-basis";
+import { validQuoteTime } from "./quote-snapshots";
 
 export type RankedStock = InstrumentIdentity & QuoteBasis & {
+  sourceRank?: number;
   asOf?: string;
   englishName: string;
   price: number;
@@ -50,18 +52,20 @@ export function comparisonIdentity(value: unknown): InstrumentIdentity | null {
 }
 
 export function normalizeRankingPage(value: unknown, market: "KR" | "US", offset: number): RankingPage {
-  if (!record(value) || !Array.isArray(value.items) || typeof value.asOf !== "string" || !Number.isFinite(Date.parse(value.asOf))) {
+  // Keep the server's original snapshot identifier independent of the device clock.
+  if (!record(value) || !Array.isArray(value.items) || !validQuoteTime(value.asOf, Infinity)) {
     throw new Error("확인 가능한 목록이 없어요. 다시 조회해 주세요.");
   }
   const seen = new Set<string>();
   const items: RankedStock[] = [];
-  for (const row of value.items) {
+  for (const [index, row] of value.items.entries()) {
     const identity = comparisonIdentity(row);
     if (!identity || identity.market !== market || !record(row) || positive(row.price) === null || seen.has(identity.id)) continue;
     seen.add(identity.id);
     items.push({
       ...identity,
-      asOf: typeof row.asOf === "string" && Number.isFinite(Date.parse(row.asOf)) ? row.asOf : undefined,
+      sourceRank: offset + index + 1,
+      asOf: validQuoteTime(row.asOf, Infinity) ? row.asOf : undefined,
       venue: market === "KR" ? "KRX" : "미국 현지시장",
       quoteCache: "RANKING",
       tradingDate: typeof row.tradingDate === "string" ? row.tradingDate : null,

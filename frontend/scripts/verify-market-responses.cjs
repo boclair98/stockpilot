@@ -8,7 +8,7 @@ const root = path.resolve(__dirname,'..');
 function compile(file, extra = '', dependencies = {}) {
   const exports = {};
   const source = fs.readFileSync(path.join(root,file),'utf8') + extra;
-  const code = ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+  const code = ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   vm.runInNewContext(code,{exports,Number,Date,URLSearchParams,AbortController,setTimeout,clearTimeout,fetch:async()=>({ok:true,status:200,json:async()=>payload}),require:id=>dependencies[id]||{}});
   return exports;
 }
@@ -21,7 +21,8 @@ const valid = {id:'KR:KRX:005930',symbol:'005930',name:'삼성전자',exchange:'
 assert.equal(identity.isInstrument(valid),true);
 for (const item of [null,{}, {...valid,currency:'USD'},{...valid,exchange:''}]) assert.equal(identity.isInstrument(item),false);
 let payload;
-const ranking = compile('lib/ranking-comparison.ts','',{'./instrument-identity':identity});
+const snapshots = compile('lib/quote-snapshots.ts');
+const ranking = compile('lib/ranking-comparison.ts','',{'./instrument-identity':identity,'./quote-snapshots':snapshots});
 const reliable = compile('lib/reliable-request.ts');
 const api = compile('components/RankedMarketBrowser.tsx','\nexport { load as testLoad };',{'@/lib/instrument-identity':identity,'@/lib/ranking-comparison':ranking,'@/lib/reliable-request':reliable});
 const signal = () => new AbortController().signal;
@@ -29,6 +30,7 @@ const signal = () => new AbortController().signal;
   payload = {items:[null,{},valid],asOf:'2026-10-13T01:00:00Z',hasMore:true,nextOffset:20};
   let page = await api.testLoad('KR','CAP','ALL',0,undefined,signal());
   assert.equal(page.items.length,1); assert.equal(page.hasMore,true);
+  assert.equal(page.items[0].sourceRank,3); assert.equal(page.partial,true);
   for (const nextOffset of [0,-1,'20',null]) {
     payload = {...payload,nextOffset}; page = await api.testLoad('KR','CAP','ALL',0,undefined,signal()); assert.equal(page.hasMore,false); assert.equal(page.nextOffset,null);
   }

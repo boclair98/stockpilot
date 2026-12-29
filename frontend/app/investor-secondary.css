@@ -66,13 +66,15 @@
 }
 
 .product-edition.stitch-workspace.view-detail .instrument-quote {
+  container-type: inline-size;
   column-gap: 12px;
   row-gap: 3px;
 }
 
 .product-edition.stitch-workspace.view-detail .instrument-quote strong {
   color: var(--ws-ink);
-  font-size: clamp(1.9375rem, 1.6rem + 1.45vw, 2.6875rem);
+  /* Reserve room for the currency sign, separators and wider user spacing. */
+  font-size: min(clamp(1.9375rem, 1.6rem + 1.45vw, 2.6875rem), max(1.125rem, 130cqi / var(--quote-length, 1)));
   font-weight: var(--sp-weight-title);
   line-height: 1.15;
   letter-spacing: -.012em;
@@ -375,6 +377,8 @@
   .stitch-workspace .instrument-breadcrumb .back-to-market span { display: none; }
 }
 .product-edition.stitch-workspace.view-detail .mobile-ticket-trigger {
+  flex-wrap: wrap;
+  height: auto;
   border: 0;
   border-top: 1px solid var(--ws-line);
   background: var(--ws-surface);
@@ -387,6 +391,8 @@
   width: auto;
 }
 .product-edition.stitch-workspace.view-detail .mobile-ticket-trigger > span {
+  flex: 1 1 5.8em;
+  word-break: keep-all;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -401,6 +407,8 @@
   font-size: .8125rem;
 }
 .product-edition.stitch-workspace.view-detail .mobile-ticket-trigger > b {
+  flex: 1 0 auto;
+  max-width: 100%;
   background: var(--pilot-action);
   color: white;
   min-height: 44px;
@@ -768,6 +776,10 @@
 }
 
 .product-edition.stitch-workspace.view-watch .watchlist-board .watchlist-source {
+  max-width: 100%;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   border: 0;
   background: transparent;
   color: var(--ws-muted);
@@ -803,6 +815,7 @@
   border-top: 1px solid var(--ws-line);
 }
 
+.stitch-workspace .decision-notebook .comparison-basis > a,
 .stitch-workspace .watchlist-tools > a,
 .stitch-workspace .notebook-import {
   display: inline-flex;
@@ -829,7 +842,7 @@
   cursor: pointer;
 }
 .stitch-workspace .notebook-import:disabled { opacity: .55; cursor: default; }
-.stitch-workspace :is(.watchlist-tools > a, .notebook-import):focus-visible {
+.stitch-workspace :is(.watchlist-tools > a, .notebook-import, .decision-notebook .comparison-basis > a):focus-visible {
   outline: 2px solid var(--ws-brand);
   outline-offset: 2px;
 }

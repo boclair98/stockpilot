@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, ChevronDown, Minus, Search, SlidersHorizontal, Star, X } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronDown, Minus, Search, SlidersHorizontal, Star } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
-import { EMPTY_MARKET_LENS, marketDistribution, marketLensActive, type MarketLensValue } from "@/lib/market-lens";
+import { marketDistribution, marketLensActive, type MarketLensValue } from "@/lib/market-lens";
 import type { RankedStock } from "@/lib/ranking-comparison";
 
 function DistributionBar({ counts }: { counts: ReturnType<typeof marketDistribution> }) {
@@ -72,7 +72,6 @@ export default function MarketLens({ items, value, currency, matched, error, onC
   const id = useId(), distribution = marketDistribution(items), active = marketLensActive(value);
   const update = (patch: Partial<MarketLensValue>) => onChange({ ...value, ...patch });
   return <div className="market-lens">
-    <details className="lens-controls"><summary><SlidersHorizontal size={16} aria-hidden="true"/><span>종목·가격·등락 필터</span><small>{items.length}종목</small>{active ? <b>{matched}개 표시</b> : null}</summary>
     <div className="market-lens-pulse" aria-label={`불러온 ${distribution.total}종목: 상승 ${distribution.up}, 하락 ${distribution.down}, 보합 ${distribution.flat}, 미확인 ${distribution.unknown}`}>
       <div className="lens-pulse-copy"><span>목록 한눈에</span><small>불러온 {distribution.total}종목 기준</small></div>
       <DistributionBar counts={distribution} />
@@ -90,10 +89,8 @@ export default function MarketLens({ items, value, currency, matched, error, onC
     <div className="lens-movement" aria-label="불러온 목록 등락 조건">{([
       ['ALL', '전체', null], ['UP', '상승', ArrowUpRight], ['DOWN', '하락', ArrowDownRight], ['FLAT', '보합', Minus],
     ] as const).map(([key, label, Icon]) => <button type="button" key={key} aria-pressed={value.movement === key} onClick={() => update({ movement: key })}>{Icon ? <Icon size={15} aria-hidden="true"/> : null}{label}</button>)}
-      {active ? <button className="lens-reset" type="button" onClick={() => onChange({ ...EMPTY_MARKET_LENS })}><X size={14} aria-hidden="true"/>조건 초기화</button> : null}
     </div>
     {error ? <p className="lens-error" id={`${id}-error`} role="alert">{error}</p> : null}
     <div className="lens-result"><span role="status">{active ? `불러온 ${items.length}개 중 ${matched}개 표시` : `${items.length}개 종목`}</span><small>전체 시장 검색은 위 종목 검색을 이용하세요.</small></div>
-    </details>
   </div>;
 }

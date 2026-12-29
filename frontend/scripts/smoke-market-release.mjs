@@ -45,6 +45,11 @@ try {
   for (const market of ["KR", "US"]) {
     const summary = bootstrap.quoteSummary?.[market];
     assert(summary && Number.isSafeInteger(summary.count) && summary.count >= 0, `${market}: missing/invalid quote summary`);
+    // Price records count even when no usable observation time is available.
+    const sampleCount = bootstrap.quotes.filter(
+      row => row?.market === market && Number.isFinite(row.price) && row.price > 0,
+    ).length;
+    assert.equal(summary.count, sampleCount, `${market}: quote count does not match positive prices in the response`);
     assert(
       summary.latestAt === null ||
         (summary.count > 0 && Number.isFinite(Date.parse(summary.latestAt)) && Date.parse(summary.latestAt) <= createdAt),

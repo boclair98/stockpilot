@@ -120,7 +120,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
   }
   :root:has(.view-detail .mobile-ticket-trigger) {
     scroll-padding-top: calc(var(--sp-topbar-height) + 108px + env(safe-area-inset-top));
-    scroll-padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + 88px);
+    scroll-padding-bottom: calc(var(--tab-bar-height, var(--mobile-nav-height)) + max(88px, 5rem));
   }
 
   /* These controls are now available without leaving the current page. */
@@ -143,7 +143,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
 
   /* Keep the existing detail action above the tabs when text size grows. */
   .stitch-workspace.view-detail .mobile-ticket-trigger {
-    bottom: calc(var(--mobile-nav-min-height) + env(safe-area-inset-bottom));
+    bottom: var(--tab-bar-height, calc(var(--mobile-nav-height) + env(safe-area-inset-bottom)));
   }
 
   .investor-mobile-nav > :is(a, button) {

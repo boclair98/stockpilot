@@ -16,7 +16,8 @@ const same = (a, b) => a && b && a.length === b.length && a.every((value, index)
 function harness(target = 'notebook', initial = {}) {
   const instances = new Map(), modules = new Map(), timers = new Map(), requests = [], writes = [], storageWrites = [], storage = new Map();
   let active, effects = [], seen, dirty = false, tree, timerId = 0, identity = 'owner-a';
-  let props = target === 'notebook' ? { symbol: '005930', exchange: 'KRX', orders: [], ...initial } : { authenticated: true, ...initial };
+  let props = target === 'notebook' ? { symbol: '005930', exchange: 'KRX', orders: [], orderOwner: 'owner-a',
+    orderReadState: 'ready', ordersRefreshing: false, onRetryOrders() {}, ...initial } : { authenticated: true, ...initial };
   const cloud = { authenticated: true, owner: 'owner-a', busy: false, error: '', items: [{ key: 'KRX:005930', data: { note: 'server note A' }, deleted: false }], refresh() {},
     save(key, data) {
       const owner = cloud.owner; cloud.busy = true;
@@ -79,6 +80,7 @@ function harness(target = 'notebook', initial = {}) {
   async function flush() { for (let round = 0; round < 10; round++) { await new Promise(resolve => setImmediate(resolve)); if (dirty) render(); } }
   const findButton = label => nodes(tree).find(node => node.type === 'button' && (node.props['aria-label'] === label || text(node).replace(/\s+/g, ' ').trim() === label));
   return { render, flush, cloud, writes, requests, storage, storageWrites, load, text: () => text(tree), nodes: () => nodes(tree), button: findButton,
+    update(changes) { render({ ...props, ...changes }); },
     textarea: () => nodes(tree).find(node => node.type === 'textarea'),
     edit(value) { const field = this.textarea(); assert(field && !field.props.disabled); field.props.onChange({ target: { value } }); },
     click(label) { const button = findButton(label); assert(button, `missing button ${label}`); assert(!button.props.disabled, `disabled button ${label}`); button.props.onClick(); },
@@ -139,6 +141,73 @@ test('guest writes remain explicit, account transitions do not inherit drafts, a
   Object.assign(h.cloud, { authenticated: true, owner: 'signed-in-owner', items: [] }); h.render(); await h.flush(); assert.equal(h.textarea().props.value, '');
   h.click('이 브라우저의 메모 가져오기'); await h.flush(); assert.equal(h.textarea().props.value, 'guest unsaved edit'); assert.equal(h.writes.length, 0);
   Object.assign(h.cloud, { authenticated: false, owner: null, items: [] }); h.render(); await h.flush(); assert(!h.text().includes('메모를 저장했어요')); assert.equal(h.storageWrites.length, 1);
+});
+
+const recentOrder = { id: 'buy', symbol: '005930', exchange: 'KRX', side: 'BUY', quantity: 2, status: 'FILLED', fillPrice: 10, createdAt: '2026-11-05T01:00:00Z' };
+
+test('only a successful order read can produce the empty state, even when the note account failed', t => {
+  let noteReads = 0, orderReads = 0;
+  const h = harness('notebook', { orderReadState: 'loading', onRetryOrders() { orderReads++; } });
+  t.after(h.unmount);
+  Object.assign(h.cloud, { authenticated: null, owner: null, items: [], refresh() { noteReads++; } });
+  h.render();
+  assert.match(h.text(), /계정 확인 중/);
+  assert.match(h.text(), /최근 주문을 확인하고/);
+  assert.doesNotMatch(h.text(), /기록이 없어요/);
+  h.cloud.error = '계정을 확인하지 못했어요.';
+  h.update({ orderReadState: 'unavailable' });
+  assert.match(h.text(), /저장 위치 확인 필요/);
+  assert.match(h.text(), /최근 주문을 불러오지 못했어요/);
+  assert.doesNotMatch(h.text(), /계정 확인 중|입력한 메모는 그대로|기록이 없어요/);
+  assert(h.textarea().props.disabled && h.button('기록 저장').props.disabled);
+  h.click('메모 다시 조회');
+  assert.equal(noteReads, 1); assert.equal(orderReads, 0);
+  h.click('최근 주문 다시 조회');
+  assert.equal(orderReads, 1); assert.equal(noteReads, 1);
+  h.update({ ordersRefreshing: true });
+  assert(h.button('최근 주문 다시 조회').props.disabled);
+  assert.doesNotMatch(h.text(), /기록이 없어요|최근 주문을 불러오지 못했어요/);
+  h.update({ orderReadState: 'ready', ordersRefreshing: false, orders: [recentOrder] });
+  assert.match(h.text(), /모의 매수/);
+  assert(!h.button('최근 주문 다시 조회')); assert(h.button('메모 다시 조회'));
+  h.update({ orders: [] });
+  assert.match(h.text(), /불러온 최근 주문에는 이 종목의 기록이 없어요/);
+  assert.equal(h.storageWrites.length + h.writes.length, 0);
+});
+
+test('previous orders stay labelled until recovery, and refreshing either source keeps the same-owner draft', async t => {
+  const h = harness('notebook', { orderReadState: 'previous', orders: [recentOrder] });
+  t.after(h.unmount); h.render();
+  h.edit('작성 중인 내용'); await h.flush();
+  h.cloud.error = '저장 기록을 읽지 못했어요.';
+  h.render();
+  assert.match(h.text(), /이전에 확인한 주문/);
+  assert.match(h.text(), /모의 매수/);
+  assert.match(h.text(), /입력한 메모는 그대로/);
+  h.click('메모 다시 조회'); h.click('최근 주문 다시 조회');
+  h.update({ orders: [] });
+  assert.doesNotMatch(h.text(), /기록이 없어요|모의 매수/);
+  Object.assign(h.cloud, { error: '', items: [{ key: 'KRX:005930', data: { note: '다른 기기에서 저장' }, deleted: false }] });
+  h.update({ orderReadState: 'ready', orders: [recentOrder] });
+  assert.equal(h.textarea().props.value, '작성 중인 내용');
+  assert.match(h.text(), /모의 매수/);
+  assert(!h.button('메모 다시 조회')); assert(!h.button('최근 주문 다시 조회'));
+  assert.equal(h.storageWrites.length + h.writes.length, 0);
+});
+
+test('a guest or a confirmed owner change never renders orders from another account', t => {
+  const h = harness('notebook', { orders: [recentOrder] });
+  t.after(h.unmount); h.render();
+  assert.match(h.text(), /모의 매수/);
+  Object.assign(h.cloud, { owner: 'owner-b', items: [] }); h.render();
+  assert.doesNotMatch(h.text(), /모의 매수|기록이 없어요/);
+  assert(h.button('최근 주문 다시 조회'));
+  Object.assign(h.cloud, { authenticated: false, owner: null }); h.update({ orderReadState: 'previous' });
+  assert.doesNotMatch(h.text(), /모의 매수|기록이 없어요/);
+  h.update({ orderReadState: 'guest', orderOwner: undefined });
+  assert.match(h.text(), /로그인하면 이 종목의 최근 주문/);
+  assert.doesNotMatch(h.text(), /모의 매수|기록이 없어요/);
+  assert(!h.button('최근 주문 다시 조회'));
 });
 
 test('notebook describes the loaded recent-order scope instead of claiming no lifetime orders', t => {

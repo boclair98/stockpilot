@@ -150,13 +150,6 @@ button,select,input,textarea { font:inherit; }
 
 /* Loaded-list lens: these are not whole-market statistics or recommendations. */
 .market-lens { padding:0 20px 10px; min-width:0; }
-.lens-controls > summary { display:flex; align-items:center; gap:8px; cursor:pointer; min-height:44px; font-size:13px; color:var(--ws-muted); list-style:none; }
-.lens-controls > summary::-webkit-details-marker { display:none; }
-.lens-controls > summary small { font-size:12px; color:var(--ws-muted); }
-.lens-controls > summary::after { content:""; width:7px; height:7px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); margin:0 3px 4px auto; }
-.lens-controls[open] > summary::after { transform:rotate(225deg); margin-bottom:0; }
-.lens-controls > summary b { padding:2px 7px; color:var(--ws-brand); background:var(--ws-tint); border-radius:6px; font-size:12px; font-weight:600; }
-.lens-controls[open] .market-lens-toolbar { padding-top:6px; }
 .market-lens-pulse { display:flex; align-items:center; gap:14px; padding:12px 0; border-top:1px solid var(--ws-line); }
 .lens-pulse-copy { display:grid; gap:2px; flex-shrink:0; }
 .lens-pulse-copy > span { font-size:13px; font-weight:650; color:var(--ws-ink); }
@@ -188,7 +181,6 @@ button,select,input,textarea { font:inherit; }
 .lens-movement { display:flex; align-items:center; flex-wrap:wrap; gap:4px; padding-top:10px; }
 .lens-movement button { display:flex; align-items:center; justify-content:center; gap:3px; min-height:36px; border:0; border-radius:8px; padding:6px 12px; background:transparent; color:var(--ws-muted); font-size:13px; }
 .lens-movement button[aria-pressed="true"] { background:var(--ws-soft); color:var(--ws-ink); font-weight:650; }
-.lens-movement .lens-reset { margin-left:auto; padding-inline:8px; font-size:12px; color:var(--ws-brand); }
 .lens-result { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; padding-top:8px; color:var(--ws-muted); font-size:12px; }
 .lens-result small { font-size:11px; }
 .lens-error { font-size:13px; color:var(--ws-up); padding:8px 0 0; margin:0; line-height:1.6; }
@@ -360,7 +352,6 @@ button,select,input,textarea { font:inherit; }
   .lens-price-filter summary { font-size:12px; padding-inline:10px; }
   .lens-movement { gap:2px; padding-top:4px; }
   .lens-movement button { min-height:44px; padding-inline:10px; }
-  .lens-movement .lens-reset { font-size:11px; padding-inline:4px; }
   .lens-result { padding-top:0; font-size:12px; }
   .product-edition .broker-rankings .consumer-stock-row.with-comparison { grid-template-columns:minmax(0,1fr) 40px 40px; padding-right:4px; }
   .product-edition .broker-rankings .stock-row-open,.product-edition .broker-rankings .with-metric .stock-row-open { grid-template-columns:20px 30px minmax(0,1fr); gap:4px 8px; padding:12px 2px 12px 12px; }

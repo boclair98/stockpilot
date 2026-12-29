@@ -12,6 +12,54 @@
   gap: 4px 8px;
 }
 .ranked-list-tools .ranked-basis { margin-inline-end: auto; }
+.consumer-app .ranked-browser .ranked-list-tools .ranking-origin {
+  flex: 1 1 100%;
+  order: 3;
+  padding-inline: 0;
+}
+@media (min-width: 1250px) {
+  .consumer-app .ranked-browser .ranked-list-tools .ranking-origin:not([open]) {
+    flex: 0 1 auto;
+    margin-inline-start: auto;
+    border-top: 0;
+  }
+}
+@media (max-width: 700px) {
+  .stitch-workspace.product-edition.view-market .broker-rankings .consumer-stock-row:not(.with-comparison) .stock-row-open {
+    min-height: 60px;
+    padding-block: 5px;
+  }
+  .stitch-workspace.product-edition.view-market .broker-rankings .ranked-list-tools { padding-block: 3px 0; }
+}
+.ranked-applied-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  padding: 4px 12px;
+  color: var(--ws-ink);
+  background: var(--ws-tint);
+  font-size: .875rem;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.ranked-applied-filters > span { flex: 1 1 9em; min-width: 0; padding-block: 6px; }
+.ranked-applied-filters > button {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-inline-start: auto;
+  font-weight: 650;
+  color: var(--ws-brand);
+}
+.ranked-applied-filters > button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .ranked-list-tools .ranked-settings[open] { flex: 1 0 100%; min-width: 0; }
 .stitch-workspace.view-market .broker-rankings .ranked-list-tools:has(.ranked-settings[open]) > .ranked-basis {
   margin-inline-end: auto;

@@ -208,7 +208,7 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
       if (viewport.width === 720) await page.addStyleTag({content: "html { font-size: 125%; }"});
       const row = rankings.locator(".consumer-stock-row").filter({hasText: longStockName});
       await row.getByRole("button", {name: `${longStockName} 상세 보기`, exact: true}).waitFor();
-      assert.match(await rankings.locator(".ranked-list-tools .ranked-basis").innerText(), /일부 자료 지연/);
+      assert.match(await rankings.locator(".ranked-list-tools .ranked-basis").innerText(), /일부 자료 미확인/);
       const boxes = await row.evaluate(element => {
         const name = element.querySelector(".rank-identity b");
         const price = element.querySelector(".rank-price b");
@@ -285,6 +285,9 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
         && panel.querySelector(".market-feed-label").getBoundingClientRect().height < 44;
     }), "The quote guide must stack the feed, time and instructions without collisions");
     await summary.press("Tab");
+    const calendar = menu.getByRole("link", {name: "거래소 일정"});
+    assert(await calendar.evaluate(link => link === document.activeElement && link.hostname === "global.krx.co.kr"));
+    await calendar.press("Tab");
     assert(await menu.locator('a[href="/guide"]').evaluate(link => link === document.activeElement));
     await page.keyboard.press("Escape");
     assert(await summary.evaluate(node => node === document.activeElement && !node.parentElement.open));
@@ -302,8 +305,8 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
       assert(await rankings.locator(".ranked-list-tools").evaluate(tools => {
         const rect = selector => tools.querySelector(selector).getBoundingClientRect();
         const time = rect("time"), counts = rect(".pulse-toggle"), settings = rect(".ranked-settings summary");
-        return (time.right <= counts.left || time.bottom <= counts.top)
-          && (counts.right <= settings.left || counts.bottom <= settings.top);
+        const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+        return apart(time, counts) && apart(counts, settings) && apart(time, settings);
       }), "Large text must keep the timestamp, counts and settings button separate");
       await shot(page, `${label}-large-counts`);
       await scale.evaluate(style => style.remove());
@@ -385,13 +388,19 @@ async function verify(viewport, theme, recovery = false, narrowQuote = false) {
       await rankings.getByLabel("순위 거래소 필터").waitFor();
       await rankings.getByRole("button", {name:"목록에서 비교 종목 고르기"}).click();
       await rankings.getByRole("button", {name:"삼성전자 비교 추가"}).first().waitFor();
-      await rankings.locator(".ranking-comparison").getByRole("button", {name:"비교 선택 끝내기"}).click();
+      await rankings.getByRole("button", {name:"비교 선택 끝내기"}).click();
       assert.equal(await rankings.locator(".stock-row-compare").count(), 0);
-      await rankings.locator(".lens-controls > summary").press("Enter");
+      assert(await rankings.getByLabel("불러온 종목에서 찾기").isVisible(), "A single disclosure exposes the list filters");
       await rankings.getByLabel("불러온 종목에서 찾기").fill("삼성");
       await conditions.press("Enter");
       assert.match(await conditions.innerText(), /불러온 20개 중 1개/, "A closed disclosure still reports that the loaded list is filtered");
       await shot(page, `${label}-filtered`);
+      const filters = rankings.locator(".ranked-applied-filters");
+      assert.match(await filters.innerText(), /“삼성”/);
+      await filters.getByRole("button", {name:"조건 초기화"}).press("Enter");
+      await filters.waitFor({state: "hidden"});
+      assert(await conditions.evaluate(element => document.activeElement === element), "Reset restores keyboard focus");
+      assert.equal(await rankings.locator(".ranked-list .rank-number").count(), 20);
     }
 
     await search.focus();

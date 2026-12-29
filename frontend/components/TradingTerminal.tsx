@@ -1071,6 +1071,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     return latest;
   }, [bootstrapQuoteTimes, clockMs, quotes]);
   const quoteObservedAt = quote?.asOf;
+  const quoteAmount = quote ? money(quote.price, quote.currency) : "—";
   useEffect(() => {
     const update = () => setClock(new Date());
     update();
@@ -2512,9 +2513,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
               </div>
             </div>
             <div className="instrument-quote">
-              <strong>
-                {quote ? money(quote.price, quote.currency) : "—"}
-              </strong>
+              <strong style={{ "--quote-length": quoteAmount.length } as React.CSSProperties}>{quoteAmount}</strong>
               <span
                 className={quote && quote.changePercent !== 0 ? (quote.changePercent > 0 ? "up" : "down") : undefined}
               >
@@ -2689,6 +2688,10 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                 symbol={activeSymbol}
                 exchange={activeExchange}
                 orders={portfolio.orders}
+                orderOwner={portfolio.webOwner}
+                orderReadState={holdingsReadState}
+                ordersRefreshing={accountRefreshing}
+                onRetryOrders={() => void refreshPortfolio()}
               />
             ) : (
               <button

@@ -488,8 +488,8 @@
     align-items: center;
   }
   .stitch-workspace.view-watch .watchlist-board .watchlist-header-actions { display: contents; }
-  .stitch-workspace.view-watch .watchlist-board .watchlist-source { grid-column: 1; justify-self: start; padding: 0; }
-  .stitch-workspace.view-watch .watchlist-board .watchlist-action { grid-column: 2; grid-row: 1 / 3; }
+  .stitch-workspace.view-watch .watchlist-board .watchlist-source { grid-column: 1 / -1; justify-self: start; padding: 0; }
+  .stitch-workspace.view-watch .watchlist-board .watchlist-action { grid-column: 2; grid-row: 1; }
 }
 
 /* Date groups keep the symbol and the receipt on the same baseline. */

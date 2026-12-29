@@ -5,14 +5,10 @@ Wires up:
   the app uses Postgres-specific things (ON CONFLICT, server-side UUIDs).
 - an httpx AsyncClient against the FastAPI app via ASGITransport (no
   network round-trip).
-- a `signed_in` helper that stamps `X-Coders-User` on a request the
-  way the platform gate would.
+- a `signed_in_headers` fixture with a test session cookie.
 
-Each test starts with truncated tables. The fixture connects to whatever
-Postgres `TEST_DATABASE_URL` points at — by default the same database
-the dev `docker compose up` brings up. If you'd rather isolate tests
-from your dev data, point TEST_DATABASE_URL at a separate DB before
-running pytest.
+Integration tests truncate tables. Set TEST_DATABASE_URL and DATABASE_URL
+to the same disposable PostgreSQL database. Never use a working database.
 """
 
 from __future__ import annotations
@@ -32,15 +28,19 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-TEST_DATABASE_URL = os.getenv(
-    "TEST_DATABASE_URL",
-    "postgresql+asyncpg://app:app@localhost:5432/app",
-)
-
 
 @pytest_asyncio.fixture
 async def _engine():
-    engine = create_async_engine(TEST_DATABASE_URL)
+    # ASGI requests use the app engine while table resets use this fixture.
+    # Check before either path opens a connection, including for create_all.
+    test_url = os.getenv("TEST_DATABASE_URL")
+    if not test_url or not test_url.strip() or test_url != settings.database_url:
+        pytest.exit(
+            "Integration tests truncate tables. Set TEST_DATABASE_URL and "
+            "DATABASE_URL to the same disposable PostgreSQL database.",
+            returncode=pytest.ExitCode.USAGE_ERROR,
+        )
+    engine = create_async_engine(test_url)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield engine

@@ -228,19 +228,7 @@
   padding-inline: clamp(10px, 1.5vw, 18px);
 }
 
-.stitch-workspace.product-edition.view-market .ranked-list-tools:has(.lens-controls[open]) {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .stitch-workspace.product-edition.view-market .ranked-list-tools .market-lens { padding: 0; }
-.stitch-workspace.product-edition.view-market .ranked-list-tools .lens-controls[open] { padding-block-end: 10px; }
-.stitch-workspace.product-edition.view-market .ranked-list-tools .lens-controls > summary {
-  gap: 5px;
-  padding-inline: 6px;
-  border-radius: 8px;
-}
-.stitch-workspace.product-edition.view-market .ranked-list-tools .lens-controls > summary > svg { flex: none; }
-.stitch-workspace.product-edition.view-market .ranked-list-tools .lens-controls > summary small { white-space: nowrap; }
 .stitch-workspace.product-edition.view-market .ranked-basis {
   padding: 8px 0;
   margin: 0;
@@ -668,7 +656,6 @@
   }
 
   .stitch-workspace.product-edition.view-market .ranked-basis { font-size: .75rem; }
-  .stitch-workspace.product-edition.view-market .ranked-list-tools .lens-controls > summary { font-size: .75rem; }
 
   .stitch-workspace.product-edition.view-market .broker-rankings .stock-list-heading { padding: 7px 12px; }
   .stitch-workspace.product-edition.view-market .broker-rankings .stock-row-open { min-height: 64px; }

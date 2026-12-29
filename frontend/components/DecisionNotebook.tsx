@@ -24,6 +24,10 @@ type NotebookProps = {
   symbol: string;
   exchange: string;
   orders: Entry[];
+  orderOwner?: string;
+  orderReadState: "loading" | "unavailable" | "guest" | "ready" | "previous";
+  ordersRefreshing: boolean;
+  onRetryOrders: () => void;
 };
 type NoteCloud = ReturnType<typeof useCloudSaved<{ note: string }>>;
 
@@ -39,6 +43,10 @@ function NotebookEditor({
   symbol,
   exchange,
   orders,
+  orderOwner,
+  orderReadState,
+  ordersRefreshing,
+  onRetryOrders,
   cloud,
 }: NotebookProps & { cloud: NoteCloud }) {
   const key = `stockpilot:decision:v1:${exchange}:${symbol}`;
@@ -82,9 +90,16 @@ function NotebookEditor({
       : cloud.authenticated === false
         ? draft
         : "";
-  const events = orders.filter(
-    (o) => o.symbol === symbol && o.exchange === exchange,
-  );
+  // A failed note read says nothing about a verified portfolio. A confirmed
+  // sign-out or a different owner must hide the old account's orders, though.
+  const hasSnapshot = orderReadState === "ready" || orderReadState === "previous";
+  const sessionChanged = hasSnapshot && cloud.authenticated !== null &&
+    (!cloud.authenticated || cloud.owner !== orderOwner);
+  const orderState = sessionChanged ? "unavailable" : orderReadState;
+  const canRetryOrders = orderState === "previous" || orderState === "unavailable";
+  const events = orderState === "ready" || orderState === "previous"
+    ? orders.filter((o) => o.symbol === symbol && o.exchange === exchange)
+    : [];
   async function save() {
     if (saveLock.current || cloud.busy || cloud.authenticated === null) return;
     saveLock.current = true;
@@ -138,7 +153,7 @@ function NotebookEditor({
             ? "내 계정에 저장"
             : cloud.authenticated === false
               ? "이 브라우저에 저장"
-              : "계정 확인 중"}
+              : cloud.error ? "저장 위치 확인 필요" : "계정 확인 중"}
         </small>
       </header>
       <label htmlFor="decision-note">
@@ -183,9 +198,9 @@ function NotebookEditor({
       {error ? <p role="alert">{error}</p> : null}
       {cloud.error ? (
         <div role="alert">
-          <p>{cloud.error} 입력한 메모는 그대로 있어요.</p>
-          <button type="button" onClick={cloud.refresh}>
-            새 기록 조회
+          <p>{cloud.error}{dirty ? " 입력한 메모는 그대로 있어요." : null}</p>
+          <button className="notebook-import" type="button" disabled={saving || cloud.busy} onClick={cloud.refresh}>
+            메모 다시 조회
           </button>
         </div>
       ) : null}
@@ -194,12 +209,30 @@ function NotebookEditor({
           이 브라우저의 메모 가져오기
         </button>
       ) : null}
-      <p className="comparison-basis">{cloud.authenticated === false
-        ? "로그인해도 메모가 자동으로 옮겨지지 않아요. 같은 브라우저에서 이 종목의 메모를 가져온 뒤 저장하세요."
-        : "최근 모의주문 30건 중 이 종목의 주문을 최대 20건까지 표시해요."} <a href="#decision-review">전체 투자 기록 확인</a></p>
-      <ol className="decision-events">
-        {events.length ? (
-          events.slice(0, 20).map((o) => (
+      {cloud.authenticated === false ? (
+        <p className="comparison-basis">로그인해도 메모가 자동으로 옮겨지지 않아요. 같은 브라우저에서 이 종목의 메모를 가져온 뒤 저장하세요.</p>
+      ) : null}
+      <p className="comparison-basis">
+        {orderState === "ready" || events.length > 0 ? "최근 모의주문 30건 중 이 종목의 주문을 최대 20건까지 표시해요. " : null}
+        <a href="#decision-review">전체 투자 기록 확인</a>
+      </p>
+      {orderState !== "ready" ? (
+        <div role="status">
+          <p>{orderState === "guest" ? "로그인하면 이 종목의 최근 주문을 볼 수 있어요."
+            : orderState === "loading" || ordersRefreshing ? "최근 주문을 확인하고 있어요."
+            : sessionChanged ? "로그인 상태가 바뀌었어요. 최근 주문을 다시 조회해 주세요."
+            : events.length > 0 ? "최근 주문을 갱신하지 못해 이전에 확인한 주문을 표시해요."
+            : "최근 주문을 불러오지 못했어요."}</p>
+          {canRetryOrders ? (
+            <button className="notebook-import" type="button" disabled={ordersRefreshing} onClick={onRetryOrders}>
+              최근 주문 다시 조회
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {events.length > 0 ? (
+        <ol className="decision-events">
+          {events.slice(0, 20).map((o) => (
             <li key={o.id}>
               <span className={`event-mark ${o.side.toLowerCase()}`} />
               <div>
@@ -218,13 +251,13 @@ function NotebookEditor({
                   : o.fillPrice.toLocaleString("ko-KR", {style: "currency", currency: ["KRX", "NXT"].includes(o.exchange) ? "KRW" : "USD"})}
               </strong>
             </li>
-          ))
-        ) : (
-          <li className="notebook-empty">
-            불러온 최근 주문에는 이 종목의 기록이 없어요. 이전 주문은 전체 투자 기록에서 확인해 주세요.
-          </li>
-        )}
-      </ol>
+          ))}
+        </ol>
+      ) : orderState === "ready" ? (
+        <p className="notebook-empty">
+          불러온 최근 주문에는 이 종목의 기록이 없어요. 이전 주문은 전체 투자 기록에서 확인해 주세요.
+        </p>
+      ) : null}
     </section>
   );
 }

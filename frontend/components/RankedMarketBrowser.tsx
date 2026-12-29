@@ -9,7 +9,7 @@ import { BROKER_COMPANIES, type BoardQuote } from "@/lib/company-quotes";
 import { quoteTimestamp, quoteTrace } from "@/lib/quote-basis";
 import StockDirectory from "./StockDirectory";
 import { BROWSE_METRICS, followMarketBrowseLink, marketBrowseHref, navigateMarketBrowse, parseMarketBrowse, readMarketBrowse, serverMarketBrowse, subscribeMarketBrowse } from "@/lib/market-browse";
-import { EMPTY_MARKET_LENS, filterRankedStocks, marketLensActive, type MarketLensValue } from "@/lib/market-lens";
+import { EMPTY_MARKET_LENS, filterRankedStocks, marketLensActive, marketLensSummary, type MarketLensValue } from "@/lib/market-lens";
 import { type InstrumentIdentity } from "@/lib/instrument-identity";
 import { ApiRequestError, requestJson } from "@/lib/reliable-request";
 import { formatKoreanMarketCap, normalizeRankingPage, rankingComparisonHref, toggleComparison, type RankedStock, type RankingPage } from "@/lib/ranking-comparison";
@@ -114,6 +114,7 @@ export default function RankedMarketBrowser({
   const request = useRef<AbortController | null>(null);
   const rankedList = useRef<HTMLOListElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
+  const settingsSummary = useRef<HTMLElement>(null);
   const directoryLink = useRef<HTMLAnchorElement>(null);
   const focusNewRanks = useRef<string[] | null>(null);
   const browseModeGroup = useRef<HTMLDivElement>(null);
@@ -216,7 +217,7 @@ export default function RankedMarketBrowser({
       const seen = new Set(data.items.map(item => item.id));
       if (next.asOf !== data.asOf || next.items.some(item => seen.has(item.id)) || (next.partial && !next.items.length)) throw new RankingSnapshotChanged();
       if (document.activeElement === moreButton.current) focusNewRanks.current = next.items.map(item => item.id);
-      setData({ ...next, items: [...data.items, ...next.items], queryKey, attempt });
+      setData({ ...next, partial: data.partial || next.partial, items: [...data.items, ...next.items], queryKey, attempt });
     } catch (e) {
       if (!c.signal.aborted) {
         setError(e instanceof Error ? e.message : "다시 시도해 주세요.");
@@ -327,13 +328,13 @@ export default function RankedMarketBrowser({
             <span>{exchangeLabel ? `${exchangeLabel} · ` : ""}{metricLabel}<Info size={15} aria-hidden="true" /></span>
             {data && <time id="rank-as-of" dateTime={data.asOf} title="한국시간 기준">{asOfLabel}</time>}
           </button>
-          {data?.partial && <span className="ranking-basis-note">일부 자료 지연</span>}
+          {data?.partial && <span className="ranking-basis-note">일부 자료 미확인</span>}
         </div>
         {data?.items.length ? <RankingPulse key={queryKey} items={movementBase} filtered={movementBase.length !== data.items.length} movement={lens.movement}
           onChange={movement => setLens({ ...lens, movement })} /> : null}
         {comparisonControl}
         <details className="ranked-settings">
-          <summary><SlidersHorizontal size={15} aria-hidden="true" /> 조건
+          <summary ref={settingsSummary}><SlidersHorizontal size={15} aria-hidden="true" /> 조건
             {activeListFilter ? <small className="ranked-filter-active">{filtered.error ? "가격 확인 필요" : `불러온 ${data.items.length}개 중 ${filtered.items.length}개`}</small> : null}
             <ChevronDown size={13} aria-hidden="true" />
           </summary>
@@ -352,16 +353,26 @@ export default function RankedMarketBrowser({
               {data ? <MarketLens items={data.items} value={lens} currency={market === "KR" ? "KRW" : "USD"} matched={filtered.items.length} error={filtered.error} onChange={setLens}/> : null}
           </div>
         </details>
+        {data?.items.length ? <details className="ranking-origin">
+          <summary>{market === "KR" ? "순위 KRX · 모의주문 KRX+NXT 통합" : "미국 현지 시세 · 모의주문 시 다시 조회"}</summary>
+          <p>순위는 2분 단위로 목록을 만들고 이어 볼 때 기존 순서를 유지해요. 관심·상세와 모의주문은 종목별 시세를 따로 조회해 가격이 다를 수 있어요.</p>
+          <p>{data.items[0].name} · {quoteTimestamp(data.items[0].asOf)} 조회 · {quoteTrace(data.items[0])}</p>
+        </details> : null}
       </div>
+      {activeListFilter ? (
+        <div className="ranked-applied-filters">
+          <span>{marketLensSummary(lens, market === "KR" ? "KRW" : "USD")}</span>
+          <button type="button" onClick={() => {
+            setLens({ ...EMPTY_MARKET_LENS });
+            settingsSummary.current?.focus();
+          }}><X size={15} aria-hidden="true" />조건 초기화</button>
+        </div>
+      ) : null}
       <div className="rank-guide" id="rank-guide" hidden={!explaining}>
         <strong>{metricLabel}</strong> {rankingGuide[metric]}
         <p>표시 시각은 순위 목록을 시작한 한국시간이에요. 등락과 조건은 불러온 종목에만 적용돼요.</p>
+        <p>목록에서 조건에 맞지 않거나 확인할 수 없는 종목은 건너뛰고 원래 순위를 표시해요.</p>
       </div>
-      {data?.items.length ? <details className="ranking-origin">
-        <summary>{market === "KR" ? "순위 KRX · 모의주문 KRX+NXT 통합" : "미국 현지 시세 · 모의주문 시 다시 조회"}</summary>
-        <p>순위는 2분 단위로 목록을 만들고 이어 볼 때 기존 순서를 유지해요. 관심·상세와 모의주문은 종목별 시세를 따로 조회해 가격이 다를 수 있어요.</p>
-        <p>{data.items[0].name} · {quoteTimestamp(data.items[0].asOf)} 조회 · {quoteTrace(data.items[0])}</p>
-      </details> : null}
       {Boolean(data?.items.length) ? <div
         className={`stock-list-heading${metric === "CAP" || metric === "VOLUME" ? " with-metric" : ""}`}
       >
@@ -437,7 +448,13 @@ export default function RankedMarketBrowser({
           </div>
         </div>
       ) : null}
-      {!busy && Boolean(data?.items.length) && filtered.items.length === 0 && !error ? <div className="ranked-state lens-empty"><Search size={24} aria-hidden="true"/><b>{filtered.error ? "가격 조건을 확인해 주세요" : "현재 목록에서 찾지 못했어요"}</b><p>{data?.hasMore ? "조건을 바꾸거나 다음 20개를 불러와 더 살펴보세요." : "다른 조건이나 전체 종목 검색으로 찾아보세요."}</p><button type="button" onClick={() => setLens({ ...EMPTY_MARKET_LENS })}>조건 초기화</button></div> : null}
+      {!busy && Boolean(data?.items.length) && filtered.items.length === 0 && !error ? (
+        <div className="ranked-state lens-empty">
+          <Search size={24} aria-hidden="true"/>
+          <b>{filtered.error ? "가격 조건을 확인해 주세요" : "현재 목록에서 찾지 못했어요"}</b>
+          <p>{filtered.error ? "조건에서 가격을 수정하거나 초기화해 주세요." : data?.hasMore ? "조건을 바꾸거나 다음 20개를 불러와 더 살펴보세요." : "다른 조건이나 전체 종목 검색으로 찾아보세요."}</p>
+        </div>
+      ) : null}
       {data?.hasMore && !error ? (
         <button
           className="ranked-more"
@@ -464,7 +481,7 @@ export default function RankedMarketBrowser({
           <span>{data.items.length.toLocaleString("ko-KR")}종목 조회</span>
           {activeListFilter && <span>{filtered.items.length}개 표시</span>}
           <time dateTime={data.asOf} title="한국시간 기준">{asOfLabel}</time>
-          {data.partial && <span>일부 자료 지연</span>}
+          {data.partial && <span>일부 자료 미확인</span>}
         </p>
       ) : null}
       </>}

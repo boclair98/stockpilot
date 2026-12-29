@@ -34,11 +34,22 @@ export function marketDistribution(items: { changePercent?: number | null }[]) {
 export function marketLensActive(value: MarketLensValue) {
   return Boolean(value.query.trim() || value.movement !== "ALL" || value.savedOnly || value.minPrice || value.maxPrice);
 }
+export function marketLensSummary(value: MarketLensValue, currency: "KRW" | "USD") {
+  const { min, max, error } = priceRange(value, currency);
+  const amount = (n: number) => n.toLocaleString("ko-KR") + (currency === "KRW" ? "원" : "달러");
+  return [
+    value.query.trim() && `“${value.query.trim()}”`,
+    value.savedOnly && "관심만",
+    { ALL: "", UP: "상승", DOWN: "하락", FLAT: "보합" }[value.movement],
+    error || (min !== null && `${amount(min)} 이상`),
+    !error && max !== null && `${amount(max)} 이하`,
+  ].filter(Boolean).join(" · ");
+}
 export function filterRankedStocks(items: RankedStock[], value: MarketLensValue, savedIds: Set<string>, currency: "KRW" | "USD") {
   const range = priceRange(value, currency);
   if (range.error) return { items: [], error: range.error };
   const query = value.query.replace(/\s+/g, "").toLocaleLowerCase("ko-KR").slice(0, 100);
-  const matches = items.map((stock, index) => ({ stock, rank: index + 1 })).filter(({ stock }) => {
+  const matches = items.map((stock, index) => ({ stock, rank: stock.sourceRank ?? index + 1 })).filter(({ stock }) => {
     if (stock.currency !== currency) return false;
     if (query && ![stock.name, stock.englishName, stock.symbol, stock.exchange].some(field => field?.replace(/\s+/g, "").toLocaleLowerCase("ko-KR").includes(query))) return false;
     if (value.savedOnly && !savedIds.has(stock.id)) return false;
