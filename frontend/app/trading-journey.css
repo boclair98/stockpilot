@@ -393,7 +393,7 @@
   }
   .view-assets .holding-open .holding-value small { word-break: keep-all; }
   .view-assets .holdings-panel .holding-open > svg:last-child { display: none; }
-  .view-assets .holding-open .holding-basis small { font-size: .75rem; line-height: 1.5; }
+  .view-assets .holding-open .holding-basis small { font-size: .8125rem; line-height: 1.5; }
 }
 @media (max-width: 23rem) {
   .stitch-workspace.view-assets .asset-currencies { grid-template-columns: minmax(0,1fr); }
@@ -541,6 +541,10 @@
   min-height: 78px;
   padding: 14px 6.5rem 14px 0;
   gap: 10px;
+}
+.stitch-workspace.view-records :is(.history-identity, .history-result) small {
+  font-size: .8125rem;
+  line-height: 1.5;
 }
 .stitch-workspace.view-records .history-identity {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, .64fr);

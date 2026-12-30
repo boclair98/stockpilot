@@ -1177,3 +1177,29 @@
     grid-column: 2;
   }
 }
+
+/* Keep the primary quote and its timestamp together above the chart. */
+.product-edition.stitch-workspace.view-detail .instrument-heading {
+  padding-block: 20px;
+  row-gap: 10px;
+}
+.product-edition.stitch-workspace.view-detail .instrument-quote strong {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.018em;
+}
+.product-edition.stitch-workspace.view-detail .instrument-meta {
+  font-size: .875rem;
+  line-height: 1.55;
+}
+.product-edition.stitch-workspace.view-watch .company-board .company-open {
+  padding-block: 12px;
+  min-height: 76px;
+}
+.product-edition.stitch-workspace.view-watch .company-board :is(.company-name small, .company-time) {
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+.product-edition.stitch-workspace.view-watch .watchlist-board .watchlist-source {
+  font-size: .875rem;
+  line-height: 1.55;
+}

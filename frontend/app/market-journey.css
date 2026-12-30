@@ -134,7 +134,7 @@
 @media(max-width: 767px) {
   .stitch-workspace.product-edition.view-market .broker-rankings .ranked-list-tools:has(.ranking-pulse):not(:has(.ranked-settings[open])) { column-gap: 4px; }
   .stitch-workspace .start-comparison { padding-inline: 7px; font-size: .8125rem; }
-  .stitch-workspace.view-market .workspace-intro .market-session-label { font-size: .75rem; gap: 4px; }
+  .stitch-workspace.view-market .workspace-intro .market-session-label { font-size: .8125rem; gap: 4px; }
   .ranked-list-tools .ranked-settings:not([open]) { margin-inline-start: 0; }
   .ranked-list-tools .start-comparison svg, .directory-result-actions .start-comparison svg { display: none; }
   .stitch-workspace .watch-compare-choice { padding-inline: 12px; }

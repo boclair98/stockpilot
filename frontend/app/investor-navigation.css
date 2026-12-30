@@ -162,7 +162,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
 
   .investor-mobile-nav > :is(a, button) > small {
     color: inherit;
-    font-size: .75rem;
+    font-size: .8125rem;
     font-weight: var(--sp-weight-secondary);
     line-height: 1.25;
     text-align: center;
@@ -172,14 +172,14 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
 
   html .investor-mobile-nav > .active {
     color: var(--ws-brand);
+    background: var(--ws-tint);
+    border-radius: 15px;
   }
 
   html .investor-mobile-nav > .active > span {
-    background: var(--pilot-action);
-    border-radius: 12px;
-    width: 42px;
-    box-shadow: 0 0 0 3px var(--pilot-glow);
-    color: white;
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
   }
 
   .investor-mobile-nav > .active > small {
