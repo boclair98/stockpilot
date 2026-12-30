@@ -72,6 +72,7 @@ import { previousQuoteBase, quoteTrace, quoteVenue, type QuoteBasis } from "@/li
 import { confirmedSellCapacity, formatShares, MAX_ORDER_SHARES, UNKNOWN_SELL_CAPACITY } from "@/lib/sell-capacity";
 import { BALANCE_TTL_MS, evaluateOrder, orderBalanceExpired, priceIssue, type OrderFees } from "@/lib/order-ticket";
 import OrderCosts from "./OrderCosts";
+import OrderEstimateSummary from "./OrderEstimateSummary";
 import { orderMoney } from "@/lib/order-history";
 import "./order-ticket.css";
 
@@ -490,6 +491,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
     "MARKET",
   );
   const [quantity, setQuantity] = useState("1");
+  const quantityRef = useRef<HTMLInputElement>(null);
   const [limitPrice, setLimitPrice] = useState("");
   const [triggerPrice, setTriggerPrice] = useState("");
   const orderPriceEdited = useRef({ limit: false, trigger: false });
@@ -1144,6 +1146,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
         )))
       : 0;
   const orderQuotePending = returnQuotePending === selected;
+  const buyShortcutReady = buyCapacityKnown && orderAccountReady && !busy && !accountRefreshing;
   const orderInputReady = Boolean(estimate) && !sellIssue && !orderQuotePending;
   const projected = orderInputReady ? estimate : null;
   const grossLabel = projected
@@ -1647,7 +1650,15 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
   }
 
   function setQuickQuantity(percent: number) {
-    if (!estimate) return;
+    if (!estimate || orderQuotePending) return;
+    if (side === "BUY") {
+      if (!buyShortcutReady || accountRequest.current || accountLastSuccess.current !== accountUpdatedAt) return;
+      if (orderBalanceExpired(accountLastSuccess.current)) {
+        setExpiredAccountAt(accountUpdatedAt);
+        void refreshPortfolio();
+        return;
+      }
+    }
     const maximum = side === "SELL" ? maxSellQuantity : maxBuyQuantity;
     const next = percent === 100 ? maximum : Math.floor(maximum * percent / 100);
     if (next > 0) setQuantity(String(next));
@@ -2925,6 +2936,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                 </button>
                 <input
                   aria-label="주문 수량"
+                  ref={quantityRef}
                   type="number"
                   required
                   inputMode={fractionalSale ? "decimal" : "numeric"}
@@ -2949,7 +2961,7 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
             <p className="ticket-unit" id="order-quantity-unit">
               {fractionalSale
                   ? "소수 보유분은 매도 가능 수량 전부를 입력하면 팔 수 있어요. 일부만 팔 때는 정수로 입력하세요."
-                : "1주 단위로 입력하세요."}
+                : "1주 단위로 입력해 주세요."}
             </p>
             {errors.quantity && <p className="ticket-error" role="alert" id="order-quantity-error">{errors.quantity}</p>}
             {(side === "BUY" ? buyCapacityKnown : sellCapacity && maxSellQuantity > 0) ? (
@@ -2964,7 +2976,8 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
                   <button
                     type="button"
                     key={percent}
-                    disabled={!estimate || Math.floor((side === "SELL" ? maxSellQuantity : maxBuyQuantity) * percent / 100) < 1}
+                    disabled={!estimate || orderQuotePending || (side === "BUY" && !buyShortcutReady)
+                      || Math.floor((side === "SELL" ? maxSellQuantity : maxBuyQuantity) * percent / 100) < 1}
                     onClick={() => setQuickQuantity(percent)}
                   >
                     {`${percent}%`}
@@ -2976,11 +2989,18 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
             {sellIssue && sellCapacity && !errors.quantity && (
               <p className="order-error" role="alert" id="order-sell-error">{sellIssue}</p>
             )}
-            <div className="estimate" aria-live="polite">
-              <span>예상 주문금액</span>
-              <b className="private-value">{grossLabel}</b>
-            </div>
-            <OrderCosts estimate={projected} currency={activeCurrency} side={side} />
+            <OrderEstimateSummary
+              estimate={projected}
+              currency={activeCurrency}
+              side={side}
+              unitLabel={projected ? money(projected.unitPrice, activeCurrency) : "—"}
+              grossLabel={grossLabel}
+              maximum={buyShortcutReady ? maxBuyQuantity : null}
+              onAdjust={() => {
+                setQuickQuantity(100);
+                quantityRef.current?.focus();
+              }}
+            />
             <small className="order-help">
               {side === "BUY" && buyCapacityKnown && "최대 수량은 잔액의 99.8%와 1회 10,000주 한도로 계산해요. "}
               {kind === "LIMIT" || kind === "STOP_LIMIT" ? "희망 가격" : "참고 가격"}으로 계산한 금액은 체결가에 따라 달라질 수 있어요.

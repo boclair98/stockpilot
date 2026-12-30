@@ -83,6 +83,7 @@ async function verify(viewport, run) {
         return respond({ items: state.empty ? [] : [row], asOf, hasMore: false, nextCursor: null });
       }
       if (path === "/api/trading/portfolio") {
+        if (state.balance) await state.balance.ready;
         if (state.guest) return respond({ ...portfolio, webOwner: undefined, authenticated: false });
         if (state.mismatch) return respond({ ...portfolio, webOwner: "another-owner" });
         return state.failPortfolio ? respond({}, 503) : respond(portfolio);
@@ -122,6 +123,7 @@ async function verify(viewport, run) {
     console.log(`PASS ${run.name} (${viewport.width}px, ${dark ? "dark" : "light"})`);
   } finally {
     state.quote?.release();
+    state.balance?.release();
     state.receipt.release();
     await context.unrouteAll({ behavior: "wait" });
     await context.close();
@@ -216,6 +218,31 @@ async function assertUnlocked(page, initialOverflow) {
   await page.waitForFunction(() => window.scrollY > 0);
 }
 
+async function verifyStaleShortcut(page, state) {
+  await page.goto(origin + "/?view=detail&market=KR&exchange=KRX&symbol=005930", { waitUntil: "domcontentloaded" });
+  const ticket = page.locator("#order-ticket");
+  const quantity = ticket.getByLabel("주문 수량", { exact: true });
+  await quantity.fill("2");
+  const adjust = ticket.getByRole("button", {name: "1주로 수정"});
+  await adjust.waitFor();
+  state.balance = holdResponse();
+  // Advance wall time without firing timers, as in a suspended tab.
+  await page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 31_000;
+  });
+  await adjust.press("Enter");
+  assert.equal(await quantity.inputValue(), "2", "An expired balance cannot set quantity");
+  const ratio = ticket.getByRole("button", {name: "100%", exact: true});
+  await page.waitForFunction(() => !document.querySelector("#order-ticket .quick-quantity button:enabled"));
+  assert(await adjust.isHidden());
+  state.balance.release();
+  await adjust.waitFor();
+  await ratio.click();
+  assert.equal(await quantity.inputValue(), "1");
+  assert.equal(state.orders.length, 0);
+}
+
 async function verifyTicket(page, state) {
   const isMobile = page.viewportSize().width === mobile.width;
   state.failPortfolio = state.failProfile = true;
@@ -232,9 +259,11 @@ async function verifyTicket(page, state) {
   assert(await ticket.locator(".quick-quantity").isHidden());
   const quantity = ticket.getByLabel("주문 수량", { exact: true });
   await quantity.fill("2");
+  assert(await ticket.locator(".buy-adjustment").isHidden());
   await quantity.press("Enter");
+  await balanceRetry.focus();
   state.failPortfolio = false;
-  await balanceRetry.click();
+  await balanceRetry.press("Enter");
   const profileRetry = ticket.getByRole("button", { name: "계정 다시 확인", exact: true });
   await profileRetry.waitFor();
   assert(await ticket.locator(".submit").isDisabled());
@@ -242,13 +271,40 @@ async function verifyTicket(page, state) {
   await quantity.press("Enter");
   assert(await page.locator(".order-confirm").isHidden());
   assert.equal(state.orders.length, 0);
+  await profileRetry.focus();
   state.failProfile = false;
-  await profileRetry.click();
+  await profileRetry.press("Enter");
   const review = ticket.getByRole("button", { name: "모의 매수 주문 확인", exact: true });
   await review.waitFor();
   assert.equal(await quantity.inputValue(), "2");
   const ratio = name => ticket.getByRole("button", { name, exact: true });
   assert(await ratio("25%").isDisabled(), "25% of one share cannot round up to one");
+  const estimate = ticket.locator(".estimate");
+  assert.match(await estimate.innerText(), /참고 가격\s*₩72,000\s*×\s*2주/);
+  assert.match(await estimate.innerText(), /₩144,000/);
+  const adjust = ticket.getByRole("button", {name: "1주로 수정"});
+  await adjust.waitFor();
+  if (process.env.STOCKPILOT_TICKET_SHOTS) {
+    await ticket.screenshot({path: `${process.env.STOCKPILOT_TICKET_SHOTS}/ticket-${page.viewportSize().width}.png`});
+  }
+  await adjust.click();
+  assert.equal(await quantity.inputValue(), "1");
+  assert(await quantity.evaluate(el => document.activeElement === el));
+  assert(await ticket.locator(".buy-adjustment").isHidden());
+  assert(await page.locator(".order-confirm").isHidden());
+  assert.equal(state.orders.length, 0);
+  const method = ticket.getByLabel("가상주문 방식");
+  await method.selectOption("LIMIT");
+  const limit = ticket.getByRole("spinbutton", {name: /희망 가격/});
+  await limit.fill("95000");
+  assert.match(await estimate.innerText(), /희망 가격\s*₩95,000\s*×\s*1주/);
+  assert.match(await ticket.locator(".buy-adjustment").innerText(), /1주 미만/);
+  assert.equal(await ticket.locator(".buy-adjustment button").count(), 0);
+  await limit.fill("");
+  assert.equal(await estimate.locator("b").innerText(), "—");
+  assert(await ticket.locator(".quick-quantity button:enabled").count() === 0);
+  await method.selectOption("MARKET");
+  await quantity.fill("2");
   await ratio("100%").click();
   assert.equal(await quantity.inputValue(), "1");
   const confirmation = page.getByRole("dialog", { name: "주문 내용을 확인해 주세요" });
@@ -390,6 +446,7 @@ async function verifyRecovery(page, state) {
 }
 
 try {
+  await verify(desktop, verifyStaleShortcut);
   await verify(desktop, verifySelection);
   await verify(mobile, verifySelection);
   await verify(mobile, verifyTicket);

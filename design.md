@@ -1,5 +1,13 @@
 # StockPilot 디자인 기록
 
+## 2026-12-30 · 모의주문 수량 확인과 수정
+
+사용자 결정: 처음 주식을 연습하는 사람도 주문 전 금액과 수량을 대조할 수 있게 한다. `/?view=detail`의 모바일 주문창과 PC 주문서에 같은 컴포넌트를 사용한다. `754ab89`의 `evaluateOrder`, `projected`, 99.8%·10,000주 예상 상한, 소수 잔량 매도, 확인 절차, 비용과 API 계약을 유지한다. 단가 × 수량과 총액을 함께 표시하고 확인된 예상 매수 수량 초과 시에만 직접 수정한다. 0주는 안내만, 오류·미확인·재조회 중에는 수량 조정 금지. 예상치는 체결 보장이 아니다.
+
+실제 [Oh My Design](https://oh-my-design.kr/design-systems/toss)과 첨부 TDS, 원문 [Toss](https://oh-my-design.kr/toss/design.md)·[Coinbase](https://oh-my-design.kr/coinbase/design.md)·[Wise](https://oh-my-design.kr/wise/design.md), [awesome-design-md Coinbase](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/coinbase/DESIGN.md) 및 사용자 `mdvidecoding`의 `01-design-ui/hangul-typography/SKILL.md`, `01-design-ui/toss-clean-ui/DESIGN.md`를 대조했다. 수량 수정 → 금액과 비용 → 주문 검토 순서(Stitch 격리 시안)를 채택한다. 본문 16/24, 보조 14/21, 숫자 고정폭, 자간 0, `--investor-accent` 수정 버튼과 명시적 초점을 쓴다. 타사 자산·홍보 제목·실제 계좌 자료는 제외한다.
+
+`06-testing-quality/test-driven-development/SKILL.md`에 따라 격리 브라우저에서 먼저 실패를 확인한다. 두 테마·확대·키보드, 한도 초과와 0주, 지정가 초기화, 수량 수정 후 초점과 주문 전송 0건, 최종 확정 1건을 검증한다.
+
 ## 2026-12-30 · 불러온 순위에서 믿고 비교할 종목 찾기
 
 **운영 재확인**  첫 배포에서 시장의 ‘조건’을 펼치면 360·390px에서 검색창의 안내 문구가 중간에 끊겼다. 전체 시장 검색과 구별할 수 있게 ‘목록 검색’으로 줄이고 입력칸을 좁히는 작은 화면 예외를 없앤다. 접근성 이름 ‘불러온 종목에서 찾기’와 필터 범위는 유지한다. 내려받은 글꼴로 안내 문구의 폭과 실제 입력 가능 폭을 비교하고, 검색·초기화와 키보드 초점 복귀를 다시 점검한다.
