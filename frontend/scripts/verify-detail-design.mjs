@@ -152,8 +152,9 @@ async function verify({ width, height, theme, failure }) {
       assert.equal(await page.locator(".toast").filter({ hasText: "이 종목의 시세" }).count(), 0);
     }
     const timestamp = header.locator(".instrument-meta time");
-    assert.match(await timestamp.innerText(), /조회.*한국시간/);
-    assert(Number.isFinite(Date.parse(await timestamp.getAttribute("datetime"))));
+    // Both fixture quotes were observed at 01:00 UTC, i.e. 10:00 in Seoul.
+    assert.match(await timestamp.innerText(), /10:00\s+한국시간\s+조회/);
+    assert.equal(Date.parse(await timestamp.getAttribute("datetime")), Date.parse("2026-10-13T01:00:00Z"));
     const chart = details.locator(".broker-chart");
     await chart.locator(".broker-chart-canvas svg").waitFor();
     await page.evaluate(() => document.fonts.ready);

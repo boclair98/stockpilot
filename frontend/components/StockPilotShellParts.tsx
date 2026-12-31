@@ -1,5 +1,5 @@
 import type { MouseEventHandler, ReactNode } from "react";
-import { ShieldCheck } from "lucide-react";
+import { ChevronRight, ShieldCheck } from "lucide-react";
 
 export function PilotMark() {
   return (
@@ -64,13 +64,13 @@ export function StockPilotFooter() {
   return (
     <footer className="stockpilot-shell-footer">
       <div className="stockpilot-footer-identity grid min-w-0 gap-1">
-        <b>StockPilot</b>
+        <b><PilotMark />StockPilot</b>
         <p className="service-footer-note">KIS 시세로 연습하는 모의투자 서비스입니다. 실제 주문은 체결되지 않아요.</p>
       </div>
       <nav className="footer-links" aria-label="서비스 안내">
         <ul className="flex flex-wrap items-start gap-x-4 gap-y-1">
           {footerLinks.map(({ href, label }) => (
-            <li key={href}><a href={href}>{label}</a></li>
+            <li key={href}><a href={href}>{label}<ChevronRight aria-hidden="true" size={15} /></a></li>
           ))}
         </ul>
       </nav>

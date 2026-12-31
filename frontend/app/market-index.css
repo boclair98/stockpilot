@@ -120,13 +120,6 @@
   font-size: 11px;
 }
 
-.index-refresh {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  color: #7a8794;
-}
-
 @media (max-width: 760px) {
   .market-index-card {
     grid-template-columns: 1fr;

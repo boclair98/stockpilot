@@ -1835,7 +1835,8 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
       >
         <article className="balance-card">
           <div className="card-title">
-            <span>
+            <span className="balance-heading">
+              <Wallet size={17} aria-hidden="true" />
               {!hasConfirmedAccount ? "모의투자 자산" : holdingsIncomplete ? "모의 주문 가능 금액" : portfolio.authenticated ? "내 모의투자 자산" : "시작 연습 자금"}
             </span>
             {hasConfirmedAccount ? <small>{!portfolio.authenticated ? "로그인 후 모의계좌에서 사용" : `${primaryUnit} ${holdingsIncomplete ? "현금" : valuation[primaryCurrency] ? "참고 평가액" : "평가액"} · ${otherUnit} 별도`}</small> : null}

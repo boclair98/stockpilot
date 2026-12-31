@@ -116,7 +116,12 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
     --mobile-nav-min-height: max(68px, calc(45px + 1.45rem));
     /* Other fixed elements reserve room for either one or two tab label lines. */
     --mobile-nav-height: max(var(--mobile-nav-min-height), calc(46px + 1.8rem));
-    scroll-padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + 12px);
+    scroll-padding-bottom: calc(var(--tab-bar-height, var(--mobile-nav-height) + env(safe-area-inset-bottom)) + 12px);
+  }
+  /* The root already accounts for the dock. A second 100px field margin
+     can leave the following textarea's caret visible but its outline hidden. */
+  .comparison-page .personal-form :is(input, select, textarea) {
+    scroll-margin-block-end: 1rem;
   }
   :root:has(.view-detail .mobile-ticket-trigger) {
     scroll-padding-top: calc(var(--sp-topbar-height) + 108px + env(safe-area-inset-top));
@@ -136,7 +141,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
     padding: 6px max(8px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     border-top: 1px solid var(--ws-line);
     background: var(--ws-surface);
-    box-shadow: none;
+    box-shadow: 0 -4px 18px #2118650a;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -172,8 +177,9 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
 
   html .investor-mobile-nav > .active {
     color: var(--ws-brand);
-    background: var(--ws-tint);
-    border-radius: 15px;
+    background: var(--pilot-sheen) center top / 28px 3px no-repeat,
+      linear-gradient(var(--ws-tint), var(--ws-surface));
+    border-radius: 12px;
   }
 
   html .investor-mobile-nav > .active > span {
@@ -183,7 +189,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
   }
 
   .investor-mobile-nav > .active > small {
-    font-weight: var(--sp-weight-label);
+    font-weight: 680;
   }
 
   .mobile-menu-layer > .mobile-menu-backdrop {
@@ -208,7 +214,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
   }
 
   .investor-menu-sheet::before {
-    background: var(--ws-line);
+    background: var(--pilot-sheen);
     margin: 8px auto 2px;
   }
 
@@ -226,7 +232,8 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
     margin: 0;
     font-size: 1.45rem;
     line-height: 1.3;
-    letter-spacing: -.03em;
+    letter-spacing: -.02em;
+    font-weight: var(--sp-weight-title);
   }
 
   html .mobile-menu-sheet.investor-menu-sheet > header button {
@@ -238,8 +245,8 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
 
   .investor-menu-sheet :is(.mobile-menu-settings, .mobile-menu-group) > h3 {
     margin: 0 0 4px;
-    color: var(--ws-muted);
-    font-size: .83rem;
+    color: var(--ws-brand);
+    font-size: .875rem;
     font-weight: 690;
     letter-spacing: 0;
     line-height: 1.4;
@@ -263,7 +270,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
     padding: 5px 3px;
     border-bottom: 1px solid var(--ws-line);
     color: var(--ws-ink);
-    font-size: .94rem;
+    font-size: 1rem;
     font-weight: 610;
     line-height: 1.4;
     text-decoration: none;
@@ -316,7 +323,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
     padding: 8px 0 0;
     border-top: 1px solid var(--ws-line);
     color: var(--ws-muted);
-    font-size: .76rem;
+    font-size: var(--sp-caption);
     line-height: 1.45;
   }
 
@@ -334,7 +341,7 @@ html[data-theme] .workspace-controls:not(.display-options) button { min-width: 4
     display: inline-flex;
     align-items: center;
     color: var(--ws-muted);
-    font-size: .76rem;
+    font-size: var(--sp-caption);
     text-decoration: underline;
     text-underline-offset: 3px;
   }

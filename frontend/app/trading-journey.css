@@ -12,7 +12,8 @@
   padding: var(--journey-inset);
   border: var(--journey-hairline);
   border-radius: var(--sp-radius-card);
-  background: var(--ws-surface);
+  background: var(--pilot-light);
+  box-shadow: var(--pilot-lift);
   row-gap: 8px;
 }
 .stitch-workspace.view-detail .instrument-heading .instrument-identity > div:last-child {
@@ -116,7 +117,11 @@
   padding-bottom: 8px;
   border-bottom: var(--journey-hairline);
 }
-.stitch-workspace.view-detail .order-card .ticket-title h2 { font-size: 1.1875rem; }
+.stitch-workspace.view-detail .order-card .ticket-title h2 {
+  font-size: var(--sp-section);
+  font-weight: var(--sp-weight-title);
+  letter-spacing: -.015em;
+}
 .stitch-workspace.view-detail .order-card .order-stock { padding-block: 4px; margin: 0; gap: 4px 10px; }
 .stitch-workspace.view-detail .order-stock :is(h3,.current b) {
   font-size: 1rem;
@@ -262,9 +267,9 @@
 }
 .stitch-workspace.view-assets .asset-summary-head {
   padding: 12px var(--journey-inset);
-  background: var(--ws-surface);
+  background: var(--pilot-light);
 }
-.stitch-workspace.view-assets .asset-summary-head h2 { font-size: 1.0625rem; }
+.stitch-workspace.view-assets .asset-summary-head h2 { font-size: var(--sp-section); }
 .stitch-workspace.view-assets .asset-currencies {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));

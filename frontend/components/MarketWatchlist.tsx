@@ -76,7 +76,10 @@ function MarketWatchlist({ items, selectedId, onSelect, onQuote, onRemove, accou
     <section className="favorite-board watchlist-board" aria-labelledby="favorite-board-title" aria-busy={loadState === "loading"}>
       <div className="favorite-board-head">
         <div>
-          <h2 id="favorite-board-title">{dedicated ? "저장한 종목" : "내 관심종목"}</h2>
+          <h2 id="favorite-board-title">
+            {!dedicated && <Star size={17} aria-hidden="true" />}
+            {dedicated ? "저장한 종목" : "내 관심종목"}
+          </h2>
         </div>
         <div className="watchlist-header-actions">
           <small className="watchlist-source">{loadState === "loading" ? "저장 목록 확인 중" : loadState === "error" ? "저장 상태 확인 필요" : `${items.length}/${accountSaved?50:12} · ${accountSaved?"내 계정":"이 브라우저"}`}</small>

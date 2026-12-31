@@ -346,7 +346,7 @@ export default function StockLearningCenter() {
       </p>
       {quotes.length > 0 && (
         <div className="learn-live-ribbon" aria-label="학습 시세">
-          <span className="ribbon-live">학습 시세</span>
+          <span className="ribbon-live">학습 시세{quotes.length > 1 && <span className="ribbon-hint" aria-hidden="true">↔</span>}</span>
           <div tabIndex={0} role="region" aria-label="조회한 시세 목록">
             {quotes.slice(0, 8).map((item) => (
               <span key={item.id}><b>{item.name}</b><em>{formatMoney(item.price, item.currency)}</em><QuoteChange value={item.changePercent} /></span>

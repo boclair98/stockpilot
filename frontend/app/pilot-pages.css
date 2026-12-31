@@ -1,7 +1,7 @@
 /* Web sections use the market palette. Keep ornaments outside the reading column. */
-html[data-theme] main:is(.learn-page, .growth-app, .lounge-app, .league-app,
+html[data-theme] main:is(.practice-app, .learn-page, .growth-app, .lounge-app, .league-app,
   .guide-page, .pricing-page, .service-page, .comparison-page, .ops-shell, .worker-page, .route-state) {
-  background: var(--ws-canvas);
+  background: var(--pilot-canvas);
   color: var(--ws-ink);
   font-family: inherit;
   word-break: keep-all;
@@ -71,6 +71,12 @@ html[data-theme] main.comparison-page .comparison-content {
 html[data-theme] main.comparison-page .topbar {
   padding-inline: max(var(--investor-gutter), (100% - var(--tool-width)) / 2);
 }
+html[data-theme] main.comparison-page .topbar .brand {
+  margin-inline-start: 0;
+  gap: 8px;
+  font-size: 1.1875rem;
+  letter-spacing: -.025em;
+}
 html[data-theme] main.growth-app .growth-primary-grid {
   padding-inline: 0;
   align-items: stretch;
@@ -103,11 +109,13 @@ html[data-theme] .growth-app .skill-card :is(.skill-score small, .skill-bars spa
   font-size: .9375rem;
   font-weight: 630;
 }
-.pilot-nav .pilot-brand {
+.pilot-nav .pilot-brand, .practice-app .practice-topbar .practice-brand {
   color: var(--ws-ink);
-  font-size: 19px;
+  font-size: 1.25rem;
   font-weight: 760;
-  letter-spacing: -.035em;
+  letter-spacing: -.025em;
+}
+.pilot-nav .pilot-brand {
   margin-right: auto;
 }
 .pilot-nav nav { display: flex; flex-wrap: wrap; justify-content: center; }
@@ -117,7 +125,7 @@ html[data-theme] .growth-app .skill-card :is(.skill-score small, .skill-bars spa
 .pilot-nav nav a { padding: 0 clamp(8px, .9vw, 14px); border-radius: 12px; }
 .pilot-nav nav a[aria-current] {
   color: var(--ws-brand);
-  background: var(--ws-tint);
+  background: linear-gradient(transparent, var(--pilot-glow));
   box-shadow: inset 0 -3px var(--ws-brand);
 }
 .pilot-nav .pilot-back {
@@ -180,9 +188,11 @@ main .pilot-nav .workspace-controls button {
   position: absolute;
   inset: 0;
   border-radius: 28%;
-  background: linear-gradient(145deg, var(--gem-top), var(--gem-base) 82%);
-  box-shadow: inset 0 1px 1px #ffffff52, 0 5px 14px color-mix(in srgb, var(--gem-base) 18%, transparent);
+  background: radial-gradient(ellipse at 25% -8%, #ffffff59, transparent 55%),
+    linear-gradient(145deg, var(--gem-top), var(--gem-base) 82%);
+  box-shadow: inset 0 2px 3px #ffffff85, 0 6px 18px color-mix(in srgb, var(--gem-base) 29%, transparent);
 }
+.pilot-art .pilot-gem::after { width: 30%; height: 35%; right: -10%; top: -12%; }
 .pilot-art .pilot-gem svg {
   width: 54%;
   height: 54%;
@@ -221,9 +231,9 @@ html[data-theme] main .pilot-hero h1 {
   margin: 0 0 9px;
   color: var(--ws-ink);
   font-size: var(--sp-title);
-  font-weight: 720;
-  line-height: 1.32;
-  letter-spacing: -.025em;
+  font-weight: var(--sp-weight-title);
+  line-height: 1.3;
+  letter-spacing: -.02em;
   text-wrap: balance;
 }
 html[data-theme] main .pilot-hero h1 em { color: var(--ws-brand); }
@@ -336,6 +346,10 @@ html[data-theme] main :is(.growth-section-head, .learn-section-heading, .persona
 .comparison-page .comparison-empty > svg { color: var(--ws-brand); }
 .comparison-page :is(.comparison-price, .comparison-table-wrap, .personal-list-row) { font-variant-numeric: tabular-nums; }
 .comparison-page :is(input, select, textarea):focus-visible { outline: 2px solid var(--ws-brand); outline-offset: 2px; }
+.comparison-page .personal-form :is(input:not([type="checkbox"]), select, textarea) {
+  font-size: 1rem;
+  line-height: 1.5;
+}
 html[data-theme] .learn-page .learn-live-ribbon > div {
   width: auto;
   min-width: 0;
@@ -346,6 +360,31 @@ html[data-theme] .learn-page .learn-live-ribbon > div {
 }
 .learn-page .learn-live-ribbon > div > span { flex: none; }
 .learn-page .learn-live-ribbon .ribbon-live { position: static; flex: none; }
+.learn-live-ribbon .ribbon-hint { display: none; }
+@media (max-width: 600px) {
+  .learn-page .learn-live-ribbon { height: auto; align-items: stretch; }
+  .learn-page .learn-live-ribbon .ribbon-live {
+    height: auto;
+    flex-direction: column;
+    justify-content: center;
+    padding-inline: 10px;
+    gap: 0;
+  }
+  .learn-live-ribbon .ribbon-hint { display: block; }
+  .learn-page .learn-live-ribbon > div { scroll-snap-type: x mandatory; }
+  .learn-page .learn-live-ribbon > div > span {
+    flex: 0 0 100%;
+    min-width: 0;
+    min-height: 48px;
+    height: auto;
+    padding: 6px 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 8px;
+    scroll-snap-align: start;
+  }
+  .learn-page .learn-live-ribbon :is(b, em, small) { font-size: .875rem; }
+}
 .learn-page .learn-hero-actions { flex-wrap: wrap; clear: both; }
 .learn-page .learn-hero-actions button { padding-inline: 12px; }
 .learn-page .learn-hero-actions .secondary { color: var(--ws-ink); }
@@ -828,9 +867,9 @@ html[data-theme] .ops-shell.ops-gate { background: radial-gradient(ellipse at 50
   }
 }
 
-/* Use one quiet title surface across standalone routes, including recovery states. */
+/* Keep the highlights at the edge of the surface, clear of the reading column. */
 html[data-theme] {
-  --page-intro: linear-gradient(115deg, var(--ws-surface) 30%, var(--ws-tint));
+  --page-intro: var(--pilot-sheen) 24px top / 74px 3px no-repeat, var(--pilot-light);
 }
 html[data-theme] main:is(.practice-app, .route-state) :is(.practice-hero, .route-state-card) {
   background: var(--page-intro);
@@ -840,8 +879,9 @@ html[data-theme] main:is(.practice-app, .route-state) :is(.practice-hero, .route
 html[data-theme] main.ops-gate h1,
 html[data-theme] main :is(.practice-hero, .comparison-heading) h1 {
   font-size: var(--sp-title);
-  line-height: 1.35;
-  letter-spacing: -.025em;
+  font-weight: var(--sp-weight-title);
+  line-height: 1.3;
+  letter-spacing: -.02em;
   text-wrap: balance;
 }
 html[data-theme] main.ops-gate > p,

@@ -284,11 +284,17 @@ export default function MarketIndexChart({
             {error ? "지수를 조회하지 못했어요. 새로고침으로 다시 시도하세요." : "표시할 지수 내역이 없어요."}
           </div>
         )}
-        {refreshing || loading && data ? (
-          <RefreshCw className="index-refresh spin" size={14} />
-        ) : null}
       </div>
-      <button type="button" className="index-refresh-button" aria-label={`${name} 지수 다시 조회`} disabled={loading || refreshing} onClick={() => setAttempt(value => value + 1)}><RefreshCw size={14} className={refreshing ? "spin" : ""} aria-hidden="true"/></button>
+      <button
+        type="button"
+        className="index-refresh-button"
+        aria-label={`${name} 지수 다시 조회`}
+        aria-busy={loading || refreshing}
+        disabled={loading || refreshing}
+        onClick={() => setAttempt(value => value + 1)}
+      >
+        <RefreshCw size={16} className={refreshing || loading ? "spin" : ""} aria-hidden="true" />
+      </button>
       {error ? <p className="index-read-error" role="status">{data ? "최근 자료를 확인하지 못했어요. 이전 자료를 표시해요." : error}<button type="button" onClick={() => setAttempt(value => value + 1)}>다시 조회</button></p> : null}
     </section>
   );

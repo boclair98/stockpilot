@@ -58,7 +58,7 @@ export default function StockRow({
   const trace = rank !== undefined && stock.asOf ? quoteTimestamp(stock.asOf) + " 조회 · " + quoteTrace(stock) : undefined;
   const rowValues = <>
     <span className="rank-identity">
-      <b>{stock.name}</b>
+      <b className={/\s/.test(stock.name) ? undefined : "single-word"}>{stock.name}</b>
       <small>
         <span className="rank-ticker" id={`${rowId}-ticker`}>{stock.symbol}<span className="rank-exchange"> · {stock.listingMarket || stock.exchange}</span></span>
       </small>
@@ -83,6 +83,7 @@ export default function StockRow({
       <button
         className="stock-row-open"
         type="button"
+        aria-current={active ? "true" : undefined}
         aria-label={`${stock.name} 상세 보기`}
         aria-describedby={description.join(" ")}
         onClick={onOpen}

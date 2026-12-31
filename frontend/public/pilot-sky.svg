@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 252 76" fill="none">
+  <defs>
+    <linearGradient id="trail">
+      <stop stop-color="#9286ff" stop-opacity="0"/>
+      <stop offset=".65" stop-color="#b9bbff" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#65f6ff" stop-opacity=".12"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#e1fffe" stop-opacity=".85"/>
+      <stop offset=".24" stop-color="#87e1ff" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#8684ff" stop-opacity="0"/>
+    </radialGradient>
+    <path id="spark" d="M0-12C1-2 2-1 10 0 2 1 1 2 0 12-1 2-2 1-10 0-2-1-1-2 0-12Z"/>
+  </defs>
+  <g stroke="url(#trail)">
+    <path d="M0 62C117 66 199 21 248-22"/>
+    <path d="M4 67C130 53 188 37 259-9" opacity=".5"/>
+  </g>
+  <circle cx="166" cy="27" r="27" fill="url(#halo)"/>
+  <use href="#spark" fill="#fff" transform="translate(166 27)"/>
+  <use href="#spark" fill="#90f4ef" transform="translate(119 16) scale(.52)"/>
+  <use href="#spark" fill="#c1bcff" transform="translate(197 42) scale(.4)"/>
+  <g fill="#d3eaff">
+    <circle cx="94" cy="32" r="1.1"/>
+    <circle cx="148" cy="10" r=".9"/>
+    <circle cx="179" cy="15" r="1.5"/>
+    <circle cx="188" cy="31" r=".7"/>
+    <circle cx="135" cy="26" r=".7"/>
+  </g>
+</svg>
