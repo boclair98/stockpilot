@@ -48,4 +48,4 @@ android/.release/
 .npm-cache/
 *.ait
 *.tsbuildinfo
-apps-in-toss/dist/
+/apps-in-toss/

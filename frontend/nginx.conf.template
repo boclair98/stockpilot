@@ -112,6 +112,25 @@ server {
 
   # SPA fallback: any unknown path serves the closest matching exported
   # HTML, defaulting to /index.html so client-side routing can pick up.
+  # Static simulator. Never fall back to the account application here.
+  location = /trial {
+    absolute_redirect off;
+    return 302 /trial/;
+  }
+  location ^~ /trial/ {
+    if ($uri != "/trial/") { return 404; }
+    if ($args != "") { return 404; }
+    add_header Cache-Control "no-store, no-transform" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Strict-Transport-Security "max-age=15552000" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+    # The document also pins script and style hashes via a meta policy.
+    add_header Content-Security-Policy "frame-ancestors 'none'; connect-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" always;
+    try_files /trial/index.html =404;
+  }
+
   location / {
     # Next exports /guide.html, not /guide/index.html. Normalize page
     # links before fallback. Keep the redirect relative behind HTTPS ingress.

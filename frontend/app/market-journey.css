@@ -139,3 +139,15 @@
   .ranked-list-tools .start-comparison svg, .directory-result-actions .start-comparison svg { display: none; }
   .stitch-workspace .watch-compare-choice { padding-inline: 12px; }
 }
+
+.stitch-workspace .synthetic-entry {
+  width:var(--sp-workspace-frame, min(1280px, 100% - 24px));
+  display:flex; align-items:center; justify-content:center;
+  gap:4px 10px; flex-wrap:wrap; min-height:44px; padding:8px 12px;
+  margin:0 auto 10px; border-radius:12px; background:var(--investor-tint);
+  color:var(--investor-ink); text-decoration:none; font-size:14px;
+  line-height:1.45; word-break:keep-all; grid-column:1 / -1;
+}
+.synthetic-entry strong { display:inline-flex; align-items:center; color:var(--investor-accent); }
+.synthetic-entry:focus-visible { outline:3px solid var(--investor-accent); outline-offset:2px; }
+.synthetic-entry:hover strong { text-decoration:underline; }

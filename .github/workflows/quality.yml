@@ -9,7 +9,15 @@ permissions:
   contents: read
 
 jobs:
+  web-tree:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -B scripts/check_web_tree.py --head
+      - run: python3 -B scripts/test_web_tree.py
+
   backend:
+    needs: web-tree
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -42,6 +50,7 @@ jobs:
       - run: uv run pytest -q
 
   frontend:
+    needs: web-tree
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -57,6 +66,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - run: pnpm run test:trial
       - run: pnpm lint
       - run: pnpm run verify:safety
       - run: pnpm run verify:product

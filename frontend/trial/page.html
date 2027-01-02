@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="__POLICY__">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>StockPilot 체험판 · 테스트용 가상 시세</title>
+<link rel="icon" href="data:,">
+<style>__CSS__</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="logo" href="/" aria-label="StockPilot 시장으로 돌아가기">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#5144cc"/><path fill="#fff" d="M5 18 26 6 17 27 14 19 22 10 12 17Z"/><path fill="#aee6ff" d="M9 4 10 7 13 8 10 9 9 12 8 9 5 8 8 7Z"/></svg>
+      StockPilot <span>체험판</span>
+    </a>
+    <nav aria-label="체험 관리">
+      <button id="theme" aria-label="다크 모드" aria-pressed="false">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18" fill="currentColor"/></svg>
+      </button>
+      <button id="reset">다시 시작</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <p id="fallback" role="alert">테스트용 가상 시세를 준비하고 있어요. 화면이 열리지 않으면 자바스크립트와 연결을 확인한 뒤 새로고침해 주세요.</p>
+  <div id="workspace" hidden>
+    <div class="context">
+      <div><h1>테스트용 가상 시세</h1><p id="guide"></p></div>
+      <div class="time">
+        <div id="moment" aria-live="polite"></div>
+        <button id="advance">5분 진행 <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+    <div id="notice" role="status" tabindex="-1"></div>
+    <section id="symbols" aria-label="가상 종목 선택"></section>
+    <div class="desk">
+      <section class="chart panel" aria-labelledby="instrument">
+        <div class="line">
+          <h2 id="instrument"></h2>
+          <span class="meta">최근 1시간 · 5분 간격</span>
+        </div>
+        <div class="price"><strong id="price"></strong><span id="change"></span></div>
+        <div id="plot"></div>
+        <div class="chart-actions">
+          <details><summary>시각별 가상 가격</summary><div id="points"></div></details>
+          <button id="jump">모의주문 ↓</button>
+        </div>
+      </section>
+      <section class="ticket panel" aria-label="모의주문">
+        <div class="line"><h2>모의주문</h2><span id="subject"></span></div>
+        <p id="orderPrice"></p>
+        <div class="switch">
+          <button id="buy" aria-pressed="true">매수</button>
+          <button id="sell" aria-pressed="false">매도</button>
+        </div>
+        <div id="quantityControls">
+          <div class="line"><label for="qty">수량</label><button id="max"></button></div>
+          <div class="stepper">
+            <button id="minus" aria-label="1주 줄이기">−</button>
+            <input type="text" id="qty" inputmode="numeric" value="1" aria-describedby="issue" autocomplete="off">
+            <span>주</span><button id="plus" aria-label="1주 늘리기">+</button>
+          </div>
+        </div>
+        <div id="emptySale" hidden>
+          <p role="status">보유 0주 · 매도할 주식이 없어요.</p>
+          <button id="switchBuy">매수로 전환</button>
+        </div>
+        <p role="alert" id="issue"></p>
+        <div class="line funds"><span>가상 현금</span><b id="cash"></b></div>
+        <div class="line amount"><span id="amountLabel"></span><strong id="amount"></strong></div>
+        <button class="primary" id="review"></button>
+        <p class="meta">표시가로 즉시 체결 · 수수료와 세금 없음</p>
+      </section>
+    </div>
+    <section class="ledger panel" aria-label="체험 내역">
+      <div id="receipt" tabindex="-1" role="status"></div>
+      <div id="progress" tabindex="-1" role="status"></div>
+      <div id="totals"></div>
+      <div class="next">
+        <button id="tick" hidden>5분 진행하고 손익 보기 →</button>
+        <button id="prepareSale" hidden></button>
+      </div>
+      <div class="line tabs">
+        <button id="assets" aria-pressed="true">보유 종목</button>
+        <button id="history" aria-pressed="false">체결 기록</button>
+      </div>
+      <div id="rows"></div>
+    </section>
+    <footer><p id="storage"></p><p>체험은 일반 계좌·리그와 연결되지 않아요. 가상 14시까지, 최대 200건을 연습할 수 있어요.</p></footer>
+  </div>
+</main>
+<dialog aria-labelledby="heading" aria-describedby="explain">
+  <h2 id="heading"></h2><div id="explain"></div>
+  <div class="buttons"><button id="cancel" autofocus>취소</button><button id="confirm" class="primary"></button></div>
+</dialog>
+<script type="module">__MODULE__</script>
+</body>
+</html>

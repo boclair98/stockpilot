@@ -2233,6 +2233,12 @@ function TerminalWorkspace({ onSessionChange }: { onSessionChange: () => void })
         ) : null}
       </section>
       ) : null}
+      {workspaceView === "MARKET" && !me && (
+        <a className="synthetic-entry" href="/trial/">
+          <span>로그인 없이 100만 원으로</span>
+          <strong>가상 시세 체험 <ChevronRight size={16} aria-hidden="true" /></strong>
+        </a>
+      )}
       {workspaceView === "DETAIL" ? null : accountReadNotice}
       {orderResult && me ? <OrderResult key={orderResult.id} owner={me.coders_id} onSessionChange={onSessionChange} result={orderResult} checking={checkingOrder} onCheck={() => void checkPendingOrder()} onRetry={() => void placeOrder(true)} retryAvailable={pendingRetryAvailable} onDismiss={() => {
         if (window.confirm("결과가 확인되지 않은 주문은 취소되지 않아요. 매매 기록을 확인했으며 새 주문을 준비할까요?")) { clearPendingOrder(); setOrderResult(null); }

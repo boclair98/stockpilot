@@ -5,7 +5,8 @@
   "packageManager": "pnpm@9.15.4",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node trial/build.mjs",
+    "test:trial": "node --test trial/market.test.mjs",
     "start": "next start",
     "lint": "eslint",
     "generate:social": "node scripts/generate-social-image.mjs",

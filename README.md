@@ -10,6 +10,13 @@
 
 </div>
 
+## 로그인 없는 가상 시세 체험
+
+[시장](https://stockpilot.coders.kr/)에서 **가상 시세 체험**을 누르거나 [체험판](https://stockpilot.coders.kr/trial/)으로 이동합니다. 가상 100만 원과 합성 종목 네 개로 거래합니다. 과거 시세 연습 및 일반 계좌와 기록을 공유하지 않습니다. 현재 탭에만 저장하며 저장이 차단되면 임시로 실행됩니다. 다시 시작하면 이 탭의 체험 거래만 삭제합니다. 시장으로 돌아가려면 상단 StockPilot을 선택하세요.
+
+기존 주소를 기본 재배포 대상으로 삼습니다. 배포와 커밋·푸시는 사용자 승인 범위를 따릅니다. 웹 빌드는 frontend에서 pnpm build로 실행합니다. trial의 정적 결과는 out/trial/index.html입니다. 일반 워커는 이 경로를 캐시하지 않습니다. 같은 호스트 문서 요청에는 기존 쿠키가 포함될 수 있으며 체험 스크립트는 계좌·로그인·시세 API를 사용하지 않습니다. 구버전 앱 클라이언트는 웹 트리에 다시 넣지 않습니다. scripts/check_web_tree.py --index와 scripts/test_web_tree.py로 공개 경계를 확인합니다.
+
+
 [웹 개선·검증 결과](docs/stockpilot-release-audit.md) · [설계 결정](design.md) · [시세와 등락률](docs/stockpilot-quote-audit.md) · [주문과 체결](docs/stockpilot-order-audit.md) · [연습과 전략](docs/stockpilot-practice-audit.md)
 
 ## 종목 검색부터 체결 확인까지
@@ -581,7 +588,7 @@ StockPilot은 과거 데이터를 단순히 보여주는 데서 끝나지 않고
 
 ### 앱인토스 전용 앱
 
-기존 웹 서비스는 그대로 유지하고, 앱인토스 출시 소스는 비공개 `boclair98/stockpilot-apps-in-toss` 저장소에서 별도로 관리합니다. 이 저장소의 `apps-in-toss/`는 이전 코드 기록이며 새 앱인토스 출시 소스가 아닙니다. 신규 앱은 토스의 작은 화면·뒤로가기·안전영역에 맞춰 홈, 종목 검색, 가상주문, 포트폴리오, 수익률 리그를 구성했습니다.
+기존 웹 서비스는 그대로 유지하고, 앱인토스 출시 소스는 비공개 `boclair98/stockpilot-apps-in-toss` 저장소에서 별도로 관리합니다. 구버전 앱은 기존 공개 이력에만 남습니다. 신규 앱은 토스의 작은 화면·뒤로가기·안전영역에 맞춰 홈, 종목 검색, 가상주문, 포트폴리오, 수익률 리그를 구성했습니다.
 
 | 항목 | 구현 내용 |
 |---|---|
@@ -822,7 +829,6 @@ stockpilot
 │   └── pyproject.toml
 ├── docs/                       # 운영·금융권 연동·준비 문서
 ├── android/                    # TWA 패키징·앱 서명 연결 가이드
-├── apps-in-toss/               # 기존 웹과 분리된 앱인토스 CSR 앱·AIT 설정
 ├── compose.yaml                # 로컬 PostgreSQL·Redis·API·Web
 ├── coders.yaml                # coders.kr 배포 정의
 └── README.md
@@ -868,24 +874,7 @@ docker compose up --build
 | API | http://localhost:8000 |
 | API health | http://localhost:8000/api/health |
 
-앱인토스 전용 앱은 별도로 실행합니다.
-
-```bash
-cd apps-in-toss
-pnpm install
-pnpm dev
-
-# 출시용 타입 검사 + Vite 번들 + stockpilot-kr.ait 생성
-pnpm build
-```
-
-앱인토스 콘솔 MCP는 다음과 같이 OAuth로 연결합니다. 토큰이나 쿠키를 저장소에 넣지 않습니다.
-
-```bash
-codex mcp add apps-in-toss-console \
-  --url https://mcp.toss.im/adapters/apps-in-toss-console/mcp \
-  --oauth-client-id mcp-gateway
-```
+앱인토스 전용 앱의 실행 및 콘솔 설정은 별도 비공개 저장소에서 관리합니다.
 
 ### 환경변수
 
@@ -972,10 +961,7 @@ pnpm verify:product
 pnpm build
 pnpm verify:pwa
 
-# 앱인토스 전용 앱
-cd ../apps-in-toss
-pnpm typecheck
-pnpm build
+pnpm run test:trial
 ```
 
 현재 KOSPI 벤치마크·시뮬레이션 규칙·주문 검증·보안·리그·성장 기능에 대한 자동 테스트를 포함합니다.
