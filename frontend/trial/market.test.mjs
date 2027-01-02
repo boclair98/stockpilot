@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { market as m } from "./market.mjs";
+import { isMarketWorker } from "./app.mjs";
+
+test("Market worker versions are accepted only on the exact same-origin path", () => {
+  const origin = "https://stockpilot.coders.kr";
+  const path = "/firebase-messaging-sw.js";
+  assert(isMarketWorker(origin + path, origin));
+  assert(isMarketWorker(origin + path + "?v=20260920-1", origin));
+  assert(!isMarketWorker("https://example.org" + path, origin));
+  assert(!isMarketWorker(origin + path + ".other", origin));
+  assert(!isMarketWorker(origin + "/another.js?v=" + path, origin));
+});
 
 const buy = (state, q = "1") => m.prepare(state, "T01", "buy", q);
 test("All charts, trade prices and times have the same finite tape", () => {

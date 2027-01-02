@@ -1,4 +1,9 @@
 // The build joins the two ES modules in a single hash-authorized document.
+export function isMarketWorker(scriptURL, origin) {
+  const url = new URL(scriptURL);
+  return url.origin === origin && url.pathname === "/firebase-messaging-sw.js";
+}
+
 export function mount(market) {
   const $ = id => document.getElementById(id);
   const dialog = document.querySelector("dialog");
@@ -13,7 +18,7 @@ export function mount(market) {
   const initial = market.stocks[0];
 
   const controller = navigator.serviceWorker?.controller;
-  const knownWorker = !controller || controller.scriptURL === location.origin + "/firebase-messaging-sw.js";
+  const knownWorker = !controller || isMarketWorker(controller.scriptURL, location.origin);
   if (!knownWorker || window.top !== window.self) {
     $("fallback").textContent = "이 주소에서는 체험판을 분리할 수 없어요. 체험판 전용 주소에서 열어 주세요.";
     return;
